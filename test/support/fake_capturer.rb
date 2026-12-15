@@ -33,6 +33,20 @@ module FakeCapturer
     end
   end
 
+  # Asks the capture's egress proxy for a private host, as a tool would, then fails the way a
+  # tool reports a refused tunnel. The proxy runs on 127.0.0.1 and refuses before any lookup
+  # leaves the machine (FakeDns answers intranet.example).
+  class RefusedThenFails < Capturers::Base
+    def call
+      socket = TCPSocket.new("127.0.0.1", Capturers::EgressProxy.current.port)
+      socket.write("CONNECT intranet.example:443 HTTP/1.1\r\nHost: intranet.example:443\r\n\r\n")
+      socket.close_write
+      socket.read
+      socket.close
+      raise Capturers::ToolFailed, "the tunnel failed"
+    end
+  end
+
   # Runs the block with Capturers::Router.capturer_for answering the given class for every method.
   def with_capturer(klass, &)
     stub_method(Capturers::Router, :capturer_for, ->(_method) { klass }, &)

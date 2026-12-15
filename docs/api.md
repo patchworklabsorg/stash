@@ -38,7 +38,7 @@ Answers:
 |---|---|
 | 201 | a new archive. The body is the archive (below), with `status` `queued` and no captures yet |
 | 200 | the archive already existed for this `submission` and URL |
-| 422 | `{"error":"invalid","details":[...]}`: the URL is not `http(s)`, or a field is too long |
+| 422 | `{"error":"invalid","details":[...]}`: the URL is not `http(s)`, its host is or resolves to a private or internal address, or a field is too long |
 | 413 | the body is larger than 16 KB |
 
 ## One archive
@@ -95,6 +95,7 @@ A failed capture carries `error` (the message, for a log) and `error_code` (the 
 |---|---|---|
 | `not_public` | the source needs a sign-in or a share: a private repository, a Google document that is not shared with anyone with the link, a private video | the submitter: share it, or send a public URL |
 | `not_found` | nothing is at the URL: 404, 410, a deleted video, a repository that is gone | the submitter: send the right URL |
+| `private_address` | the URL, or a redirect or a link the capture followed, points to a private or internal address (`NetworkGuard`) | the submitter: send a public URL |
 | `blocked` | the host refused the archiver: 403, 429, an anti-bot wall | nobody; try again later |
 | `too_large` | the file passed `CAPTURE_MAX_BYTES` | Stash's operators, or a smaller source |
 | `timeout` | the capture ran past `CAPTURE_TIMEOUT` | try again; then Stash's operators |
@@ -125,7 +126,7 @@ Newest first, at most 50. The URL is normalized before the lookup, so `?utm_sour
 |---|---|
 | `page` | the rendered page as MHTML, the same page as one HTML file (`view`, shown in Stash's viewer), a full-page PNG, a print PDF |
 | `github` | the repository record, README, releases, last 100 commits and contributors, from the GitHub API |
-| `git` | a mirror clone as a git bundle, and the list of refs |
+| `git` | a mirror clone as a git bundle, the list of refs, a zip of the files at HEAD (with Git LFS files and submodules filled in) and the list of those files |
 | `document` | the document as served (`.pptx`, `.docx`, `.pdf`, a Google export) and a PDF rendition |
 | `video` | the media file, yt-dlp's info JSON and the poster |
 | `gallery` | a ZIP of a post's photos and sidecars, and a normalized post record |

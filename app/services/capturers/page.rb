@@ -274,7 +274,12 @@ module Capturers
         # is not hardened against hostile shaders, and the container is the boundary.
         browser_options: {
           "no-sandbox" => nil, "disable-dev-shm-usage" => nil, "hide-scrollbars" => nil,
-          "use-angle" => "swiftshader", "enable-unsafe-swiftshader" => nil
+          "use-angle" => "swiftshader", "enable-unsafe-swiftshader" => nil,
+          # Every request goes through the egress proxy, which refuses private addresses.
+          # "<-loopback>" sends localhost through it too, which Chromium skips by default. QUIC
+          # and WebRTC's UDP would go around a proxy, so they are off.
+          "proxy-server" => EgressProxy.url, "proxy-bypass-list" => "<-loopback>",
+          "disable-quic" => nil, "force-webrtc-ip-handling-policy" => "disable_non_proxied_udp"
         }
       )
     end

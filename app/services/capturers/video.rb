@@ -13,7 +13,9 @@ module Capturers
         "--output", "video.%(ext)s"
       ]
       command += [ "--cookies", ENV["YTDLP_COOKIES_FILE"] ] if ENV["YTDLP_COOKIES_FILE"].present?
-      command += [ "--proxy", ENV["YTDLP_PROXY"] ] if ENV["YTDLP_PROXY"].present?
+      # YTDLP_PROXY is an outside proxy for hosts that block data centers. Without it, the tool
+      # goes through the egress proxy, which refuses private addresses.
+      command += [ "--proxy", ENV["YTDLP_PROXY"].presence || EgressProxy.url ]
       command << "--" << url
       classify_tool_failure("yt-dlp",
         not_public: [ /Private video/i, /This video is private/i, /Sign in to confirm/i, /members-only/i,

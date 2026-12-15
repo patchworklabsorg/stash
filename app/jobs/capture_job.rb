@@ -13,8 +13,12 @@ class CaptureJob < ApplicationJob
     return if capture.finished?
 
     capture.update!(status: "running", started_at: Time.current, error: nil, error_code: nil)
+    # Checked again here, not only when the archive was made: a DNS answer can change.
+    if NetworkGuard.private_host?(capture.archive.url)
+      raise Capturers::PrivateAddress, "#{capture.archive.host} resolves to a private or internal address"
+    end
     Dir.mktmpdir("stash-#{capture.method_name}-") do |workdir|
-      outputs = capture.capturer.new(capture, workdir).call
+      outputs = with_egress_proxy(capture) { capture.capturer.new(capture, workdir).call }
       store(capture, outputs)
     end
     finish(capture, "done")
@@ -28,6 +32,24 @@ class CaptureJob < ApplicationJob
   end
 
   private
+
+  # Runs the capturer with its own egress proxy, so the hosts the proxy refused belong to this
+  # capture. A tool reports a refusal as a plain failure (a 403, a tunnel that failed), so a
+  # failure after a refusal becomes PrivateAddress. A capture that still finished keeps a line
+  # in its log for each refused host: a page can link to a private address and still capture.
+  def with_egress_proxy(capture)
+    Capturers::EgressProxy.open do |proxy|
+      yield
+    rescue Capturers::Skip, Capturers::PrivateAddress
+      raise
+    rescue Capturers::Error => e
+      raise e if proxy.refusals.empty?
+
+      raise Capturers::PrivateAddress, "#{proxy.refusals.first} (the capture failed after this: #{e.message})"
+    ensure
+      proxy.refusals.each { |line| capture.log!("egress proxy refused #{line}") }
+    end
+  end
 
   def store(capture, outputs)
     outputs.each do |out|

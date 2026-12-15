@@ -6,7 +6,9 @@ module Capturers
       FileUtils.mkdir_p(path("post"))
       command = [ "gallery-dl", "--write-metadata", "--directory", path("post"), "--quiet" ]
       command += [ "--cookies", ENV["YTDLP_COOKIES_FILE"] ] if ENV["YTDLP_COOKIES_FILE"].present?
-      command += [ "--proxy", ENV["YTDLP_PROXY"] ] if ENV["YTDLP_PROXY"].present?
+      # YTDLP_PROXY is an outside proxy for hosts that block data centers. Without it, the tool
+      # goes through the egress proxy, which refuses private addresses.
+      command += [ "--proxy", ENV["YTDLP_PROXY"].presence || EgressProxy.url ]
       command << "--" << url
       classify_tool_failure("gallery-dl",
         not_public: [ /login required/i, /AuthenticationError/i, /AuthorizationError/i, /account is private/i, /private account/i ],

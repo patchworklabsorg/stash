@@ -5,6 +5,28 @@ require_relative "../config/environment"
 require "rails/test_help"
 require "webmock/minitest"
 
+# DNS for the tests: no test asks a real resolver. A name in ADDRESSES answers its addresses,
+# and any other name answers one public address. NetworkGuard tests use these names.
+module FakeDns
+  PUBLIC = "93.184.215.14".freeze
+  ADDRESSES = {
+    "localhost" => [ "127.0.0.1" ],
+    "intranet.example" => [ "10.0.0.5" ],
+    "metadata.example" => [ "169.254.169.254" ],
+    "mixed.example" => [ PUBLIC, "192.168.1.10" ],
+    "v6-private.example" => [ "fd00::1" ],
+    "missing.example" => []
+  }.freeze
+
+  def lookup(host)
+    list = ADDRESSES.fetch(host.to_s.downcase) { [ PUBLIC ] }
+    raise SocketError, "getaddrinfo: nodename nor servname provided, or not known" if list.empty?
+
+    list
+  end
+end
+NetworkGuard.singleton_class.prepend(FakeDns)
+
 module ActiveSupport
   class TestCase
     # Run tests in parallel with specified workers

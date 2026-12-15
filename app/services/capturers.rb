@@ -39,14 +39,18 @@ module Capturers
   class NotFound < Error; end
   # The host refused the archiver: 403, 429, an anti-bot wall. Later may work.
   class Blocked < Error; end
+  # The URL, or a redirect from it, points to a private or internal address (NetworkGuard).
+  # Stash archives the public internet only.
+  class PrivateAddress < Error; end
 
   # The error codes a capture can carry, in the order that matters most to the person who
   # submitted the URL. Archive#problem picks the first one present.
-  CODES = %w[not_public not_found blocked too_large timeout tool_failed unexpected].freeze
+  CODES = %w[not_public not_found private_address blocked too_large timeout tool_failed unexpected].freeze
 
   HINTS = {
     "not_public" => "The source is private. Ask the owner to share it with anyone with the link, or to send a public URL, then run the archive again.",
     "not_found" => "Nothing is at that URL. Ask for the right link, then run the archive again.",
+    "private_address" => "The URL points to a private or internal network address. Stash archives public sources only. Send a public URL.",
     "blocked" => "The site refused the archiver. Run the archive again later.",
     "too_large" => "The file is larger than the size limit.",
     "timeout" => "The capture ran out of time. Run the archive again.",
