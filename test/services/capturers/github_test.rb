@@ -77,4 +77,12 @@ class Capturers::GithubTest < ActiveSupport::TestCase
     error = assert_raises(Capturers::ToolFailed) { Capturers::Github.new(@capture, @workdir).call }
     assert_includes error.message, "redirected more than 3 times"
   end
+
+  test "a redirect with no Location, or outside /repos/, is not followed" do
+    stub_request(:get, "#{API}/repos/someone/project").to_return(status: 301, headers: { "Location" => "" })
+    assert_raises(Capturers::ToolFailed) { Capturers::Github.new(@capture, @workdir).call }
+
+    stub_request(:get, "#{API}/repos/someone/project").to_return(status: 301, headers: { "Location" => "#{API}/user" })
+    assert_raises(Capturers::ToolFailed) { Capturers::Github.new(@capture, @workdir).call }
+  end
 end

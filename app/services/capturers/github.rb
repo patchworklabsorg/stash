@@ -80,10 +80,14 @@ module Capturers
       raise ToolFailed, "GitHub answered with malformed JSON"
     end
 
-    # The path and query of a Location on api.github.com, or nil for any other place.
+    # The path and query of a Location on api.github.com under /repos/ or /repositories/, or nil
+    # for any other place.
     def redirect_route(location)
+      return nil if location.blank?
+
       target = URI.join(API, location.to_s)
       return nil unless target.is_a?(URI::HTTPS) && target.host == URI(API).host
+      return nil unless target.path.start_with?("/repos/", "/repositories/")
 
       target.request_uri
     rescue URI::InvalidURIError

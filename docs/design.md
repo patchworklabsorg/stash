@@ -65,7 +65,7 @@ Each capturer is one class in `app/services/capturers/`, with one public method 
 | Method | Tool | Applies to | Artifacts |
 |---|---|---|---|
 | `page` | headless Chromium (Ferrum), one load | every `http(s)` URL that serves HTML | `original`: MHTML of the rendered page, `view`: the same page as one HTML file for the viewer, `screenshot`: full-page PNG, `rendition`: print PDF |
-| `git` | `git clone --mirror`, `git bundle`, `git archive`, `git lfs fetch` | GitHub, GitLab, Codeberg, Bitbucket, sr.ht, any `.git` URL | `original`: `.bundle`, `rendition`: `.zip` of the files at HEAD with LFS files and submodules filled in (left out past `CAPTURE_MAX_BYTES`, or for an empty repository), `metadata`: refs and HEAD, the file list with a line per submodule and for LFS |
+| `git` | `git clone --mirror`, `git bundle`, `git archive`, the LFS batch API | GitHub, GitLab, Codeberg, Bitbucket, sr.ht, any `.git` URL | `original`: `.bundle`, `rendition`: `.zip` of the files at HEAD with LFS files and submodules filled in (left out past `CAPTURE_MAX_BYTES` or 200,000 entries, or for an empty repository, which has no bundle either), `metadata`: refs and HEAD, the file list with a line per submodule and for LFS |
 | `github` | GitHub REST API | `github.com/<owner>/<repo>` | `metadata`: repo JSON, releases, last 100 commits, contributors; README as served |
 | `document` | HTTP download, Google export URLs, LibreOffice | Google Docs, Slides, Sheets, Drawings; direct `.pdf`, `.pptx`, `.docx`, `.xlsx`, `.odp`, `.odt`, `.key` and others | `original`: the file as served; `rendition`: PDF |
 | `video` | `yt-dlp` | YouTube, Vimeo, TikTok, Loom, Twitch, and the other hosts in the router | `original`: media file, `metadata`: info JSON, `screenshot`: poster |
@@ -88,19 +88,44 @@ Each capturer has a timeout (`CAPTURE_TIMEOUT`, default 10 minutes) and a size l
 
 ### The files of a git repository
 
-The `git` capture zips the tree at HEAD, so a reviewer can read the code without git. The zip holds what a checkout holds:
+The `git` capture zips the tree at HEAD, so a reviewer can read the code without git. The archived repository is untrusted: its `.gitmodules`, `.gitattributes`, `.lfsconfig`, LFS pointers and file names come from whoever made it. The zip holds the files as committed:
 
-- The repository's own `.gitattributes` cannot drop or change files: `info/attributes` turns off `export-ignore` and `export-subst`.
-- Git LFS pointer files are replaced by their objects, from `git lfs fetch origin <commit>`. A pointer whose object does not come (a used-up LFS quota, the size watch) stays a pointer.
-- Each submodule is fetched at the commit the tree records and put in at its path, one level deep, at most 20. A relative URL is read against the clone URL, and an ssh or scp-style URL becomes https on the same host. A path that leaves the zip's root is ignored.
-- Git may use http and https only (`GIT_ALLOW_PROTOCOL`), so a `.gitmodules` URL cannot reach a local file or run a command (`ext::`).
+- The repository's own `.gitattributes` cannot drop files or change their bytes: `info/attributes` turns off `export-ignore`, `export-subst`, `text`, `eol`, `ident`, `filter` and `working-tree-encoding`.
+- Git LFS pointer files are replaced by their objects, with the file mode of the pointer. `Capturers::GitLfs` asks the LFS batch API of the clone URL (`<repo>.git/info/lfs`) in Ruby, so a `.lfsconfig` cannot move the endpoint, and each object must match its SHA-256. A pointer whose object does not come (a used-up LFS quota, the size limit) stays a pointer.
+- Each submodule is fetched at the commit the tree records and put in at its path, one level deep, at most 20. A relative URL is read against the clone URL, and an ssh or scp-style URL becomes https on the same host. A path that leaves the zip's root is ignored. File modes are kept; a symbolic link in a submodule becomes a small file that holds its target.
+- Git may use http and https only (`GIT_ALLOW_PROTOCOL`), so a `.gitmodules` URL cannot reach a local file or run a command (`ext::`). Every connection goes through the egress proxy ("Private addresses" below).
 - A part that cannot be fetched stays out, with the reason in `files.txt`. The capture still succeeds.
 
-On gitlab.com, a path with more than two segments and no `/-/` can be a project in a subgroup or a page in a project. The capture asks the host with `git ls-remote`, longest path first, and falls back to the first two segments.
+Every git step gets the time left in the capture. The work directory never passes 4 times `CAPTURE_MAX_BYTES` (the clone, the bundle, the zip and the LFS objects). The zip never passes `CAPTURE_MAX_BYTES` or 200,000 entries: a tree that reuses its subtrees can name millions of paths in a few kilobytes, and the entry count is read from the zip's end record before the zip is opened. Past a limit, the zip is left out and the bundle still holds every file. The refs are read from `packed-refs`, so a repository with many refs is not cut at the 64 KB output cap.
+
+On gitlab.com, a path with more than two segments and no `/-/` can be a project in a subgroup or a page in a project. The capture asks the host with `git ls-remote`, longest path first, and falls back to the first two segments only when the host says the longer path is not a repository. A probe that gets no answer fails the capture, so it never clones a different repository.
+
+### Private addresses
+
+Stash fetches URLs that people send, and the content it fetches names more URLs: redirects, the links a page loads, submodule URLs, LFS download URLs. Without a guard, a URL like `http://10.0.0.5/` or `http://169.254.169.254/` (a cloud metadata service) would make the worker read a host on its own network and store the answer. `NetworkGuard` refuses every host that is, or resolves to, an address that is not on the public internet: the IANA special-purpose ranges for IPv4 and IPv6 (private, loopback, link-local, CGNAT and so the tailnet, multicast, documentation) and the IPv6 ranges that carry an IPv4 address. A host is refused when any of its addresses is private.
+
+```mermaid
+flowchart LR
+  A[Archive URL] -->|validation, 422| G{NetworkGuard}
+  J[CaptureJob] -->|checked again| G
+  R[Ruby HTTP: Download, GitHub API, GitLfs] -->|resolve, check, connect to that address| G
+  T[git, yt-dlp, gallery-dl, ffmpeg, Chromium] -->|every request| P[EgressProxy on 127.0.0.1]
+  P --> G
+  G -->|public| I((internet))
+  G -->|private| X[refused: private_address or 403]
+```
+
+- `Archive` refuses such a URL at once (422 in the API).
+- `CaptureJob` checks the URL again before each capture, because a DNS answer can change.
+- Ruby HTTP (`Capturers::Download`, the GitHub API, `GitLfs`) resolves the host, checks every address and connects to the address it checked (`Net::HTTP#ipaddr`), on every redirect. A refusal is the error code `private_address`.
+- The tools reach the network through `Capturers::EgressProxy`, a small HTTP proxy in the worker process on 127.0.0.1. `Subprocess` points every proxy variable at it, yt-dlp and gallery-dl get it as `--proxy`, and Chromium gets `--proxy-server` with `<-loopback>`, so localhost goes through it too, and has QUIC and non-proxied WebRTC off. The proxy resolves each host, refuses a private one with 403 and connects to the address it checked. It tunnels https with `CONNECT` and never sees inside TLS.
+- With `YTDLP_PROXY` set, yt-dlp and gallery-dl use that outside proxy, which resolves hosts on its own network, not on Stash's.
+
+The guard is in the app. A network rule on the worker host that drops traffic to private ranges is still worth having as a second layer (`deploy.md`).
 
 ### Why a capture failed
 
-A failure is a `Capturers::Error` subclass, and the class is the reason: `NotPublic` (a private repository, a Google document that is not shared with anyone with the link, a private video), `NotFound` (404, 410, gone), `Blocked` (403, 429, an anti-bot wall), `TooLarge`, `Timeout`, `ToolFailed` (nothing more specific is known). `CaptureJob` stores the class as `captures.error_code` (`not_public`, `not_found`, `blocked`, `too_large`, `timeout`, `tool_failed`; `unexpected` for a bug) next to the message in `error`.
+A failure is a `Capturers::Error` subclass, and the class is the reason: `NotPublic` (a private repository, a Google document that is not shared with anyone with the link, a private video), `NotFound` (404, 410, gone), `PrivateAddress` (a private or internal address), `Blocked` (403, 429, an anti-bot wall), `TooLarge`, `Timeout`, `ToolFailed` (nothing more specific is known). `CaptureJob` stores the class as `captures.error_code` (`not_public`, `not_found`, `private_address`, `blocked`, `too_large`, `timeout`, `tool_failed`; `unexpected` for a bug) next to the message in `error`.
 
 HTTP downloads map the status (`Capturers.http_error`). Google exports turn 401, 403 and 404 into `NotPublic`, because Google answers 404 for a document that exists but is not shared. GitHub's 404 is `NotPublic` for the same reason. Tools that only exit non-zero (git, yt-dlp, gallery-dl) run through `classify_tool_failure`, which reads the last lines of their output for the known phrases ("could not read Username", "Private video", "login required", "not found").
 

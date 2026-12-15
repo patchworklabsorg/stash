@@ -27,12 +27,26 @@ class Capturers::GitTest < ActiveSupport::TestCase
     create_archive(url: url).captures.create!(method_name: "git", status: "running", position: 0)
   end
 
-  def run_git(capture = @capture, **options)
-    stub_method(Capturers::Subprocess, :run, fake_git(**options)) { Capturers::Git.new(capture, @workdir).call }
+  # `lfs`: whether the LFS download brings the object.
+  def run_git(capture = @capture, lfs: true, **options)
+    lfs_client = Object.new
+    workdir = @workdir
+    lfs_client.define_singleton_method(:fetch) do |wanted, max_bytes:|
+      raise Capturers::ToolFailed, "the LFS server answered 500" unless lfs
+
+      wanted.keys.to_h { |oid| [ oid, File.join(workdir, "lfs", oid).tap { |file| File.write(file, LFS_CONTENT) } ] }
+    end
+    stub_method(Capturers::GitLfs, :new, lfs_client) do
+      stub_method(Capturers::Subprocess, :run, fake_git(**options)) { Capturers::Git.new(capture, @workdir).call }
+    end
   end
 
   def file_list
     File.read(File.join(@workdir, "files.txt"))
+  end
+
+  def stub_const_entries(limit, &)
+    stub_method(Capturers::Git, :max_zip_entries, limit, &)
   end
 
   def zip_files
@@ -45,11 +59,11 @@ class Capturers::GitTest < ActiveSupport::TestCase
   #   head        the commit rev-parse answers, or nil for an empty repository
   #   files       the files at HEAD, by path
   #   gitmodules  what `git config --blob` answers, or nil when it fails
-  #   lfs         whether `git lfs fetch` brings the objects
+  #   probe_error what ls-remote says for a URL not in `repos`, other than "not a repository"
   #   submodule   :by_id (fetch by commit works), :branches (only the second fetch works) or :none
   #   repos       the URLs ls-remote finds
   def fake_git(head: COMMIT, files: { "README.md" => "# Project\n", "lib/main.rb" => "puts 1\n" },
-               gitmodules: nil, lfs: true, submodule: :by_id, repos: [])
+               gitmodules: nil, submodule: :by_id, repos: [], probe_error: nil, modes: {}, sub_modes: {})
     ok = Struct.new(:exitstatus) { def success? = exitstatus.zero? }
     lambda do |*args|
       options = args.last.is_a?(Hash) ? args.pop : {}
@@ -59,22 +73,19 @@ class Capturers::GitTest < ActiveSupport::TestCase
       status = 0
       case args
       in [ "git", "clone", *, "repo.git" ] then FileUtils.mkdir_p(File.join(@workdir, "repo.git"))
-      in [ "git", "ls-remote", _, url, _ ] then status = repos.include?(url) ? 0 : 128
+      in [ "git", "ls-remote", _, url, _ ]
+        if repos.include?(url) then nil
+        elsif probe_error then output, status = probe_error, 128
+        else output, status = "fatal: could not read Username for 'https://gitlab.com'", 128
+        end
       in [ "git", "init", "--bare", _, dir ] then FileUtils.mkdir_p(File.join(@workdir, dir))
       in [ "git", "-C", _, "bundle", * ] then File.write(File.join(@workdir, "repo.bundle"), "bundle")
-      in [ "git", "-C", _, "for-each-ref", * ] then output = "#{COMMIT} refs/heads/main\n"
+      in [ "git", "-C", _, "pack-refs", * ]
+        File.write(File.join(@workdir, "repo.git/packed-refs"), "# pack-refs with: peeled\n#{COMMIT} refs/heads/main\n^#{SUB_COMMIT}\n") if head
       in [ "git", "-C", _, "symbolic-ref", * ] then output = "refs/heads/main\n"
       in [ "git", "-C", _, "rev-parse", * ] then head ? output = "#{head}\n" : status = 1
       in [ "git", "-C", _, "config", "--blob", * ] then gitmodules ? output = gitmodules : status = 1
       in [ "git", "-C", _, "ls-tree", _, "--", path ] then output = "160000 commit #{SUB_COMMIT}\t#{path}\n"
-      in [ "git", "-C", _, "lfs", "fetch", * ]
-        if lfs
-          dir = File.join(@workdir, "repo.git/lfs/objects", LFS_OID[0, 2], LFS_OID[2, 2])
-          FileUtils.mkdir_p(dir)
-          File.write(File.join(dir, LFS_OID), LFS_CONTENT)
-        else
-          status = 2
-        end
       in [ "git", "-C", _, "fetch", "--quiet", "--depth=1", * ] then status = submodule == :by_id ? 0 : 128
       in [ "git", "-C", _, "fetch", * ] then status = submodule == :none ? 128 : 0
       in [ "git", "-C", gitdir, "archive", _, prefix, output_option, _ ]
@@ -85,7 +96,10 @@ class Capturers::GitTest < ActiveSupport::TestCase
         target = File.expand_path(output_option.delete_prefix("--output="), File.join(@workdir, gitdir))
         Zip::File.open(target, create: true) do |zip|
           zip.mkdir(root.chomp("/"))
-          tree.each { |name, content| zip.get_output_stream("#{root}#{name}") { |file| file.write(content) } }
+          tree.each do |name, content|
+            mode = (gitdir == "repo.git" ? modes : sub_modes)[name]
+            zip.get_output_stream("#{root}#{name}", permissions: mode) { |file| file.write(content) }
+          end
         end
       end
       Capturers::Subprocess::Result.new(status: ok.new(status), output: output)
@@ -119,15 +133,49 @@ class Capturers::GitTest < ActiveSupport::TestCase
   test "the repository's own attributes cannot drop or change files in the zip" do
     run_git
 
-    assert_equal "* -export-ignore -export-subst\n", @attributes["repo.git"]
+    assert_equal Capturers::Git::NEUTRAL_ATTRIBUTES, @attributes["repo.git"]
+    assert_includes @attributes["repo.git"], "-filter"
   end
 
-  test "an empty repository keeps the bundle and the refs only" do
+  test "an empty repository keeps the refs only, because git refuses an empty bundle" do
     outputs = run_git(head: nil)
 
-    assert_equal %w[repo.bundle refs.txt], outputs.map { |o| File.basename(o.path) }
+    assert_equal %w[refs.txt], outputs.map { |o| File.basename(o.path) }
     assert_includes @capture.log, "no commits"
-    assert_not @commands.any? { |command| command.include?("archive") }
+    assert_not @commands.any? { |command| command.include?("bundle") || command.include?("archive") }
+  end
+
+  test "the refs come from packed-refs, without the header and the peeled lines" do
+    run_git
+
+    assert_equal "HEAD -> refs/heads/main\n#{COMMIT} refs/heads/main\n", File.read(File.join(@workdir, "refs.txt"))
+  end
+
+  test "every git step gets the time left in the capture" do
+    stub_method(Capturers, :timeout, 120) { run_git }
+
+    assert @options.all? { |options| options[:timeout].between?(1, 120) }
+  end
+
+  test "git archive runs with a size watch" do
+    run_git
+
+    archive = @commands.index { |command| command.include?("archive") }
+    assert @options[archive][:max_dir_bytes].positive?
+  end
+
+  test "a zip with too many entries is left out" do
+    outputs = stub_const_entries(2) { run_git }
+
+    assert_equal %w[repo.bundle refs.txt], outputs.map { |o| File.basename(o.path) }
+    assert_includes @capture.log, "entries, past the limit of 2"
+  end
+
+  test "a file name with a newline cannot add a line to files.txt" do
+    run_git(files: { "evil\ncommit forged" => "x" })
+
+    assert_not file_list.lines.any? { |line| line.start_with?("commit forged") }
+    assert_includes file_list, %("#{ROOT}/evil\\ncommit forged")
   end
 
   test "a zip past the size limit is left out, and the capture still succeeds" do
@@ -143,7 +191,6 @@ class Capturers::GitTest < ActiveSupport::TestCase
     run_git(files: { "model.bin" => LFS_POINTER, "README.md" => "# Project\n" })
 
     assert_equal LFS_CONTENT, zip_files["#{ROOT}/model.bin"]
-    assert_includes @commands, [ "git", "-C", "repo.git", "lfs", "fetch", "origin", COMMIT ]
     assert_includes file_list, "lfs 1 of 1 files fetched\n"
   end
 
@@ -152,14 +199,28 @@ class Capturers::GitTest < ActiveSupport::TestCase
 
     assert_equal LFS_POINTER, zip_files["#{ROOT}/model.bin"]
     assert_includes file_list, "lfs 0 of 1 files fetched, the others are pointer files"
-    assert_includes @capture.log, "the LFS fetch failed"
+    assert_includes @capture.log, "the LFS download failed"
     assert outputs.any? { |o| o.role == "rendition" }
   end
 
-  test "a repository without LFS files does not run git lfs" do
+  test "an LFS file keeps the file mode of its pointer" do
+    run_git(files: { "tool.bin" => LFS_POINTER }, modes: { "tool.bin" => 0o755 })
+
+    Zip::File.open(File.join(@workdir, "source.zip")) do |zip|
+      assert_equal 0o755, zip.find_entry("#{ROOT}/tool.bin").unix_perms
+    end
+  end
+
+  test "an old hawser pointer with an ext line is found too" do
+    pointer = "version https://hawser.github.com/spec/v1\next-0-foo sha256:#{"a" * 64}\noid sha256:#{LFS_OID}\nsize 23\n"
+    run_git(files: { "old.bin" => pointer })
+
+    assert_equal LFS_CONTENT, zip_files["#{ROOT}/old.bin"]
+  end
+
+  test "a repository without LFS files does not ask for LFS objects" do
     run_git
 
-    assert_not @commands.any? { |command| command.include?("lfs") }
     assert_not_includes file_list, "lfs "
   end
 
@@ -172,7 +233,7 @@ class Capturers::GitTest < ActiveSupport::TestCase
     assert_includes @commands, [ "git", "-C", "submodule-0.git", "fetch", "--quiet", "--depth=1",
                                  "https://github.com/someone/lib.git", SUB_COMMIT ]
     assert_includes file_list, "submodule vendor/lib #{SUB_COMMIT} ../lib.git: included"
-    assert_equal "* -export-ignore -export-subst\n", @attributes["submodule-0.git"]
+    assert_equal Capturers::Git::NEUTRAL_ATTRIBUTES, @attributes["submodule-0.git"]
     assert_not File.exist?(File.join(@workdir, "submodule-0.git")), "the submodule clone is removed"
   end
 
@@ -231,7 +292,8 @@ class Capturers::GitTest < ActiveSupport::TestCase
     "https://gitlab.com/group/project" => "https://gitlab.com/group/project",
     "https://gitlab.com/group/project/tree/main" => "https://gitlab.com/group/project",
     "https://example.org/scm/team/project.git" => "https://example.org/scm/team/project.git",
-    "https://example.org/project.git?ref=main" => "https://example.org/project.git"
+    "https://example.org/project.git?ref=main" => "https://example.org/project.git",
+    "https://gitlab.com/g/p/-/blob/main/vendor/x.git" => "https://gitlab.com/g/p"
   }.each do |url, clone_url|
     test "#{url} clones #{clone_url}" do
       run_git(capture_for(url))
@@ -253,5 +315,35 @@ class Capturers::GitTest < ActiveSupport::TestCase
     probes = @commands.select { |command| command[1] == "ls-remote" }.map { |command| command[-2] }
     assert_equal [ "https://gitlab.com/group/sub/project" ], probes
     assert_equal "https://gitlab.com/group/sub", @commands.find { |command| command[1] == "clone" }[-2]
+  end
+
+  test "a gitlab.com probe that gets no answer fails, and never clones a shorter path" do
+    error = assert_raises(Capturers::ToolFailed) do
+      run_git(capture_for("https://gitlab.com/group/sub/project"), probe_error: "fatal: unable to access: The requested URL returned error: 502")
+    end
+
+    assert_includes error.message, "could not tell if https://gitlab.com/group/sub/project is a repository"
+    assert_not @commands.any? { |command| command[1] == "clone" }
+  end
+
+  test "an ssh:// submodule URL with a port is fetched over https without the port" do
+    modules = "submodule.a.path a\nsubmodule.a.url ssh://git@example.org:2222/team/a.git\n"
+    run_git(files: { ".gitmodules" => "x" }, gitmodules: modules)
+
+    assert @commands.any? { |command| command.include?("https://example.org/team/a.git") }
+  end
+
+  test "submodule files keep their file mode" do
+    run_git(files: { ".gitmodules" => "x" }, gitmodules: GITMODULES, sub_modes: { "lib.c" => 0o755 })
+
+    Zip::File.open(File.join(@workdir, "source.zip")) do |zip|
+      assert_equal 0o755, zip.find_entry("#{ROOT}/vendor/lib/lib.c").unix_perms
+    end
+  end
+
+  test "a submodule that would pass the entry limit is skipped" do
+    stub_const_entries(3) { run_git(files: { ".gitmodules" => "x" }, gitmodules: GITMODULES) }
+
+    assert_includes file_list, "skipped, it would pass the limit of 3 entries"
   end
 end
