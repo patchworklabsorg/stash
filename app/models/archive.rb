@@ -28,6 +28,8 @@ class Archive < CentralRecord
   validates :status, inclusion: { in: STATUSES }
   validates :note, length: { maximum: 2000 }
   validate :url_is_http
+  # A DNS lookup, so only when the URL changes.
+  validate :url_is_public, if: :will_save_change_to_url?
 
   before_validation :normalize
 
@@ -102,6 +104,10 @@ class Archive < CentralRecord
     self.kind ||= Capturers::Router.kind_for(url) if url.present?
     self.submission_ref = self.class.submission_ref_from(reference)
     self.reference = {} unless reference.is_a?(Hash)
+  end
+
+  def url_is_public
+    errors.add(:url, "points to a private or internal address") if errors[:url].empty? && NetworkGuard.private_host?(url)
   end
 
   def url_is_http

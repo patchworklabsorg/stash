@@ -13,6 +13,10 @@ class CaptureJob < ApplicationJob
     return if capture.finished?
 
     capture.update!(status: "running", started_at: Time.current, error: nil, error_code: nil)
+    # Checked again here, not only when the archive was made: a DNS answer can change.
+    if NetworkGuard.private_host?(capture.archive.url)
+      raise Capturers::PrivateAddress, "#{capture.archive.host} resolves to a private or internal address"
+    end
     Dir.mktmpdir("stash-#{capture.method_name}-") do |workdir|
       outputs = capture.capturer.new(capture, workdir).call
       store(capture, outputs)

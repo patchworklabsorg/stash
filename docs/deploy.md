@@ -49,6 +49,8 @@ flowchart LR
 
 The worker needs `/tmp` with room for a capture (a video or a repository), and `/dev/shm` of at least 1 GB or Chromium with `--disable-dev-shm-usage` (already set). Give the worker container 2 GB of memory. Chromium draws WebGL in software (`--use-angle=swiftshader --enable-unsafe-swiftshader`, see `design.md`, "Dynamic pages"): a canvas-heavy page can hold one CPU for the half minute before the capturer freezes it, and the second flag trades shader-compiler hardening for working WebGL, with the container as the boundary. Debian's `chromium` package ships the SwiftShader libraries the flags need.
 
+The worker reaches the internet for captures only through `NetworkGuard` and its egress proxy on 127.0.0.1 (`design.md`, "Private addresses"), so a capture cannot read a host on the tailnet or the host's network. As a second layer, give the worker container an egress rule that drops new connections to private ranges (10/8, 172.16/12, 192.168/16, 100.64/10, 169.254/16, fc00::/7, fe80::/10) except the central database and Weave.
+
 ## What the infra module must provide
 
 1. **The database role and schema.** A login role `stash` in `patchwork-central`, and a schema `stash` that the role owns (hosts/central-db-schema.nix).

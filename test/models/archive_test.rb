@@ -19,6 +19,26 @@ class ArchiveTest < ActiveSupport::TestCase
     assert_includes archive.errors[:url].join, "http"
   end
 
+  test "refuses a URL whose host is or resolves to a private address" do
+    %w[http://intranet.example/wiki http://127.0.0.1:3000/ http://[::1]/ http://metadata.example/latest/].each do |url|
+      archive = Archive.new(url: url)
+
+      assert_not archive.valid?, url
+      assert_includes archive.errors[:url].join, "private or internal address"
+    end
+  end
+
+  test "checks the address only when the URL changes" do
+    archive = create_archive(url: "https://example.org/a")
+    calls = 0
+    stub_method(NetworkGuard, :private_host?, ->(_url) { calls += 1; false }) do
+      archive.update!(note: "a note")
+      archive.update!(url: "https://example.org/b")
+    end
+
+    assert_equal 1, calls
+  end
+
   test "copies reference.submission into submission_ref" do
     archive = create_archive(reference: { "patch" => "ganymede", "submission" => "sub_123" })
 

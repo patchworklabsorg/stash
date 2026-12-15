@@ -38,7 +38,7 @@ Answers:
 |---|---|
 | 201 | a new archive. The body is the archive (below), with `status` `queued` and no captures yet |
 | 200 | the archive already existed for this `submission` and URL |
-| 422 | `{"error":"invalid","details":[...]}`: the URL is not `http(s)`, or a field is too long |
+| 422 | `{"error":"invalid","details":[...]}`: the URL is not `http(s)`, its host is or resolves to a private or internal address, or a field is too long |
 | 413 | the body is larger than 16 KB |
 
 ## One archive
@@ -95,6 +95,7 @@ A failed capture carries `error` (the message, for a log) and `error_code` (the 
 |---|---|---|
 | `not_public` | the source needs a sign-in or a share: a private repository, a Google document that is not shared with anyone with the link, a private video | the submitter: share it, or send a public URL |
 | `not_found` | nothing is at the URL: 404, 410, a deleted video, a repository that is gone | the submitter: send the right URL |
+| `private_address` | the URL, or a redirect or a link the capture followed, points to a private or internal address (`NetworkGuard`) | the submitter: send a public URL |
 | `blocked` | the host refused the archiver: 403, 429, an anti-bot wall | nobody; try again later |
 | `too_large` | the file passed `CAPTURE_MAX_BYTES` | Stash's operators, or a smaller source |
 | `timeout` | the capture ran past `CAPTURE_TIMEOUT` | try again; then Stash's operators |

@@ -2,7 +2,8 @@ require "open3"
 
 module Capturers
   # Runs one external tool: a clean environment, arguments as a list (never a shell string), a
-  # timeout, and a cap on the output that is kept for the log. On timeout the whole process group
+  # timeout, and a cap on the output that is kept for the log. The environment points every proxy
+  # variable at Capturers::EgressProxy. On timeout the whole process group
   # gets TERM, then KILL.
   class Subprocess
     Result = Data.define(:status, :output) do
@@ -46,7 +47,9 @@ module Capturers
       @command = command.map(&:to_s)
       @chdir = chdir
       @timeout = timeout
-      @env = BASE_ENV.merge(env)
+      # Every tool reaches the network through the egress proxy, which refuses private
+      # addresses (NetworkGuard). A tool's own env can still name a proxy of its own.
+      @env = BASE_ENV.merge(EgressProxy.env).merge(env)
       @max_dir_bytes = max_dir_bytes
     end
 
@@ -68,7 +71,9 @@ module Capturers
           raise Capturers::Timeout, "#{@command.first} ran for more than #{@timeout.to_i} seconds"
         end
         reader.join
-        if watcher&.value
+        # The watch measures once a second, so a tool that passed the limit and ended between
+        # two measures is caught here.
+        if watcher&.value || (@max_dir_bytes && self.class.dir_size(@chdir) > @max_dir_bytes)
           raise Capturers::TooLarge, "#{@command.first} wrote more than #{@max_dir_bytes} bytes, so it was stopped"
         end
         status = waiter.value
