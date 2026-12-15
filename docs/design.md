@@ -186,4 +186,4 @@ The next step is replay the way the Internet Archive does it: capture into WACZ 
 - A callback URL on `POST /api/v1/archives`.
 - Figma files, itch.io games, Notion pages.
 - A WARC export for a whole archive.
-- Full text search over snapshots and documents.
+- Full text search over snapshots and documents. The archive list search already covers the URL, host, note and the values of `reference`.

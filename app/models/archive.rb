@@ -33,13 +33,22 @@ class Archive < CentralRecord
 
   scope :recent, -> { order(created_at: :desc) }
   scope :for_url, ->(url) { where(normalized_url: UrlNormalizer.call(url)) }
-  # Archives whose URL, host or note has the term. A blank term matches all.
+  # Archives whose URL, host, note or any reference value (project, member, submission ...) has the term.
+  # Reference keys are not searched. A blank term matches all.
   scope :matching, lambda { |term|
     term = term.to_s.strip.first(200)
     next all if term.empty?
 
     pattern = "%#{sanitize_sql_like(term)}%"
-    where("archives.url ILIKE :p OR archives.host ILIKE :p OR archives.note ILIKE :p", p: pattern)
+    where(<<~SQL.squish, p: pattern)
+      archives.url ILIKE :p OR archives.host ILIKE :p OR archives.note ILIKE :p
+      OR EXISTS (
+        SELECT 1 FROM jsonb_each_text(
+          CASE WHEN jsonb_typeof(archives.reference) = 'object' THEN archives.reference ELSE '{}'::jsonb END
+        ) AS ref(key, value)
+        WHERE ref.value ILIKE :p
+      )
+    SQL
   }
 
   # The submission a patch app references, when it gives one. With a client_id, it makes POST

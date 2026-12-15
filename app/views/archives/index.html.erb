@@ -13,7 +13,7 @@
     <label class="search flex-1 min-w-56">
       <span class="sr-only">Search</span>
       <%= icon(:search) %>
-      <%= form.search_field :q, value: @term, placeholder: "URL, host or note", class: "field", autocomplete: "off" %>
+      <%= form.search_field :q, value: @term, placeholder: "URL, host, note, project or member", class: "field", autocomplete: "off" %>
     </label>
 
     <%= form.button "Search", type: :submit, class: "btn btn-secondary" %>

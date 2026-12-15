@@ -58,6 +58,27 @@ class ArchivesControllerTest < ActionDispatch::IntegrationTest
     assert_includes response.body, "https://example.org/alpha"
   end
 
+  test "the list searches the values of the reference" do
+    create_archive(url: "https://example.org/alpha", reference: { "project" => "prj_k3x9", "team" => "PWL5A1B2C3D4 PWL9Z8Y7X6W5" })
+    create_archive(url: "https://other.test/beta", reference: { "project" => "prj_zzzz" })
+    sign_in_as(:viewer)
+
+    get archives_path(q: "prj_k3x9")
+    assert_includes response.body, "https://example.org/alpha"
+    assert_not_includes response.body, "https://other.test/beta"
+
+    get archives_path(q: "PWL9Z8Y7X6W5")
+    assert_includes response.body, "https://example.org/alpha"
+    assert_not_includes response.body, "https://other.test/beta"
+
+    get archives_path(q: "nothing-like-this")
+    assert_not_includes response.body, "https://example.org/alpha"
+    assert_not_includes response.body, "https://other.test/beta"
+
+    get archives_path(q: "project")
+    assert_not_includes response.body, "https://example.org/alpha"
+  end
+
   test "a viewer cannot archive a URL" do
     sign_in_as(:viewer)
 

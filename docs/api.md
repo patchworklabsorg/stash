@@ -30,7 +30,7 @@ Content-Type: application/json
 
 - `url` is required: an `http` or `https` URL, at most 2048 characters.
 - `note` is optional, at most 2000 characters. It shows on the archive page.
-- `reference` is optional, a flat JSON object of strings. Stash stores it as given and shows it on the page. `reference.submission` makes the call idempotent: a second `POST` from the same app with the same `submission` and the same URL (after normalization) returns the first archive with `200`.
+- `reference` is optional, a flat JSON object of strings. Stash stores it as given and shows it on the page. The search box on the archive list matches its values (not its keys), so a person can find every archive of one project or member by typing an id. `reference.submission` makes the call idempotent: a second `POST` from the same app with the same `submission` and the same URL (after normalization) returns the first archive with `200`.
 
 Answers:
 
