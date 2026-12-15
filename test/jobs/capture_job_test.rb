@@ -69,6 +69,17 @@ class CaptureJobTest < ActiveJob::TestCase
     assert_includes @archive.reload.problem[:hint], "private or internal network address"
   end
 
+  test "a tool failure after the egress proxy refused a host fails with private_address, and the log names the host" do
+    with_capturer(FakeCapturer::RefusedThenFails) { CaptureJob.perform_now(@capture) }
+
+    @capture.reload
+    assert_equal "failed", @capture.status
+    assert_equal "private_address", @capture.error_code
+    assert_includes @capture.error, "intranet.example"
+    assert_includes @capture.error, "the tunnel failed"
+    assert_includes @capture.log, "egress proxy refused intranet.example"
+  end
+
   test "a private source fails the capture with the not_public code" do
     with_capturer(FakeCapturer::Private) { CaptureJob.perform_now(@capture) }
 

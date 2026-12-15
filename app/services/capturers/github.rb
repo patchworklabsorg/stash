@@ -74,7 +74,7 @@ module Capturers
       else
         raise Capturers.http_error(response.code, "GitHub answered #{response.code} for #{uri.path}")
       end
-    rescue SocketError, SystemCallError, Net::OpenTimeout, Net::ReadTimeout, OpenSSL::SSL::SSLError => e
+    rescue *Download::NETWORK_ERRORS => e
       raise ToolFailed, "could not reach GitHub: #{e.class}"
     rescue JSON::ParserError
       raise ToolFailed, "GitHub answered with malformed JSON"

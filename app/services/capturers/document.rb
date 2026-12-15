@@ -92,13 +92,51 @@ module Capturers
       end
 
       log("LibreOffice: converting to PDF")
-      run!("soffice", "--headless", "--norestore", "--convert-to", "pdf", "--outdir", workdir, path(original),
-        timeout: CONVERT_TIMEOUT, env: { "HOME" => workdir })
+      profile = write_office_profile
+      run!("soffice", "-env:UserInstallation=#{profile}", "--headless", "--norestore", "--convert-to", "pdf",
+        "--outdir", workdir, path(original), timeout: CONVERT_TIMEOUT, env: { "HOME" => workdir })
       pdf = path("document.pdf")
       raise ToolFailed, "LibreOffice made no PDF" unless ::File.exist?(pdf)
 
       outputs << output("rendition", "document.pdf", content_type: "application/pdf",
         filename: "#{::File.basename(fetched.filename, ".*")}.pdf")
+    end
+
+    # A LibreOffice profile for one conversion. The document is untrusted, so the profile:
+    #   - blocks linked content (images, OLE links) that the document names
+    #     (BlockUntrustedRefererLinks),
+    #   - turns macros off,
+    #   - sends any request LibreOffice still makes through the egress proxy, which refuses
+    #     private addresses. LibreOffice reads its proxy from the profile, not from the env.
+    # Returns the profile's file URL for -env:UserInstallation.
+    def write_office_profile
+      dir = path("office-profile/user")
+      FileUtils.mkdir_p(dir)
+      port = EgressProxy.current.port
+      items = {
+        "/org.openoffice.Office.Common/Security/Scripting" => {
+          "BlockUntrustedRefererLinks" => [ "boolean", "true" ], "MacroSecurityLevel" => [ "int", "3" ],
+          "DisableMacrosExecution" => [ "boolean", "true" ]
+        },
+        "/org.openoffice.Office.Common/Misc" => { "UseLocking" => [ "boolean", "false" ] },
+        "/org.openoffice.Inet/Settings" => {
+          "ooInetProxyType" => [ "int", "1" ], "ooInetNoProxy" => [ "string", "" ],
+          "ooInetHTTPProxyName" => [ "string", "127.0.0.1" ], "ooInetHTTPProxyPort" => [ "int", port.to_s ],
+          "ooInetHTTPSProxyName" => [ "string", "127.0.0.1" ], "ooInetHTTPSProxyPort" => [ "int", port.to_s ]
+        }
+      }
+      xml = +%(<?xml version="1.0" encoding="UTF-8"?>\n)
+      xml << %(<oor:items xmlns:oor="http://openoffice.org/2001/registry" xmlns:xs="http://www.w3.org/2001/XMLSchema" ) +
+             %(xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">\n)
+      items.each do |item_path, props|
+        props.each do |name, (type, value)|
+          xml << %(<item oor:path="#{item_path}"><prop oor:name="#{name}" oor:op="fuse" oor:type="xs:#{type}">) +
+                 %(<value>#{value}</value></prop></item>\n)
+        end
+      end
+      xml << "</oor:items>\n"
+      ::File.write(::File.join(dir, "registrymodifications.xcu"), xml)
+      "file://#{path("office-profile")}"
     end
 
     def extension_for(content_type)

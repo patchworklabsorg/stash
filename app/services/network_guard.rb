@@ -52,20 +52,25 @@ module NetworkGuard
     Addrinfo.getaddrinfo(host, nil, nil, :STREAM, nil, 0, timeout: LOOKUP_TIMEOUT).map(&:ip_address).uniq
   end
 
-  # The address to connect to for `host`: the first one, after every one of them is checked.
+  # The addresses to connect to for `host`, in order, after every one of them is checked.
   # Raises PrivateAddress for a private one, and SocketError when the name does not resolve.
-  def address_for!(host)
+  def addresses_for!(host)
     list = addresses(host)
     raise SocketError, "#{host} has no address" if list.empty?
 
     blocked = list.find { |ip| !public_address?(ip) }
     raise PrivateAddress, "#{host} resolves to #{blocked}, a private or internal address" if blocked
 
-    list.first
+    list
+  end
+
+  def address_for!(host)
+    addresses_for!(host).first
   end
 
   # True when the host of `url` is, or resolves to, a private address. A name that does not
-  # resolve is not private: the capture reports it as not found.
+  # resolve, or a lookup that times out, is not private here: the capture checks again on every
+  # connection and reports it as not found.
   def private_host?(url)
     host = URI.parse(url.to_s).host
     return false if host.blank?
@@ -74,7 +79,7 @@ module NetworkGuard
     false
   rescue PrivateAddress
     true
-  rescue SocketError, URI::InvalidURIError
+  rescue SocketError, SystemCallError, IO::TimeoutError, URI::InvalidURIError
     false
   end
 

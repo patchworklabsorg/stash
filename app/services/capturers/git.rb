@@ -206,8 +206,9 @@ module Capturers
         FileUtils.mkdir_p(path("lfs"))
         wanted = pointers.values.to_h
         budget = [ Capturers.max_bytes - ::File.size(path("source.zip")), disk_limit - Subprocess.dir_size(workdir) ].min
-        objects = GitLfs.new(clone_url, path("lfs"), log: method(:log)).fetch(wanted, max_bytes: budget)
-      rescue Error => e
+        objects = GitLfs.new(clone_url, path("lfs"), log: method(:log), deadline: @deadline).fetch(wanted, max_bytes: budget)
+      rescue Error, *Download::NETWORK_ERRORS, JSON::ParserError, TypeError, NoMethodError => e
+        # LFS is optional, and its server is untrusted: no answer from it fails the capture.
         log("git: the LFS download failed (#{e.message}); the zip keeps the pointer files it could not fill")
       end
 
@@ -432,7 +433,9 @@ module Capturers
       run!("git", "ls-remote", "--quiet", candidate, "HEAD", env: GIT_ENV, timeout: [ time_left, 30 ].min)
       true
     rescue ToolFailed => e
-      return false if e.tool_output.to_s.match?(/could not read Username|not found|does not appear to be a git repository|HTTP 404/i)
+      return false if e.tool_output.to_s.match?(
+        /could not read Username|Authentication failed|not found|could not be found|does not appear to be a git repository|error: 40[134]/i
+      )
 
       raise ToolFailed, "git ls-remote could not tell if #{candidate} is a repository (#{e.message})"
     end

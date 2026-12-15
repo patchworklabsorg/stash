@@ -9,7 +9,7 @@ class Capturers::GitLfsTest < ActiveSupport::TestCase
   setup do
     @dir = Dir.mktmpdir
     @lines = []
-    @client = Capturers::GitLfs.new("https://github.com/someone/project.git", @dir, log: ->(line) { @lines << line })
+    @client = Capturers::GitLfs.new("https://github.com/someone/project.git", @dir, log: ->(line) { @lines << line }, deadline: 1.minute.from_now)
   end
 
   teardown do
@@ -34,7 +34,7 @@ class Capturers::GitLfsTest < ActiveSupport::TestCase
   test "the endpoint comes from the clone URL, with .git added when it is missing" do
     stub_request(:post, "https://gitlab.com/g/p.git/info/lfs/objects/batch").to_return(status: 200, body: '{"objects":[]}')
 
-    Capturers::GitLfs.new("https://gitlab.com/g/p", @dir, log: ->(_) { }).fetch({ OID => 1 }, max_bytes: 10)
+    Capturers::GitLfs.new("https://gitlab.com/g/p", @dir, log: ->(_) { }, deadline: 1.minute.from_now).fetch({ OID => 1 }, max_bytes: 10)
 
     assert_requested :post, "https://gitlab.com/g/p.git/info/lfs/objects/batch"
   end
@@ -66,5 +66,41 @@ class Capturers::GitLfsTest < ActiveSupport::TestCase
     stub_request(:post, BATCH).to_return(status: 500)
 
     assert_raises(Capturers::ToolFailed) { @client.fetch({ OID => 1 }, max_bytes: 10) }
+  end
+
+  test "an answer that is not the spec's shape is a ToolFailed" do
+    [ "[1,2]", '{"objects":"x"}', "not json" ].each do |body|
+      stub_request(:post, BATCH).to_return(status: 200, body: body)
+
+      assert_raises(Capturers::ToolFailed, body) { @client.fetch({ OID => 1 }, max_bytes: 10) }
+    end
+  end
+
+  test "entries of the wrong shape are skipped" do
+    stub_request(:post, BATCH).to_return(status: 200, body: JSON.generate(objects: [ 1, "x", { oid: OID, actions: "no" } ]))
+
+    assert_empty @client.fetch({ OID => 1 }, max_bytes: 10)
+  end
+
+  test "a header with a line break is dropped, and the object still comes" do
+    answer_batch("https://media.example/obj", header: { "X-Ok" => "1", "X-Bad" => "a\r\nB: c" })
+    get = stub_request(:get, "https://media.example/obj").with(headers: { "X-Ok" => "1" }).to_return(body: CONTENT)
+
+    found = @client.fetch({ OID => CONTENT.bytesize }, max_bytes: 1000)
+
+    assert_requested get
+    assert found[OID]
+  end
+
+  test "a batch answer past the cap is a ToolFailed" do
+    stub_request(:post, BATCH).to_return(status: 200, body: "x" * (Capturers::GitLfs::MAX_BATCH_ANSWER_BYTES + 1))
+
+    assert_raises(Capturers::ToolFailed) { @client.fetch({ OID => 1 }, max_bytes: 10) }
+  end
+
+  test "past the deadline, the step ends with Timeout" do
+    late = Capturers::GitLfs.new("https://github.com/someone/project.git", @dir, log: ->(_) { }, deadline: 1.second.ago)
+
+    assert_raises(Capturers::Timeout) { late.fetch({ OID => 1 }, max_bytes: 10) }
   end
 end

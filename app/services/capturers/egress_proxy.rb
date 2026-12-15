@@ -2,36 +2,59 @@ require "socket"
 
 module Capturers
   # A small HTTP proxy inside the worker process, on 127.0.0.1, that the capture tools use for
-  # every connection: git, yt-dlp, gallery-dl and Chromium. For each request it resolves the
-  # host, refuses a private or internal address (NetworkGuard), and connects to the address it
-  # checked. A redirect or a link to another host goes through the same check, because the tool
-  # makes a new request to the proxy for it.
+  # every connection: git, yt-dlp, gallery-dl, ffmpeg, LibreOffice and Chromium. For each request
+  # it resolves the host, refuses a private or internal address (NetworkGuard), and connects to
+  # an address it checked. A redirect or a link to another host goes through the same check,
+  # because the tool makes a new request to the proxy for it.
   #
   # It speaks the two proxy forms the tools use:
   #   CONNECT host:port          a tunnel, for https and WebSockets. Bytes pass through as they
   #                              are; the proxy never sees inside TLS.
   #   GET http://host/path       plain http. The proxy sends the request on in origin form with
-  #                              "Connection: close", so one upstream connection serves one host.
-  # A refused host gets "403 Forbidden" with the reason in the body.
+  #                              "Connection: close".
+  # A refused host gets "403 Forbidden" with the reason in the body, and goes into #refusals.
   #
-  # One proxy runs per process. It starts on first use and starts again after a fork.
+  # CaptureJob opens one proxy for each capture (EgressProxy.open), so the refusals belong to
+  # that capture and its connections close with it. Code outside a capture gets a shared proxy.
   class EgressProxy
     CONNECT_TIMEOUT = 15
+    # The whole request head must come within this many seconds.
     HEADER_TIMEOUT = 30
+    # A connection with no bytes either way for this long is closed.
+    IDLE_TIMEOUT = 120
     MAX_HEADER_BYTES = 64.kilobytes
+    MAX_CONNECTIONS = 128
+    CHUNK = 64.kilobytes
     # Hop-by-hop and proxy headers that must not reach the origin.
     DROPPED_HEADERS = %w[proxy-connection proxy-authorization connection keep-alive].freeze
+    REFUSAL = "Stash refused this request".freeze
 
     @mutex = Mutex.new
 
     class << self
-      # "http://127.0.0.1:<port>", the URL a tool gets as its proxy. Starts the proxy if needed.
-      def url
-        "http://127.0.0.1:#{instance.port}"
+      # Runs the block with a new proxy as the current one for this thread, then stops it.
+      def open
+        proxy = new.start
+        previous = Thread.current[:stash_egress_proxy]
+        Thread.current[:stash_egress_proxy] = proxy
+        yield proxy
+      ensure
+        Thread.current[:stash_egress_proxy] = previous
+        proxy&.stop
       end
 
-      # The proxy variables for a tool's environment. curl (git) reads the lowercase names and
-      # Python and Go read both.
+      # The proxy of the capture that runs in this thread, or the shared one.
+      def current
+        Thread.current[:stash_egress_proxy] || shared
+      end
+
+      # "http://127.0.0.1:<port>", the URL a tool gets as its proxy.
+      def url
+        "http://127.0.0.1:#{current.port}"
+      end
+
+      # The proxy variables for a tool's environment. curl (git) reads the lowercase names, and
+      # Python, Go and ffmpeg read one or both.
       def env
         proxy = url
         {
@@ -40,18 +63,22 @@ module Capturers
         }
       end
 
-      def instance
+      def shared
         @mutex.synchronize do
-          @instance = nil unless @instance&.alive?
-          @instance ||= new.tap(&:start)
+          @shared = nil unless @shared&.alive?
+          @shared ||= new.start
         end
       end
     end
 
     attr_reader :port
 
-    def initialize
+    def initialize(header_timeout: HEADER_TIMEOUT)
+      @header_timeout = header_timeout
       @pid = Process.pid
+      @refusals = []
+      @sockets = []
+      @lock = Mutex.new
     end
 
     def start
@@ -66,9 +93,16 @@ module Capturers
       @pid == Process.pid && @thread&.alive?
     end
 
+    # Closes the server and every open connection.
     def stop
       @server&.close
+      @lock.synchronize { @sockets.dup }.each { |socket| socket.close rescue nil }
       @thread&.join(1)
+    end
+
+    # The hosts it refused, each with the reason.
+    def refusals
+      @lock.synchronize { @refusals.dup }
     end
 
     private
@@ -76,69 +110,94 @@ module Capturers
     def accept_loop
       loop do
         client = @server.accept
+        if @lock.synchronize { @sockets.size } >= MAX_CONNECTIONS * 2
+          refuse(client, 503, "too many connections")
+          client.close
+          next
+        end
+        track(client)
         Thread.new(client) { |socket| serve(socket) }
+      rescue Errno::EMFILE, Errno::ENFILE, Errno::ECONNABORTED, Errno::EPROTO
+        sleep 0.1
       end
     rescue IOError, Errno::EBADF
       nil
     end
 
     def serve(client)
-      request_line, headers = read_head(client)
-      return unless request_line
+      head, rest = read_head(client)
+      return unless head
 
-      method, target, version = request_line.split(" ", 3)
+      request_line, *headers = head.split("\r\n")
+      method, target, version = request_line.to_s.split(" ", 3)
       if method == "CONNECT"
         host, port = split_host_port(target, 443)
         upstream = open_upstream(client, host, port) or return
         client.write("HTTP/1.1 200 Connection Established\r\n\r\n")
-        pipe(client, upstream)
+        upstream.write(rest) unless rest.empty?
       else
         uri = URI.parse(target.to_s)
-        return refuse(client, 400, "only absolute http URLs") unless uri.is_a?(URI::HTTP) && uri.host.present?
+        # An https URL here would go out as plain text to port 443. Clients use CONNECT for https.
+        unless uri.instance_of?(URI::HTTP) && uri.host.present?
+          return refuse(client, 400, "only absolute http URLs; use CONNECT for https")
+        end
 
         upstream = open_upstream(client, uri.host, uri.port) or return
-        upstream.write(forward_head(method, uri, version, headers))
-        pipe(client, upstream)
+        upstream.write(forward_head(method, uri, version, headers) + rest)
       end
+      pipe(client, upstream)
     rescue URI::InvalidURIError
       refuse(client, 400, "a malformed URL")
-    rescue IOError, SystemCallError, OpenSSL::SSL::SSLError
+    rescue IOError, SystemCallError, IO::TimeoutError
       nil
     ensure
+      untrack(client)
       client.close unless client.closed?
     end
 
-    # The request line and the header lines, or nil when the client sent nothing useful.
-    # It reads one byte at a time, so nothing after the head (a request body, the TLS hello)
-    # is taken from the socket before the pipe starts.
+    # The head of the request, without the blank line, and the bytes that came after it (a
+    # request body, or a TLS hello that came early). nil when the client sent no full head in
+    # time.
     def read_head(client)
-      head = +""
-      client.timeout = HEADER_TIMEOUT
-      until head.end_with?("\r\n\r\n")
-        head << client.readpartial(1)
-        if head.bytesize > MAX_HEADER_BYTES
+      buffer = +"".b
+      deadline = Process.clock_gettime(Process::CLOCK_MONOTONIC) + @header_timeout
+      until (at = buffer.index("\r\n\r\n"))
+        left = deadline - Process.clock_gettime(Process::CLOCK_MONOTONIC)
+        return nil if left <= 0 || !client.wait_readable(left)
+
+        buffer << client.readpartial(CHUNK)
+        if buffer.bytesize > MAX_HEADER_BYTES
           refuse(client, 431, "the request head is too large")
           return nil
         end
       end
-      client.timeout = nil
-      lines = head.split("\r\n")
-      [ lines.first, lines.drop(1) ]
-    rescue EOFError, IO::TimeoutError
+      [ buffer.byteslice(0, at), buffer.byteslice(at + 4, buffer.bytesize) ]
+    rescue EOFError
       nil
     end
 
-    # A socket to the checked address of `host`, or nil after a refusal was sent to the client.
+    # A socket to a checked address of `host`, or nil after a refusal was sent to the client.
     def open_upstream(client, host, port)
-      address = NetworkGuard.address_for!(host)
-      Socket.tcp(address, port, connect_timeout: CONNECT_TIMEOUT)
+      addresses = NetworkGuard.addresses_for!(host)
+      socket = connect_any(addresses, port)
+      track(socket)
+      socket
     rescue NetworkGuard::PrivateAddress => e
+      @lock.synchronize { @refusals << "#{host}: #{e.message}" }
       Rails.logger.warn("egress proxy refused #{host}:#{port}: #{e.message}")
       refuse(client, 403, e.message)
       nil
     rescue SocketError, SystemCallError, IO::TimeoutError => e
       refuse(client, 502, "could not reach #{host}: #{e.class}")
       nil
+    end
+
+    def connect_any(addresses, port)
+      addresses.each_with_index do |address, index|
+        return Socket.tcp(address, port, connect_timeout: CONNECT_TIMEOUT)
+      rescue SystemCallError, IO::TimeoutError
+        raise if index == addresses.size - 1
+      end
     end
 
     def forward_head(method, uri, version, headers)
@@ -151,32 +210,53 @@ module Capturers
       [ match && match[1], match && match[2] ? match[2].to_i : default_port ]
     end
 
-    # Copies bytes both ways until either side closes.
+    # Copies bytes both ways until both sides are done, or nothing moves for IDLE_TIMEOUT. A
+    # side that ends its writing passes that on (close_write), so a request whose sender closed
+    # its half still gets its answer. When the upstream ends, the connection is done. Then both
+    # sides close, so no thread waits on a silent peer.
     def pipe(client, upstream)
-      upward = Thread.new do
-        IO.copy_stream(client, upstream)
-      rescue IOError, SystemCallError
-        nil
-      ensure
-        upstream.close_write rescue nil
+      [ client, upstream ].each { |socket| socket.timeout = IDLE_TIMEOUT }
+      open = [ client, upstream ]
+      until open.empty?
+        ready, = IO.select(open, nil, nil, IDLE_TIMEOUT)
+        break unless ready
+
+        ready.each do |from|
+          to = from == client ? upstream : client
+          data = from.read_nonblock(CHUNK, exception: false)
+          next if data == :wait_readable
+
+          if data.nil?
+            return if from == upstream
+
+            open.delete(from)
+            to.close_write
+          else
+            to.write(data)
+          end
+        end
       end
-      begin
-        IO.copy_stream(upstream, client)
-      rescue IOError, SystemCallError
-        nil
-      end
-      upward.kill
-      upward.join(1)
+    rescue IOError, SystemCallError, IO::TimeoutError
+      nil
     ensure
+      untrack(upstream)
       upstream.close unless upstream.closed?
     end
 
+    def track(socket)
+      @lock.synchronize { @sockets << socket }
+    end
+
+    def untrack(socket)
+      @lock.synchronize { @sockets.delete(socket) }
+    end
+
     def refuse(client, status, reason)
-      body = "Stash refused this request: #{reason}\n"
+      body = "#{REFUSAL}: #{reason}\n"
       client.write("HTTP/1.1 #{status} #{Rack::Utils::HTTP_STATUS_CODES[status]}\r\nContent-Type: text/plain\r\n" \
                    "Content-Length: #{body.bytesize}\r\nConnection: close\r\n\r\n#{body}")
       true
-    rescue IOError, SystemCallError
+    rescue IOError, SystemCallError, IO::TimeoutError
       true
     end
   end

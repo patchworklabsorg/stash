@@ -91,7 +91,7 @@ Each capturer has a timeout (`CAPTURE_TIMEOUT`, default 10 minutes) and a size l
 The `git` capture zips the tree at HEAD, so a reviewer can read the code without git. The archived repository is untrusted: its `.gitmodules`, `.gitattributes`, `.lfsconfig`, LFS pointers and file names come from whoever made it. The zip holds the files as committed:
 
 - The repository's own `.gitattributes` cannot drop files or change their bytes: `info/attributes` turns off `export-ignore`, `export-subst`, `text`, `eol`, `ident`, `filter` and `working-tree-encoding`.
-- Git LFS pointer files are replaced by their objects, with the file mode of the pointer. `Capturers::GitLfs` asks the LFS batch API of the clone URL (`<repo>.git/info/lfs`) in Ruby, so a `.lfsconfig` cannot move the endpoint, and each object must match its SHA-256. A pointer whose object does not come (a used-up LFS quota, the size limit) stays a pointer.
+- Git LFS pointer files are replaced by their objects, with the file mode of the pointer. `Capturers::GitLfs` asks the LFS batch API of the clone URL (`<repo>.git/info/lfs`) in Ruby, so a `.lfsconfig` cannot move the endpoint, and each object must match its SHA-256. The LFS answers have the capture's deadline and a 10 MB cap, and a garbled answer leaves the pointers as they are. A pointer whose object does not come (a used-up LFS quota, the size limit) stays a pointer.
 - Each submodule is fetched at the commit the tree records and put in at its path, one level deep, at most 20. A relative URL is read against the clone URL, and an ssh or scp-style URL becomes https on the same host. A path that leaves the zip's root is ignored. File modes are kept; a symbolic link in a submodule becomes a small file that holds its target.
 - Git may use http and https only (`GIT_ALLOW_PROTOCOL`), so a `.gitmodules` URL cannot reach a local file or run a command (`ext::`). Every connection goes through the egress proxy ("Private addresses" below).
 - A part that cannot be fetched stays out, with the reason in `files.txt`. The capture still succeeds.
@@ -118,7 +118,12 @@ flowchart LR
 - `Archive` refuses such a URL at once (422 in the API).
 - `CaptureJob` checks the URL again before each capture, because a DNS answer can change.
 - Ruby HTTP (`Capturers::Download`, the GitHub API, `GitLfs`) resolves the host, checks every address and connects to the address it checked (`Net::HTTP#ipaddr`), on every redirect. A refusal is the error code `private_address`.
-- The tools reach the network through `Capturers::EgressProxy`, a small HTTP proxy in the worker process on 127.0.0.1. `Subprocess` points every proxy variable at it, yt-dlp and gallery-dl get it as `--proxy`, and Chromium gets `--proxy-server` with `<-loopback>`, so localhost goes through it too, and has QUIC and non-proxied WebRTC off. The proxy resolves each host, refuses a private one with 403 and connects to the address it checked. It tunnels https with `CONNECT` and never sees inside TLS.
+- The tools reach the network through `Capturers::EgressProxy`, a small HTTP proxy in the worker process on 127.0.0.1. `CaptureJob` opens one proxy for each capture (`EgressProxy.open`) and stops it after, so its refusals belong to that capture.
+  - `Subprocess` points every proxy variable at it. yt-dlp and gallery-dl get it as `--proxy`.
+  - Chromium gets `--proxy-server` with `<-loopback>`, so localhost goes through it too, and has QUIC and non-proxied WebRTC off.
+  - LibreOffice gets it in its own profile (`-env:UserInstallation`), which also blocks linked content and macros. LibreOffice does not read the proxy variables.
+- The proxy resolves each host, refuses a private one with 403 and connects to the address it checked. It tunnels https with `CONNECT` and never sees inside TLS. An absolute `https://` URL without `CONNECT` gets 400, so it never goes out as plain text. It holds at most 128 connections at a time and closes a connection that is idle for 2 minutes.
+- A tool reports a refused host as a plain failure (a 403, a failed tunnel). So when a capture fails after the proxy refused a host, `CaptureJob` fails it as `private_address`, with the host in `error`. A capture that still finishes keeps a log line for each refused host: a page can link to a private address and still capture.
 - With `YTDLP_PROXY` set, yt-dlp and gallery-dl use that outside proxy, which resolves hosts on its own network, not on Stash's.
 
 The guard is in the app. A network rule on the worker host that drops traffic to private ranges is still worth having as a second layer (`deploy.md`).

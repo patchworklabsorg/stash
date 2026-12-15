@@ -43,4 +43,31 @@ class Capturers::DownloadTest < ActiveSupport::TestCase
       Capturers::Download.fetch("file:///etc/passwd", to: File.join(@dir, "x"))
     end
   end
+
+  test "a redirect with no Location is a ToolFailed" do
+    stub_request(:get, "https://example.org/x").to_return(status: 302)
+
+    error = assert_raises(Capturers::ToolFailed) { Capturers::Download.fetch("https://example.org/x", to: File.join(@dir, "x")) }
+    assert_includes error.message, "no Location"
+  end
+
+  test "a header value with a line break is a ToolFailed, not a crash" do
+    assert_raises(Capturers::ToolFailed) do
+      Capturers::Download.fetch("https://example.org/x", to: File.join(@dir, "x"), headers: { "X" => "a\r\nB: c" })
+    end
+  end
+
+  test "a garbled answer is a ToolFailed" do
+    stub_request(:get, "https://example.org/x").to_raise(Net::HTTPBadResponse)
+
+    assert_raises(Capturers::ToolFailed) { Capturers::Download.fetch("https://example.org/x", to: File.join(@dir, "x")) }
+  end
+
+  test "a download past its deadline is a Timeout" do
+    stub_request(:get, "https://example.org/x").to_return(body: "data")
+
+    assert_raises(Capturers::Timeout) do
+      Capturers::Download.fetch("https://example.org/x", to: File.join(@dir, "x"), deadline: 1.second.ago)
+    end
+  end
 end

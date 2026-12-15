@@ -51,9 +51,16 @@ class Capturers::EgressProxyTest < ActiveSupport::TestCase
     assert_match %r{\AHTTP/1.1 400}, ask("GET /local HTTP/1.1\r\nHost: x\r\n\r\n")
   end
 
+  test "an absolute https URL without CONNECT is refused, so it never goes out as plain text" do
+    answer = ask("GET https://example.com/ HTTP/1.1\r\nHost: example.com\r\n\r\n")
+
+    assert_match %r{\AHTTP/1.1 400}, answer
+    assert_includes answer, "use CONNECT"
+  end
+
   test "a plain http request to an allowed host is sent on in origin form, without proxy headers" do
     port = start_upstream
-    answer = stub_method(NetworkGuard, :address_for!, "127.0.0.1") do
+    answer = stub_method(NetworkGuard, :addresses_for!, [ "127.0.0.1" ]) do
       ask("GET http://public.example:#{port}/a?b=1 HTTP/1.1\r\nHost: public.example\r\n" \
           "Proxy-Authorization: secret\r\nConnection: keep-alive\r\n\r\n")
     end
@@ -66,7 +73,7 @@ class Capturers::EgressProxyTest < ActiveSupport::TestCase
 
   test "CONNECT to an allowed host opens a tunnel" do
     port = start_upstream
-    answer = stub_method(NetworkGuard, :address_for!, "127.0.0.1") do
+    answer = stub_method(NetworkGuard, :addresses_for!, [ "127.0.0.1" ]) do
       ask("CONNECT public.example:#{port} HTTP/1.1\r\n\r\nPING / HTTP/1.1\r\n\r\n")
     end
 
@@ -81,5 +88,44 @@ class Capturers::EgressProxyTest < ActiveSupport::TestCase
     assert_equal env["https_proxy"], env["http_proxy"]
     assert_equal env["https_proxy"], env["HTTPS_PROXY"]
     assert_equal "", env["no_proxy"]
+  end
+
+  test "a refusal is recorded on the proxy" do
+    ask("CONNECT intranet.example:443 HTTP/1.1\r\n\r\n")
+
+    assert_equal 1, @proxy.refusals.size
+    assert_includes @proxy.refusals.first, "intranet.example: intranet.example resolves to 10.0.0.5"
+  end
+
+  test "bytes sent right after the head go on to the upstream" do
+    port = start_upstream
+    answer = stub_method(NetworkGuard, :addresses_for!, [ "127.0.0.1" ]) do
+      ask("POST http://public.example:#{port}/x HTTP/1.1\r\nHost: public.example\r\nContent-Length: 4\r\n\r\nBODY")
+    end
+
+    assert_includes answer, "POST /x HTTP/1.1"
+  end
+
+  test "a client that sends no full head in time gets nothing" do
+    proxy = Capturers::EgressProxy.new(header_timeout: 0.2).start
+    socket = TCPSocket.new("127.0.0.1", proxy.port)
+    socket.write("CONNECT slow.example:443 HTTP/1.1\r\n")
+    assert_equal "", socket.read.to_s
+    socket.close
+  ensure
+    proxy&.stop
+  end
+
+  test "open gives each block its own proxy as the current one, and stops it after" do
+    outer = Capturers::EgressProxy.current
+    inner = nil
+    Capturers::EgressProxy.open do |proxy|
+      inner = proxy
+      assert_same proxy, Capturers::EgressProxy.current
+      assert_equal "http://127.0.0.1:#{proxy.port}", Capturers::EgressProxy.url
+    end
+
+    assert_same outer, Capturers::EgressProxy.current
+    assert_raises(Errno::ECONNREFUSED) { TCPSocket.new("127.0.0.1", inner.port) }
   end
 end
