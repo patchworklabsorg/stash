@@ -8,7 +8,7 @@
 #   docker run -p 3000:3000 --env-file <file> stash                           # web
 #   docker run --env-file <file> stash bundle exec good_job start             # worker
 #
-# The worker runs the capture tools, so the image carries Chromium, git, yt-dlp, gallery-dl,
+# The worker runs the capture tools, so the image carries Chromium, git, git-lfs, yt-dlp, gallery-dl,
 # ffmpeg and LibreOffice. The web process never runs them.
 
 ARG RUBY_VERSION=4.0.9
@@ -24,7 +24,7 @@ RUN apt-get update -qq && \
     apt-get install --no-install-recommends -y \
       curl libjemalloc2 libpq5 libyaml-0-2 ca-certificates \
       chromium fonts-liberation fonts-noto-color-emoji fonts-noto-cjk \
-      git ffmpeg python3 pipx \
+      git git-lfs ffmpeg python3 pipx \
       libreoffice-impress libreoffice-writer libreoffice-calc libreoffice-draw && \
     ln -s /usr/lib/$(uname -m)-linux-gnu/libjemalloc.so.2 /usr/local/lib/libjemalloc.so && \
     rm -rf /var/lib/apt/lists /var/cache/apt/archives

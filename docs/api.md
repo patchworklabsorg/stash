@@ -125,7 +125,7 @@ Newest first, at most 50. The URL is normalized before the lookup, so `?utm_sour
 |---|---|
 | `page` | the rendered page as MHTML, the same page as one HTML file (`view`, shown in Stash's viewer), a full-page PNG, a print PDF |
 | `github` | the repository record, README, releases, last 100 commits and contributors, from the GitHub API |
-| `git` | a mirror clone as a git bundle, and the list of refs |
+| `git` | a mirror clone as a git bundle, the list of refs, a zip of the files at HEAD (with Git LFS files and submodules filled in) and the list of those files |
 | `document` | the document as served (`.pptx`, `.docx`, `.pdf`, a Google export) and a PDF rendition |
 | `video` | the media file, yt-dlp's info JSON and the poster |
 | `gallery` | a ZIP of a post's photos and sidecars, and a normalized post record |

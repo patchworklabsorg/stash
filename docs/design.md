@@ -52,7 +52,7 @@ erDiagram
 
 - **Archive**: one request to archive one URL. It is the unit that a patch app references and that a reviewer opens.
 - **Capture**: one method run against the URL. `Capturers::Router` picks the methods from the URL. A capture that does not apply is `skipped`, never deleted, so the record shows what was tried.
-- **Artifact**: one stored file from a capture, in Active Storage. A document capture has an `original` (the `.pptx`) and a `rendition` (the PDF). A git capture has an `original` (the bundle) and `metadata` (the ref list).
+- **Artifact**: one stored file from a capture, in Active Storage. A document capture has an `original` (the `.pptx`) and a `rendition` (the PDF). A git capture has an `original` (the bundle), a `rendition` (a zip of the files at HEAD) and `metadata` (the ref list and the file list).
 
 Primary keys are UUIDs. Every record has a public id from `encoded_ids` (`arc_`, `cap_`, `art_`; registered in internal-docs). URLs, the API and the pages use the public id only. Timestamps are UTC.
 
@@ -65,7 +65,7 @@ Each capturer is one class in `app/services/capturers/`, with one public method 
 | Method | Tool | Applies to | Artifacts |
 |---|---|---|---|
 | `page` | headless Chromium (Ferrum), one load | every `http(s)` URL that serves HTML | `original`: MHTML of the rendered page, `view`: the same page as one HTML file for the viewer, `screenshot`: full-page PNG, `rendition`: print PDF |
-| `git` | `git clone --mirror`, `git bundle` | GitHub, GitLab, Codeberg, Bitbucket, sr.ht, any `.git` URL | `original`: `.bundle`, `metadata`: refs and HEAD |
+| `git` | `git clone --mirror`, `git bundle`, `git archive`, `git lfs fetch` | GitHub, GitLab, Codeberg, Bitbucket, sr.ht, any `.git` URL | `original`: `.bundle`, `rendition`: `.zip` of the files at HEAD with LFS files and submodules filled in (left out past `CAPTURE_MAX_BYTES`, or for an empty repository), `metadata`: refs and HEAD, the file list with a line per submodule and for LFS |
 | `github` | GitHub REST API | `github.com/<owner>/<repo>` | `metadata`: repo JSON, releases, last 100 commits, contributors; README as served |
 | `document` | HTTP download, Google export URLs, LibreOffice | Google Docs, Slides, Sheets, Drawings; direct `.pdf`, `.pptx`, `.docx`, `.xlsx`, `.odp`, `.odt`, `.key` and others | `original`: the file as served; `rendition`: PDF |
 | `video` | `yt-dlp` | YouTube, Vimeo, TikTok, Loom, Twitch, and the other hosts in the router | `original`: media file, `metadata`: info JSON, `screenshot`: poster |
@@ -84,7 +84,19 @@ Each capturer is one class in `app/services/capturers/`, with one public method 
 
 The router never pulls a whole account: a profile URL on a gallery host is a page, not a gallery. A GitHub owner URL is a page, not a repo.
 
-Each capturer has a timeout (`CAPTURE_TIMEOUT`, default 10 minutes) and a size limit (`CAPTURE_MAX_BYTES`, default 2 GB). A capture past either limit fails with that reason in `error`. Nothing is deleted on failure: the other captures of the archive still run.
+Each capturer has a timeout (`CAPTURE_TIMEOUT`, default 10 minutes) and a size limit (`CAPTURE_MAX_BYTES`, default 2 GB). A capture past either limit fails with that reason in `error`. Nothing is deleted on failure: the other captures of the archive still run. A tool that downloads can also run with a size watch (`max_dir_bytes`): `Capturers::Subprocess` measures the work directory each second and stops the tool when it passes the limit, so a large repository cannot fill the disk before the size check.
+
+### The files of a git repository
+
+The `git` capture zips the tree at HEAD, so a reviewer can read the code without git. The zip holds what a checkout holds:
+
+- The repository's own `.gitattributes` cannot drop or change files: `info/attributes` turns off `export-ignore` and `export-subst`.
+- Git LFS pointer files are replaced by their objects, from `git lfs fetch origin <commit>`. A pointer whose object does not come (a used-up LFS quota, the size watch) stays a pointer.
+- Each submodule is fetched at the commit the tree records and put in at its path, one level deep, at most 20. A relative URL is read against the clone URL, and an ssh or scp-style URL becomes https on the same host. A path that leaves the zip's root is ignored.
+- Git may use http and https only (`GIT_ALLOW_PROTOCOL`), so a `.gitmodules` URL cannot reach a local file or run a command (`ext::`).
+- A part that cannot be fetched stays out, with the reason in `files.txt`. The capture still succeeds.
+
+On gitlab.com, a path with more than two segments and no `/-/` can be a project in a subgroup or a page in a project. The capture asks the host with `git ls-remote`, longest path first, and falls back to the first two segments.
 
 ### Why a capture failed
 
