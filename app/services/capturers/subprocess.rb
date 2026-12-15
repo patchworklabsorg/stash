@@ -22,16 +22,32 @@ module Capturers
       "GIT_ASKPASS" => "/bin/false"
     }.freeze
     OUTPUT_CAP = 64.kilobytes
+    # How often the size watch measures the work directory, in seconds.
+    WATCH_INTERVAL = 1
 
-    def self.run(*command, chdir:, timeout: Capturers.timeout, env: {}, &on_line)
-      new(command, chdir: chdir, timeout: timeout, env: env).run(&on_line)
+    # `max_dir_bytes` stops the tool when the files under `chdir` pass that many bytes, and
+    # raises TooLarge. A tool that downloads (git clone) then cannot fill the disk before the
+    # size check on its output.
+    def self.run(*command, chdir:, timeout: Capturers.timeout, env: {}, max_dir_bytes: nil, &on_line)
+      new(command, chdir: chdir, timeout: timeout, env: env, max_dir_bytes: max_dir_bytes).run(&on_line)
     end
 
-    def initialize(command, chdir:, timeout:, env:)
+    # The bytes of the regular files under `dir`. Links are not followed.
+    def self.dir_size(dir)
+      Dir.glob("**/*", ::File::FNM_DOTMATCH, base: dir).sum do |name|
+        stat = ::File.lstat(::File.join(dir, name))
+        stat.file? ? stat.size : 0
+      rescue Errno::ENOENT
+        0
+      end
+    end
+
+    def initialize(command, chdir:, timeout:, env:, max_dir_bytes: nil)
       @command = command.map(&:to_s)
       @chdir = chdir
       @timeout = timeout
       @env = BASE_ENV.merge(env)
+      @max_dir_bytes = max_dir_bytes
     end
 
     def run
@@ -45,12 +61,16 @@ module Capturers
             output << line if output.bytesize < OUTPUT_CAP
           end
         end
+        watcher = watch_size(waiter) if @max_dir_bytes
         unless waiter.join(@timeout.to_f)
           kill(waiter.pid)
           reader.join(5)
           raise Capturers::Timeout, "#{@command.first} ran for more than #{@timeout.to_i} seconds"
         end
         reader.join
+        if watcher&.value
+          raise Capturers::TooLarge, "#{@command.first} wrote more than #{@max_dir_bytes} bytes, so it was stopped"
+        end
         status = waiter.value
       end
       Result.new(status: status, output: output)
@@ -59,6 +79,22 @@ module Capturers
     end
 
     private
+
+    # A thread that stops the process group when the work directory passes @max_dir_bytes. Its
+    # value is true when it did.
+    def watch_size(waiter)
+      Thread.new do
+        exceeded = false
+        until waiter.join(WATCH_INTERVAL)
+          next unless self.class.dir_size(@chdir) > @max_dir_bytes
+
+          exceeded = true
+          kill(waiter.pid)
+          break
+        end
+        exceeded
+      end
+    end
 
     def kill(pid)
       Process.kill("TERM", -pid)
