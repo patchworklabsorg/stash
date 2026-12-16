@@ -11,7 +11,7 @@
 # The worker runs the capture tools, so the image carries Chromium, git, yt-dlp, gallery-dl,
 # ffmpeg and LibreOffice. The web process never runs them.
 
-ARG RUBY_VERSION=4.0.9
+ARG RUBY_VERSION=4.0.10
 FROM docker.io/library/ruby:$RUBY_VERSION-slim AS base
 
 LABEL org.opencontainers.image.description="Stash: the Patchwork Labs archive"
