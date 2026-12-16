@@ -18,7 +18,7 @@ flowchart LR
 
 ## The image
 
-- `Dockerfile` builds a multi-stage image on `ruby:4.0.9-slim`. The final image carries the capture tools: Chromium, git, ffmpeg, yt-dlp, gallery-dl and LibreOffice. It runs as the non-root user `rails` (uid 1000).
+- `Dockerfile` builds a multi-stage image on `ruby:4.0.10-slim`. The final image carries the capture tools: Chromium, git, ffmpeg, yt-dlp, gallery-dl and LibreOffice. It runs as the non-root user `rails` (uid 1000).
 - The build runs `bootsnap precompile` and `assets:precompile` with `SECRET_KEY_BASE_DUMMY=1`, so the build needs no secrets.
 - `.github/workflows/image.yml` builds `linux/amd64`. A pull request only builds. A push to `main` pushes `ghcr.io/patchworklabsorg/stash:<sha>` and `:main`.
 
