@@ -41,6 +41,10 @@ module Stash
       g.system_tests = nil
     end
 
+    # Stash stores files as captured and never makes image variants, so it needs no
+    # image_processing gem.
+    config.active_storage.variant_processor = :disabled
+
     # A signed-in session is good for this long. The cookie and the Authentication concern both check it.
     config.x.session_lifetime = 8.hours
 

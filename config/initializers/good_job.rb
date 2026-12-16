@@ -10,7 +10,9 @@ Rails.application.configure do
     # Run jobs inside the web process in development; use a separate worker in production and staging.
     execution_mode: Rails.env.local? ? :async : :external,
     # Captures run Chromium, git, yt-dlp and LibreOffice. Two at a time is plenty for one host.
-    max_threads: ENV.fetch("GOOD_JOB_MAX_THREADS", 2).to_i,
+    # GoodJob 4.24 renamed its own option to `threads`. The env name stays GOOD_JOB_MAX_THREADS,
+    # because the infra module sets it.
+    threads: ENV.fetch("GOOD_JOB_MAX_THREADS", 2).to_i,
     poll_interval: ENV.fetch("GOOD_JOB_POLL_INTERVAL", 5).to_i,
     queues: ENV.fetch("GOOD_JOB_QUEUES", "*"),
     enable_cron: false,
