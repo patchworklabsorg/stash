@@ -31,7 +31,7 @@ gem "jwt"
 gem "pundit"
 
 # Short public ids with a type prefix, for example arc_4k8xJm2pN9qW. Prefixes are listed in internal-docs.
-gem "encoded_ids", "~> 1.1"
+gem "encoded_ids", "~> 2.0"
 
 # Artifacts live in Active Storage, on disk locally and in an S3-compatible bucket when deployed.
 gem "aws-sdk-s3", require: false
