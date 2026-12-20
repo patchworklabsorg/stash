@@ -15,6 +15,31 @@ Stash checks the token with Weave's introspection endpoint. The answers:
 | 503 | `{"error":"weave_unavailable"}` | Weave did not answer. Retry |
 | 429 | `{"error":"rate_limited"}` | more than 120 requests a minute with one token. Wait `Retry-After` seconds |
 
+## Check access first
+
+```
+GET /api/v1/access?url=https://github.com/someone/project
+```
+
+Before a patch app takes a GitHub repository URL from a person, it can ask whether Stash can read the repository. Stash asks the GitHub REST API once with its own token (pwlbot's, `deploy.md`). The patch app never needs a GitHub token.
+
+```json
+{
+  "url": "https://github.com/someone/project",
+  "result": "needs_access",
+  "bot": "pwlbot",
+  "hint": "Stash cannot read this repository. Invite pwlbot to it with read access, or make it public, then submit it again."
+}
+```
+
+| `result` | Meaning | What the patch app does |
+|---|---|---|
+| `readable` | GitHub shows the repository to Stash. `hint` is `null` | take the URL |
+| `needs_access` | GitHub answers 404: the repository is private and `bot` cannot read it, or it is gone. GitHub answers the same for both | refuse the URL, and show `hint` to the person |
+| `not_checked` | not a GitHub repository URL, or GitHub did not answer (a rate limit, an error) | take the URL; the archive tells later |
+
+A missing `url` is `422` `{"error":"url_required"}`. The answer is not cached: ask again after the person invites the bot.
+
 ## Archive a URL
 
 ```

@@ -35,6 +35,8 @@ Rails.application.routes.draw do
   namespace :api do
     namespace :v1 do
       resources :archives, only: %i[index show create]
+      # Whether Stash can read a GitHub repository, before a patch app takes its URL.
+      get "access", to: "access#show"
     end
   end
 
