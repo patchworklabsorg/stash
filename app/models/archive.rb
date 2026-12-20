@@ -21,6 +21,8 @@ class Archive < CentralRecord
 
   has_many :captures, -> { order(:position) }, dependent: :destroy, inverse_of: :archive
   has_many :artifacts, through: :captures
+  # The follow that made this archive, when one did (Follow).
+  belongs_to :follow, optional: true
 
   validates :url, presence: true, length: { maximum: 2048 }
   validates :normalized_url, :host, presence: true

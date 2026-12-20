@@ -13,6 +13,18 @@ class ArchivesController < ApplicationController
     @captures = @archive.captures.includes(artifacts: { file_attachment: :blob })
   end
 
+  # Every archive of one URL, newest first, with the follows of the URL. GitHub repositories get
+  # a link to the commits between two archives.
+  def timeline
+    authorize Archive, :index?
+    @url = params[:url].to_s
+    @archives = policy_scope(Archive).for_url(@url).recent.limit(200)
+    raise ActiveRecord::RecordNotFound if @archives.empty?
+
+    @follows = Follow.for_url(@url).includes(:last_archive).order(:created_at)
+    @github_repo = Capturers::Router.kind_for(@url) == "repo" ? Capturers::Router.github_repo(@url) : nil
+  end
+
   def new
     @archive = Archive.new
     authorize @archive

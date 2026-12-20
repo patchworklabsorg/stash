@@ -1,0 +1,132 @@
+# A follow: Stash archives one URL again and again while the follow is active, so a reviewer
+# can see how a project grew. Each copy is a normal Archive that points back here. The follow
+# only decides when the next archive is made (Follows::Check) and when to stop.
+#
+# Krater starts a follow when a project is approved and stops it when the project ends. A client
+# that does not drive gives an end time, or gets DEFAULT_DAYS, and Stash stops the follow at that
+# time by itself. Every follow has an end time, so none runs forever.
+#
+# States, derived (see #state):
+#   active   the follow checks the source on its schedule
+#   stopped  the owner stopped it, or Stash did (stop_reason says why)
+#   ended    its end time passed
+class Follow < CentralRecord
+  # A short public id, for example fol_4k8xJm2pN9qW. The prefix "fol" is registered in
+  # internal-docs (encoded-id-prefixes.md).
+  include EncodedIds::UuidIdentifiable
+  set_public_id_prefix "fol"
+
+  # The owner of a follow that an archivist started on a Stash page.
+  STASH_OWNER = "stash".freeze
+  STOP_REASONS = %w[requested ended archive_limit].freeze
+
+  has_many :archives, -> { order(:created_at) }, dependent: :nullify, inverse_of: :follow
+  belongs_to :last_archive, class_name: "Archive", optional: true
+
+  validates :url, presence: true, length: { maximum: 2048 }
+  validates :normalized_url, :host, :owner, :ends_at, :next_check_at, presence: true
+  validates :stop_reason, inclusion: { in: STOP_REASONS }, allow_nil: true
+  validate :url_is_http
+  validate :ends_at_in_range, if: :will_save_change_to_ends_at?
+  validate :url_is_public, if: :will_save_change_to_url?
+
+  before_validation :normalize
+
+  scope :active, -> { where(stopped_at: nil) }
+  scope :due, ->(now = Time.current) { active.where(next_check_at: ..now) }
+  scope :for_url, ->(url) { where(normalized_url: UrlNormalizer.call(url)) }
+
+  # Settings, read from the environment each time so tests can change them.
+  #
+  # FOLLOW_CHECK_HOURS      how often Stash looks at a followed source (6)
+  # FOLLOW_UNCHECKED_HOURS  how often Stash archives a source it cannot check for a change (24)
+  # FOLLOW_DEFAULT_DAYS     how long a follow lasts when the client gives no end time (90)
+  # FOLLOW_MAX_DAYS         the latest end time a client can ask for, from now (365)
+  # FOLLOW_MAX_ARCHIVES     the most archives one follow makes; then it stops (100)
+  def self.check_every = ENV.fetch("FOLLOW_CHECK_HOURS", 6).to_f.hours
+  def self.unchecked_every = ENV.fetch("FOLLOW_UNCHECKED_HOURS", 24).to_f.hours
+  def self.default_length = ENV.fetch("FOLLOW_DEFAULT_DAYS", 90).to_i.days
+  def self.max_length = ENV.fetch("FOLLOW_MAX_DAYS", 365).to_i.days
+  def self.max_archives = ENV.fetch("FOLLOW_MAX_ARCHIVES", 100).to_i
+
+  # The project a reference names, as the key of the unique index. A follow per owner, URL and
+  # project: two projects that link the same repository get a follow each.
+  def self.reference_key_from(reference)
+    value = reference.is_a?(Hash) ? reference["project"] : nil
+    value.is_a?(String) ? value.first(200) : ""
+  end
+
+  # Starts a follow, or renews the one the owner already has for the URL and project. A renewal
+  # starts a stopped follow again and moves its end time. Returns [follow, created?]. Raises
+  # ActiveRecord::RecordInvalid for a bad URL or end time.
+  def self.start!(url:, owner:, reference: {}, ends_at: nil, requested_by_sub: nil, now: Time.current)
+    reference = reference.is_a?(Hash) ? reference : {}
+    ends_at ||= now + default_length
+    follow = find_or_initialize_by(owner: owner, normalized_url: UrlNormalizer.call(url),
+      reference_key: reference_key_from(reference))
+    created = follow.new_record?
+    follow.assign_attributes(url: url, reference: reference, ends_at: ends_at, requested_by_sub: requested_by_sub || follow.requested_by_sub)
+    if created || follow.stopped_at
+      follow.stopped_at = nil
+      follow.stop_reason = nil
+      # The first look comes one interval after the start: the patch app archived the URL
+      # when it took it, so an archive now would repeat that one.
+      follow.next_check_at = now + check_every
+    end
+    follow.save!
+    [ follow, created ]
+  rescue ActiveRecord::RecordNotUnique
+    retry
+  end
+
+  def stop!(reason, now: Time.current)
+    return if stopped_at
+
+    update!(stopped_at: now, stop_reason: reason)
+  end
+
+  def state
+    if stopped_at.nil? then "active"
+    elsif stop_reason == "ended" then "ended"
+    else "stopped"
+    end
+  end
+
+  def active?
+    stopped_at.nil?
+  end
+
+  # A GitHub repository: owner and repo, or nil. Its change check reads the GitHub API.
+  def github_repo
+    Capturers::Router.kind_for(url) == "repo" ? Capturers::Router.github_repo(url) : nil
+  end
+
+  private
+
+  def normalize
+    self.url = url.to_s.strip
+    self.normalized_url = UrlNormalizer.call(url) if url.present?
+    self.host = UrlNormalizer.host(url) if url.present?
+    self.reference = {} unless reference.is_a?(Hash)
+    self.reference_key = self.class.reference_key_from(reference)
+  end
+
+  def ends_at_in_range
+    return if ends_at.nil?
+
+    now = Time.current
+    errors.add(:ends_at, "must be in the future") if ends_at <= now
+    errors.add(:ends_at, "must be within #{self.class.max_length.inspect} from now") if ends_at > now + self.class.max_length
+  end
+
+  def url_is_public
+    errors.add(:url, "points to a private or internal address") if errors[:url].empty? && NetworkGuard.private_host?(url)
+  end
+
+  def url_is_http
+    uri = URI.parse(url.to_s)
+    errors.add(:url, "must be an http or https URL") unless uri.is_a?(URI::HTTP) && uri.host.present?
+  rescue URI::InvalidURIError
+    errors.add(:url, "is not a valid URL")
+  end
+end

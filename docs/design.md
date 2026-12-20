@@ -13,6 +13,7 @@ Hack Club runs [arker](https://github.com/hackclub/arker) for the same job. Jasp
 ```mermaid
 erDiagram
   Archive ||--o{ Capture : has
+  Follow |o--o{ Archive : makes
   Capture ||--o{ Artifact : produces
   Artifact ||--|| ActiveStorageBlob : "file"
   Archive {
@@ -27,7 +28,21 @@ erDiagram
     string client_id "Weave client_id of the patch app, or null"
     jsonb reference "patch, submission id, free-form"
     text note
+    string revision "the commit a git capture holds, or null"
     timestamptz completed_at
+  }
+  Follow {
+    uuid id PK
+    string public_id "fol_..."
+    string url
+    string owner "client_id of a patch app, or stash"
+    jsonb reference "project, free-form"
+    timestamptz ends_at
+    timestamptz stopped_at
+    string stop_reason "requested, ended, archive_limit"
+    timestamptz next_check_at
+    string fingerprint "the source at the last archive"
+    int archives_count
   }
   Capture {
     uuid id PK
@@ -54,7 +69,9 @@ erDiagram
 - **Capture**: one method run against the URL. `Capturers::Router` picks the methods from the URL. A capture that does not apply is `skipped`, never deleted, so the record shows what was tried.
 - **Artifact**: one stored file from a capture, in Active Storage. A document capture has an `original` (the `.pptx`) and a `rendition` (the PDF). A git capture has an `original` (the bundle), a `rendition` (a zip of the files at HEAD) and `metadata` (the ref list and the file list).
 
-Primary keys are UUIDs. Every record has a public id from `encoded_ids` (`arc_`, `cap_`, `art_`; registered in internal-docs). URLs, the API and the pages use the public id only. Timestamps are UTC.
+- **Follow**: Stash archives one URL again and again until the follow ends. See "Follows".
+
+Primary keys are UUIDs. Every record has a public id from `encoded_ids` (`arc_`, `cap_`, `art_`, `fol_`; registered in internal-docs). URLs, the API and the pages use the public id only. Timestamps are UTC.
 
 An archive's status comes from its captures: `done` when every capture that applies is done, `partial` when at least one is done and one failed, `failed` when none is done.
 
@@ -160,6 +177,30 @@ What this does not fix: a page that pins sections to the scroll position (a scro
 
 `bin/capture-sample <urls>` runs the capturers on a list of URLs without the database and writes an `index.html` with every screenshot and log, to check a change like this against real pages before it ships.
 
+## Follows
+
+Teams work on their projects during a program. One archive per submission shows the work at that time only, and work that a team rewrites between two submissions is lost. A follow makes a new archive of a URL on a schedule while it is active, and the timeline page (`/archives/timeline?url=`) shows every archive of the URL in time order.
+
+Each copy is a normal archive with `follow_id` set: the archive page, the API, the failure hints and pwlbot's access stay as they are. The follow only decides when the next archive starts and when to stop.
+
+**Who drives.** Krater starts a follow for a project's repository when the project is approved, and stops it when the project is completed or withdrawn (`POST` and `DELETE /api/v1/follows`). A patch app that does not drive gives an end time, or gets `FOLLOW_DEFAULT_DAYS` (90), and Stash stops the follow at that time by itself. An archivist can start a follow on the timeline page, with an end date. Every follow has an end time, at most `FOLLOW_MAX_DAYS` (365) ahead, so a follow that a client forgets still ends. A follow is one per owner, URL and `reference.project`: the same call again renews it.
+
+**The schedule.** GoodJob's cron runs `FollowsJob` every five minutes. It locks each follow that is due and runs `Follows::Check`:
+
+1. A follow past its end time stops (`ended`). A follow with `FOLLOW_MAX_ARCHIVES` (100) archives stops (`archive_limit`), so a busy repository followed for months cannot fill the bucket.
+2. While the follow's last archive runs, nothing new starts.
+3. A GitHub repository has a fingerprint: its default branch and the time of its last push to any branch, from the GitHub API with pwlbot's token (`Follows::Fingerprint`). It gets a new archive when the fingerprint changed, or when the last archive failed. A repository with no new push gets none.
+4. Any other source (a page, a video, a repository on another host) has no change check, so it gets a new archive when the last one is `FOLLOW_UNCHECKED_HOURS` (24) old.
+5. The next look is `FOLLOW_CHECK_HOURS` (6) later. The first look comes one interval after the start, because the patch app archived the URL when it took it.
+
+An archive that a follow makes drops `reference.submission`, so the idempotency key of the submission's own archive does not match it.
+
+**The timeline.** A git capture keeps the commit at HEAD in `archives.revision`. For a GitHub repository the timeline links each archive to GitHub's compare view against the previous archive's commit, so a reviewer sees the commits added between two copies. The timeline shows that a page changed by its archives only, not a diff of it.
+
+**Stopping.** The owner stops a follow through the API. On the timeline page an archivist stops a follow that Stash owns; an admin can stop a patch app's follow with a reason, which writes an `AuditEvent` (`follow.stopped`). The archives stay.
+
+Later: store each archive of a follow as the changes since the last one (git bundles can be incremental), a retention rule that keeps fewer old copies, and a change check for pages.
+
 ## Who can do what
 
 Sign-in is Weave OIDC, as in Quilt. The roles come from the `roles` claim:
@@ -209,7 +250,7 @@ Stash uses `patchwork-central` (not the restricted database), schema `stash`. Ar
 
 While an archive runs, its page refreshes itself every five seconds (the `poll` Stimulus controller, rendered only on an unfinished archive) through Turbo's page refresh with morphing, so the captures fill in without a flash and scroll stays put. The first finished page carries no controller, and the polling ends with it. The refresh never cancels a visit or a form the person started, keeps what they typed and the `<details>` they opened, leaves the page alone when the server answers an error, and pauses in a hidden tab.
 
-`ArchiveJob` makes the capture rows from the router and enqueues one `CaptureJob` per capture. `CaptureJob` runs one capturer, stores its artifacts, and updates the archive's status. The jobs queue is `captures`, with a small concurrency (`GOOD_JOB_MAX_THREADS`, default 2), because Chromium and yt-dlp are heavy.
+`ArchiveJob` makes the capture rows from the router and enqueues one `CaptureJob` per capture. `CaptureJob` runs one capturer, stores its artifacts, and updates the archive's status. `FollowsJob` (cron, the `default` queue) starts the archives of follows (see "Follows"). The capture jobs queue is `captures`, with a small concurrency (`GOOD_JOB_MAX_THREADS`, default 2), because Chromium and yt-dlp are heavy.
 
 ## Environments
 

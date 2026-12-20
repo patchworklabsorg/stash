@@ -1,0 +1,85 @@
+require "test_helper"
+
+# The timeline page and the follow buttons on it.
+class FollowsControllerTest < ActionDispatch::IntegrationTest
+  URL = "https://github.com/someone/project".freeze
+
+  test "a viewer sees the timeline, with the commit links between archives" do
+    create_archive(url: URL, revision: "a" * 40, created_at: 2.days.ago)
+    create_archive(url: URL, revision: "b" * 40)
+    Follow.start!(url: URL, owner: "krater")
+    sign_in_as(:viewer)
+
+    get timeline_archives_path(url: URL)
+
+    assert_response :success
+    assert_includes response.body, "https://github.com/someone/project/compare/#{"a" * 40}...#{"b" * 40}"
+    assert_includes response.body, "krater"
+    assert_not_includes response.body, "Follow until"
+    assert_not_includes response.body, ">Stop<"
+  end
+
+  test "a URL with no archive has no timeline" do
+    sign_in_as(:viewer)
+
+    get timeline_archives_path(url: "https://example.org/none")
+
+    assert_response :not_found
+  end
+
+  test "signed out goes to sign-in" do
+    get timeline_archives_path(url: URL)
+
+    assert_redirected_to sign_in_path
+  end
+
+  test "a viewer cannot start or stop a follow" do
+    follow, = Follow.start!(url: URL, owner: Follow::STASH_OWNER)
+    sign_in_as(:viewer)
+
+    post follows_path, params: { url: URL }
+    assert_response :forbidden
+    delete follow_path(follow)
+    assert_response :forbidden
+    assert follow.reload.active?
+  end
+
+  test "an archivist follows a URL until a day, and stops it" do
+    create_archive(url: URL)
+    sign_in_as(:archivist, sub: "PWLARCHIV001")
+
+    post follows_path, params: { url: URL, ends_on: 30.days.from_now.to_date.iso8601 }
+
+    follow = Follow.find_by!(owner: Follow::STASH_OWNER)
+    assert_redirected_to timeline_archives_path(url: URL)
+    assert_equal "PWLARCHIV001", follow.requested_by_sub
+    assert_equal 30.days.from_now.to_date, follow.ends_at.to_date
+
+    delete follow_path(follow)
+    assert_equal "requested", follow.reload.stop_reason
+  end
+
+  test "an archivist cannot stop an app's follow" do
+    follow, = Follow.start!(url: URL, owner: "krater")
+    sign_in_as(:archivist)
+
+    delete follow_path(follow)
+
+    assert_response :forbidden
+    assert follow.reload.active?
+  end
+
+  test "an admin stops an app's follow with a reason, and it is audited" do
+    follow, = Follow.start!(url: URL, owner: "krater")
+    sign_in_as(:admin)
+
+    delete follow_path(follow)
+    assert follow.reload.active?, "no reason, no stop"
+
+    assert_difference -> { AuditEvent.count } do
+      delete follow_path(follow), params: { reason: "project moved" }
+    end
+    assert_equal "requested", follow.reload.stop_reason
+    assert_equal "follow.stopped", AuditEvent.last.action
+  end
+end

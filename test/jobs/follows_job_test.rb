@@ -1,0 +1,32 @@
+require "test_helper"
+
+class FollowsJobTest < ActiveJob::TestCase
+  test "each follow that is due gets a look; the others wait" do
+    due, = Follow.start!(url: "https://example.org/due", owner: "krater")
+    later, = Follow.start!(url: "https://example.org/later", owner: "krater")
+    due.update!(next_check_at: 1.minute.ago)
+    stopped, = Follow.start!(url: "https://example.org/stopped", owner: "krater")
+    stopped.update!(next_check_at: 1.minute.ago)
+    stopped.stop!("requested")
+
+    FollowsJob.perform_now
+
+    assert_equal 1, due.reload.archives_count
+    assert_equal 0, later.reload.archives_count
+    assert_nil stopped.reload.last_checked_at
+  end
+
+  test "a follow that raises waits for the next interval, and the others still run" do
+    bad, = Follow.start!(url: "https://example.org/bad", owner: "krater")
+    good, = Follow.start!(url: "https://example.org/good", owner: "krater")
+    [ bad, good ].each { |f| f.update!(next_check_at: 1.minute.ago) }
+    check = Follows::Check.method(:call)
+    # stub_method passes the keywords on as a hash.
+    raiser = ->(follow, options) { follow.id == bad.id ? raise("boom") : check.call(follow, **options) }
+
+    stub_method(Follows::Check, :call, raiser) { FollowsJob.perform_now }
+
+    assert bad.reload.next_check_at > Time.current
+    assert_equal 1, good.reload.archives_count
+  end
+end

@@ -5,7 +5,7 @@ class AuditEvent < CentralRecord
   include EncodedIds::UuidIdentifiable
   set_public_id_prefix "aud"
 
-  ACTIONS = %w[archive.deleted archive.rerun].freeze
+  ACTIONS = %w[archive.deleted archive.rerun follow.stopped].freeze
 
   validates :actor_sub, :action, :subject_type, :subject_public_id, :reason, presence: true
   validates :action, inclusion: { in: ACTIONS }

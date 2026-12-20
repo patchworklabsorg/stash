@@ -46,6 +46,10 @@
         <%= icon(:external_link) %>Open original
       <% end %>
 
+      <%= link_to timeline_archives_path(url: @archive.url), class: "btn btn-secondary" do %>
+        <%= icon(:history) %>Timeline
+      <% end %>
+
       <% if policy(@archive).rerun? && @archive.finished? %>
         <%= button_to rerun_archive_path(@archive), class: "btn btn-secondary", form: { data: { turbo_confirm: "Run every capture again? The old files are replaced." } } do %>
           <%= icon(:refresh_cw) %>Run again

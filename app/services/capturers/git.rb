@@ -128,6 +128,8 @@ module Capturers
         return []
       end
 
+      # The commit this archive holds, for the timeline of a followed repository.
+      capture.archive.update_column(:revision, commit)
       @root = "#{repo_name}-#{commit.first(12)}"
       archive_tree("repo.git", commit, @root, "source.zip")
       return [] unless zip_fits?("source.zip")
