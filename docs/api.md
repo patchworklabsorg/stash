@@ -189,7 +189,7 @@ The answer:
 
 | `state` | Meaning |
 |---|---|
-| `active` | Stash looks at the source every 6 hours. A GitHub repository gets a new archive when the head commit of its default branch changes; any other source gets one a day. A failed archive is tried again once a day, and after 3 failures in a row only when the source changes |
+| `active` | Stash looks at the source every 6 hours. A GitHub repository gets a new archive when the head commit of its default branch changes; any other source gets one a day. A failed archive is tried again once a day, and after 3 failures in a row once a week or when the source changes |
 | `stopped` | the owner stopped it (`stop_reason` `requested`), or it made 100 archives (`archive_limit`) |
 | `ended` | its end time passed (`stop_reason` `ended`) |
 
@@ -203,7 +203,7 @@ DELETE /api/v1/follows/fol_4k8xJm2pN9qW
 
 The list has the follows of the URL, by any caller, newest first, at most 50. `DELETE` stops the follow and answers the follow; only the caller that started it can stop it (`403 {"error":"not_owner"}`). The archives stay.
 
-A token without a `client_id` cannot start or stop a follow: `403 {"error":"client_not_allowed"}`.
+A token without a `client_id`, or with the `client_id` `stash` (the owner of the follows that archivists start), cannot start or stop a follow: `403 {"error":"client_not_allowed"}`.
 
 ## Capture methods
 

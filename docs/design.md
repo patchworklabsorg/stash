@@ -188,10 +188,10 @@ Each copy is a normal archive with `follow_id` set: the archive page, the API, t
 **The schedule.** GoodJob's cron runs `FollowsJob` every five minutes. It locks each follow that is due and runs `Follows::Check`:
 
 1. A follow past its end time stops (`ended`). A follow with `FOLLOW_MAX_ARCHIVES` (100) archives stops (`archive_limit`), so a busy repository followed for months cannot fill the bucket.
-2. While the follow's last archive runs, nothing new starts. An archive that has not finished after three capture timeouts and an hour (a lost job, or every capture skipped) counts as failed, so it cannot block the follow.
+2. While the follow's last archive runs, nothing new starts. An archive that has not changed for three capture timeouts and an hour (a lost job, or every capture skipped) counts as failed, so it cannot block the follow.
 3. A GitHub repository has a fingerprint: the head commit of its default branch, from the GitHub API with pwlbot's token (`Follows::Fingerprint`). That is the commit the git capture keeps, so a push to another branch (`gh-pages`, a bot's branch) is no change. The repository gets a new archive when the fingerprint differs from the last archive's commit.
 4. Any other source (a page, a video, a repository on another host) has no change check, so it gets a new archive when the last one is `FOLLOW_UNCHECKED_HOURS` (24) old.
-5. A failed last archive is tried again at most once per `FOLLOW_UNCHECKED_HOURS`, and after 3 failures in a row only when the source changes. A repository that is too large or that pwlbot cannot read does not take the capture workers four times a day.
+5. A failed last archive is tried again at most once per `FOLLOW_UNCHECKED_HOURS`, and after 3 failures in a row once a week or when the source changes. A repository that is too large or that pwlbot cannot read does not take the capture workers four times a day.
 6. The next look is `FOLLOW_CHECK_HOURS` (6) later. The first look comes one interval after the start, not at once, because the patch app archived the URL when it took it. That first look archives the source once, because the follow has no archive of its own to compare with.
 
 `FollowsJob` reads the fingerprint before it locks the follow, so a slow GitHub never holds the row while the owner stops or renews it.

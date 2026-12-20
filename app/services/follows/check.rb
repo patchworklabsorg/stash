@@ -9,14 +9,17 @@ module Follows
   #      changed. A source without one is archived when the last archive is
   #      FOLLOW_UNCHECKED_HOURS old.
   #   4. A failed last archive is tried again at most once per FOLLOW_UNCHECKED_HOURS, and after
-  #      MAX_RETRIES failures in a row only when the source changes, so a source that always
-  #      fails does not take the capture workers.
+  #      MAX_RETRIES failures in a row once a week (FAILING_EVERY) or when the source changes, so
+  #      a source that always fails does not take the capture workers.
   #   5. The next look is FOLLOW_CHECK_HOURS later.
   #
   # `fingerprint` can come from the caller (FollowsJob reads it before it locks the follow), or
   # Check reads it. Returns the new Archive, or nil.
   class Check
     MAX_RETRIES = 3
+    # How often a source that failed MAX_RETRIES times in a row is tried again, when it shows no
+    # change. A page that was down for a few days still gets archived once it is back.
+    FAILING_EVERY = 7.days
     NOT_READ = Object.new.freeze
 
     def self.call(follow, now: Time.current, fingerprint: NOT_READ)
@@ -57,8 +60,10 @@ module Follows
       follow.last_archive || follow.archives.reorder(created_at: :desc).first
     end
 
+    # An archive changes (updated_at) as its captures finish, and a rerun resets it, so a long
+    # quiet spell means a lost job.
     def running?(last)
-      last && !last.finished? && last.created_at > now - self.class.stuck_after
+      last && !last.finished? && last.updated_at > now - self.class.stuck_after
     end
 
     def failed?(archive)
@@ -81,10 +86,9 @@ module Follows
     end
 
     def retry?(last)
-      return false if last.created_at > now - Follow.unchecked_every
-
       recent = follow.archives.reorder(created_at: :desc).limit(MAX_RETRIES).to_a
-      recent.size < MAX_RETRIES || !recent.all? { |archive| failed?(archive) }
+      failing = recent.size >= MAX_RETRIES && recent.all? { |archive| failed?(archive) }
+      last.updated_at <= now - (failing ? FAILING_EVERY : Follow.unchecked_every)
     end
 
     def start_archive(fingerprint)

@@ -23,7 +23,7 @@ class Follows::CheckTest < ActiveSupport::TestCase
   end
 
   def add_archive(follow, status: "done", revision: OLD, at: Time.current)
-    archive = create_archive(url: follow.url, follow: follow, status: status, revision: revision, created_at: at)
+    archive = create_archive(url: follow.url, follow: follow, status: status, revision: revision, created_at: at, updated_at: at)
     follow.update!(last_archive: archive, archives_count: follow.archives_count + 1)
     archive
   end
@@ -80,13 +80,31 @@ class Follows::CheckTest < ActiveSupport::TestCase
     follow.update!(fingerprint: "github:#{OLD}")
     assert_nil Follows::Check.call(follow, fingerprint: "github:#{OLD}"), "too soon"
 
-    follow.last_archive.update!(created_at: 25.hours.ago)
+    follow.last_archive.update_columns(updated_at: 25.hours.ago)
     assert Follows::Check.call(follow, fingerprint: "github:#{OLD}"), "a day later"
 
-    follow.last_archive.update!(status: "failed", created_at: 26.hours.ago)
+    follow.last_archive.update_columns(status: "failed", created_at: 26.hours.ago, updated_at: 26.hours.ago)
     add_archive(follow, status: "failed", revision: nil, at: 25.hours.ago)
     assert_nil Follows::Check.call(follow, fingerprint: "github:#{OLD}"), "three failures in a row"
     assert Follows::Check.call(follow, fingerprint: "github:#{NEW}"), "the source changed"
+  end
+
+  test "a source with no change check that failed three times is tried again a week later" do
+    follow = follow_for("https://example.org/demo")
+    3.times { |i| add_archive(follow, status: "failed", revision: nil, at: (2 + i).days.ago) }
+    follow.update!(last_archive: follow.archives.reorder(created_at: :desc).first)
+    assert_nil Follows::Check.call(follow)
+
+    follow.last_archive.update_columns(updated_at: 8.days.ago)
+    assert Follows::Check.call(follow)
+  end
+
+  test "a rerun of an old last archive counts as running" do
+    follow = follow_for(REPO)
+    archive = add_archive(follow, status: "queued", revision: nil, at: 10.days.ago)
+    archive.touch
+
+    assert_nil Follows::Check.call(follow, fingerprint: "github:#{OLD}")
   end
 
   test "nothing new starts while the last archive runs" do
@@ -117,7 +135,7 @@ class Follows::CheckTest < ActiveSupport::TestCase
     add_archive(follow, revision: nil, at: 23.hours.ago)
     assert_nil Follows::Check.call(follow)
 
-    follow.last_archive.update!(created_at: 25.hours.ago)
+    follow.last_archive.update_columns(created_at: 25.hours.ago)
     assert Follows::Check.call(follow)
   end
 
