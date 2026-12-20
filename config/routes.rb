@@ -22,7 +22,12 @@ Rails.application.routes.draw do
   # Archives by public id (arc_...). Archive#to_param gives the public id.
   resources :archives, only: %i[index show new create destroy] do
     post :rerun, on: :member
+    # Every archive of one URL in time order, with its follows: /archives/timeline?url=...
+    get :timeline, on: :collection
   end
+
+  # Follows that an archivist starts and stops on the timeline page (Follow).
+  resources :follows, only: %i[create destroy]
 
   # One artifact's file, by public id (art_...), through a signed storage URL.
   resources :artifacts, only: :show do
@@ -35,6 +40,8 @@ Rails.application.routes.draw do
   namespace :api do
     namespace :v1 do
       resources :archives, only: %i[index show create]
+      # Archive a URL again and again until the follow ends (Follow).
+      resources :follows, only: %i[index show create destroy]
       # Whether Stash can read a GitHub repository, before a patch app takes its URL.
       get "access", to: "access#show"
     end

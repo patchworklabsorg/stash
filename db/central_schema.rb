@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_11_09_010000) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_20_010000) do
   create_schema "stash"
 
   # These are extensions that must be enabled in order to support this database
@@ -59,8 +59,11 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_09_010000) do
     t.datetime "completed_at"
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
+    t.uuid "follow_id"
+    t.string "revision"
     t.index ["client_id", "submission_ref", "normalized_url"], name: "index_archives_idempotency", unique: true, where: "((client_id IS NOT NULL) AND (submission_ref IS NOT NULL))"
     t.index ["created_at"], name: "index_archives_on_created_at"
+    t.index ["follow_id"], name: "index_archives_on_follow_id"
     t.index ["normalized_url"], name: "index_archives_on_normalized_url"
     t.index ["requested_by_sub"], name: "index_archives_on_requested_by_sub"
     t.index ["status"], name: "index_archives_on_status"
@@ -105,6 +108,29 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_09_010000) do
     t.string "error_code"
     t.index ["archive_id", "method_name"], name: "index_captures_on_archive_id_and_method_name", unique: true
     t.index ["status"], name: "index_captures_on_status"
+  end
+
+  create_table "follows", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
+    t.text "url", null: false
+    t.text "normalized_url", null: false
+    t.string "host", null: false
+    t.string "owner", null: false
+    t.string "requested_by_sub"
+    t.jsonb "reference", default: {}, null: false
+    t.string "reference_key", default: "", null: false
+    t.datetime "ends_at", null: false
+    t.datetime "stopped_at"
+    t.string "stop_reason"
+    t.datetime "next_check_at", null: false
+    t.datetime "last_checked_at"
+    t.string "fingerprint"
+    t.uuid "last_archive_id"
+    t.integer "archives_count", default: 0, null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["next_check_at"], name: "index_follows_due", where: "(stopped_at IS NULL)"
+    t.index ["normalized_url"], name: "index_follows_on_normalized_url"
+    t.index ["owner", "normalized_url", "reference_key"], name: "index_follows_identity", unique: true
   end
 
   create_table "good_job_batches", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
@@ -228,6 +254,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_09_010000) do
 
   add_foreign_key "active_storage_attachments", "active_storage_blobs", column: "blob_id"
   add_foreign_key "active_storage_variant_records", "active_storage_blobs", column: "blob_id"
+  add_foreign_key "archives", "follows", on_delete: :nullify
   add_foreign_key "artifacts", "captures"
   add_foreign_key "captures", "archives"
 end

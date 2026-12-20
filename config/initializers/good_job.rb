@@ -15,7 +15,12 @@ Rails.application.configure do
     threads: ENV.fetch("GOOD_JOB_MAX_THREADS", 2).to_i,
     poll_interval: ENV.fetch("GOOD_JOB_POLL_INTERVAL", 5).to_i,
     queues: ENV.fetch("GOOD_JOB_QUEUES", "*"),
-    enable_cron: false,
+    # Cron runs in the worker (good_job start). Tests run no cron.
+    enable_cron: !Rails.env.test?,
+    cron: {
+      # Each follow that is due gets one look (Follow, Follows::Check).
+      follows: { cron: "*/5 * * * *", class: "FollowsJob", description: "Archive followed sources again" }
+    },
     preserve_job_records: true,
     cleanup_preserved_jobs_before_seconds_ago: 14.days.to_i
   }

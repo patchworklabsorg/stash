@@ -15,4 +15,12 @@ class WorkerConfigTest < ActiveSupport::TestCase
   test "Active Storage makes no image variants" do
     assert_equal :disabled, ActiveStorage.variant_processor
   end
+
+  test "the worker's cron looks at the follows every five minutes" do
+    entry = Rails.application.config.good_job[:cron][:follows]
+
+    assert_equal "FollowsJob", entry[:class]
+    assert_equal "*/5 * * * *", entry[:cron]
+    assert_nothing_raised { entry[:class].constantize }
+  end
 end

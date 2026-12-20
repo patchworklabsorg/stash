@@ -13,6 +13,19 @@ class ArchivesController < ApplicationController
     @captures = @archive.captures.includes(artifacts: { file_attachment: :blob })
   end
 
+  # Every archive of one URL, newest first, with the follows of the URL. GitHub repositories get
+  # a link to the commits between two archives.
+  def timeline
+    authorize Archive, :index?
+    @url = params[:url].to_s
+    @archives = policy_scope(Archive).for_url(@url).recent.limit(200).to_a
+    @follows = Follow.for_url(@url).includes(:last_archive).order(:created_at).to_a
+    # A follow's timeline_url is known before its first archive, so a follow alone is enough.
+    raise ActiveRecord::RecordNotFound if @archives.empty? && @follows.empty?
+
+    @github_repo = Capturers::Router.kind_for(@url) == "repo" ? Capturers::Router.github_repo(@url) : nil
+  end
+
   def new
     @archive = Archive.new
     authorize @archive
@@ -34,7 +47,7 @@ class ArchivesController < ApplicationController
     authorize @archive
     Archive.transaction do
       @archive.captures.destroy_all
-      @archive.update!(status: "queued", completed_at: nil)
+      @archive.update!(status: "queued", completed_at: nil, revision: nil)
       AuditEvent.create!(actor_sub: current_user.sub, action: "archive.rerun", subject_type: "Archive",
         subject_public_id: @archive.public_id, reason: "run again from the archive page")
     end

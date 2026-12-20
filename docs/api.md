@@ -147,6 +147,64 @@ GET /api/v1/archives?url=https://github.com/someone/project
 
 Newest first, at most 50. The URL is normalized before the lookup, so `?utm_source=` and a trailing slash do not matter.
 
+## Follow a URL over time
+
+A follow archives a URL again and again until it ends, so a reviewer can see how a project grew. Each copy is a normal archive (the shapes above), with the follow's `reference` minus `submission`. The design doc (`design.md`, "Follows") has the schedule.
+
+```
+POST /api/v1/follows
+Content-Type: application/json
+
+{
+  "url": "https://github.com/someone/project",
+  "reference": { "project": "prj_123" },
+  "ends_at": "2027-03-01T00:00:00Z"
+}
+```
+
+- `url` is required.
+- `reference` is optional and free-form. `reference.project` keys the follow: one follow per caller, URL and project. The same call again renews that follow: it sets the new end time and starts a stopped or ended follow again. A follow that stopped at 100 archives (`archive_limit`) stays stopped, and the answer says so. `201` for a new follow, `200` for a renewal.
+- `ends_at` is optional, ISO 8601, in the future and at most 365 days ahead. Without it the follow lasts 90 days. Stash stops the follow at that time by itself, so a client that does not drive needs this one call only.
+
+The answer:
+
+```json
+{
+  "id": "fol_4k8xJm2pN9qW",
+  "state": "active",
+  "url": "https://github.com/someone/project",
+  "normalized_url": "https://github.com/someone/project",
+  "reference": { "project": "prj_123" },
+  "ends_at": "2027-03-01T00:00:00Z",
+  "stopped_at": null,
+  "stop_reason": null,
+  "next_check_at": "2026-12-20T18:00:00Z",
+  "last_checked_at": null,
+  "archives_count": 0,
+  "last_archive_id": null,
+  "created_at": "2026-12-20T12:00:00Z",
+  "timeline_url": "https://stash.patchworklabs.org/archives/timeline?url=https%3A%2F%2Fgithub.com%2Fsomeone%2Fproject"
+}
+```
+
+| `state` | Meaning |
+|---|---|
+| `active` | Stash looks at the source every 6 hours. A GitHub repository gets a new archive when the head commit of its default branch changes; any other source gets one a day. A failed archive is tried again once a day, and after 3 failures in a row once a week or when the source changes |
+| `stopped` | the owner stopped it (`stop_reason` `requested`), or it made 100 archives (`archive_limit`) |
+| `ended` | its end time passed (`stop_reason` `ended`) |
+
+A bad URL or end time answers `422 {"error":"invalid","details":[...]}`.
+
+```
+GET    /api/v1/follows/fol_4k8xJm2pN9qW
+GET    /api/v1/follows?url=https://github.com/someone/project
+DELETE /api/v1/follows/fol_4k8xJm2pN9qW
+```
+
+The list has the follows of the URL, by any caller, newest first, at most 50. `DELETE` stops the follow and answers the follow; only the caller that started it can stop it (`403 {"error":"not_owner"}`). The archives stay.
+
+A token without a `client_id`, or with the `client_id` `stash` (the owner of the follows that archivists start), cannot start or stop a follow: `403 {"error":"client_not_allowed"}`.
+
 ## Capture methods
 
 | Method | What it keeps |

@@ -120,6 +120,7 @@ class Capturers::GitTest < ActiveSupport::TestCase
     assert_includes file_list, "#{ROOT}/lib/main.rb"
     assert_not_includes file_list, "#{ROOT}/\n", "directories are not listed"
     assert_not File.exist?(File.join(@workdir, "repo.git")), "the clone is removed"
+    assert_equal COMMIT, @capture.archive.reload.revision, "the archive keeps the commit, for the timeline"
   end
 
   test "git may use http and https only, and the clone has a size watch" do
