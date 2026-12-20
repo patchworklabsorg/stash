@@ -9,29 +9,37 @@ module Github
   #                  an error, a bad token). The archive itself will tell
   #
   # On a 404 with a token, it first accepts a pending invitation of pwlbot to the repository
-  # (Invitations), then asks again. A readable answer is cached for CACHE_FOR, so a patch app
-  # cannot spend pwlbot's API quota on one repository.
+  # (Invitations), then asks again. A readable answer is cached for CACHE_FOR and a needs_access
+  # answer for NEEDS_ACCESS_CACHE_FOR, so a patch app cannot spend pwlbot's API quota on one
+  # repository.
   class AccessCheck
     Result = Data.define(:result, :hint)
     NAME = /\A(?!\.{1,2}\z)[A-Za-z0-9_.-]+\z/
     CACHE_FOR = 10.minutes
+    NEEDS_ACCESS_CACHE_FOR = 30.seconds
     NOT_CHECKED_HINT = "Stash could not check the repository.".freeze
 
     def call(url)
       owner, repo = Capturers::Router.github_repo(url)
       return not_checked("Stash checks GitHub repositories only.") unless owner.to_s.match?(NAME) && repo.to_s.match?(NAME)
 
-      key = "github/readable/#{owner.downcase}/#{repo.downcase}"
-      return readable if Rails.cache.read(key)
+      key = "github/access/#{owner.downcase}/#{repo.downcase}"
+      case Rails.cache.read(key)
+      when "readable" then return readable
+      when "needs_access" then return Result.new(result: "needs_access", hint: needs_access_hint)
+      end
 
       status = repository_status(owner, repo)
       status = repository_status(owner, repo) if status == 404 && Invitations.accept(owner, repo)
 
       case status
       when 200, 301, 302, 307, 308
-        Rails.cache.write(key, true, expires_in: CACHE_FOR)
+        Rails.cache.write(key, "readable", expires_in: CACHE_FOR)
         readable
-      when 404 then Result.new(result: "needs_access", hint: needs_access_hint)
+      when 404
+        # Short, so a person who just invited pwlbot waits at most this long.
+        Rails.cache.write(key, "needs_access", expires_in: NEEDS_ACCESS_CACHE_FOR)
+        Result.new(result: "needs_access", hint: needs_access_hint)
       when 401
         Rails.logger.warn("Github::AccessCheck: GitHub rejected GITHUB_TOKEN (401)")
         not_checked(NOT_CHECKED_HINT)

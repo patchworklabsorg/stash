@@ -110,4 +110,24 @@ class Api::V1::AccessControllerTest < ActionDispatch::IntegrationTest
     assert_response :unprocessable_content
     assert_equal "url_required", response.parsed_body["error"]
   end
+
+  test "an invitation that another caller accepted first still gets a second look" do
+    stub_request(:get, REPO_API).to_return({ status: 404, body: "" }, { status: 200, body: "{}" })
+    stub_request(:get, INVITATIONS).to_return(status: 200, body: JSON.generate([ { id: 9, repository: { full_name: "someone/secret" } } ]))
+    stub_request(:patch, "https://api.github.com/user/repository_invitations/9").to_return(status: 404)
+
+    body = with_env("GITHUB_TOKEN" => "ghp_test") { check("https://github.com/someone/secret") }
+
+    assert_equal "readable", body["result"]
+  end
+
+  test "a malformed invitation list is not_checked or needs_access, never a 500" do
+    stub_request(:get, REPO_API).to_return(status: 404, body: "")
+    stub_request(:get, INVITATIONS).to_return(status: 200, body: JSON.generate([ { id: 9, repository: "someone/secret" } ]))
+
+    body = with_env("GITHUB_TOKEN" => "ghp_test") { check("https://github.com/someone/secret") }
+
+    assert_response :ok
+    assert_equal "needs_access", body["result"]
+  end
 end

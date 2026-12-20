@@ -38,7 +38,7 @@ Before a patch app takes a GitHub repository URL from a person, it can ask wheth
 | `needs_access` | GitHub answers 404: the repository is private and `bot` cannot read it, or it does not exist. GitHub answers the same for both | refuse the URL, and show `hint` to the person |
 | `not_checked` | not a GitHub repository URL, or GitHub did not answer (a rate limit, an error, a timeout) | take the URL; the archive tells later |
 
-`bot` is the GitHub account to invite, or `null` when Stash has no GitHub token (then only public repositories can be archived). A missing `url` is `422` `{"error":"url_required"}`. Stash answers in about 10 seconds at most. Treat a timeout, a `5xx` or a `429` from Stash as `not_checked`: never refuse a URL because Stash did not answer. A `readable` answer is cached for 10 minutes; `needs_access` is not, so ask again after the person invites the bot. This endpoint allows 20 requests a minute per token, inside the general limit.
+`bot` is the GitHub account to invite, or `null` when Stash has no GitHub token (then only public repositories can be archived). A missing `url` is `422` `{"error":"url_required"}`. Stash answers in about 10 seconds at most. Treat a timeout, a `5xx` or a `429` from Stash as `not_checked`: never refuse a URL because Stash did not answer. A `readable` answer is cached for 10 minutes and a `needs_access` answer for 30 seconds, so ask again after the person invites the bot, and expect up to 30 seconds' delay. This endpoint allows 20 requests a minute per token, inside the general limit.
 
 ## Archive a URL
 

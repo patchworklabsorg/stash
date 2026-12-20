@@ -6,7 +6,9 @@ module Github
   module Invitations
     MAX_PAGES = 3
 
-    # True when pwlbot had an invitation to owner/repo and GitHub took the acceptance.
+    # True when pwlbot had an invitation to owner/repo, so the caller should ask once more. A
+    # PATCH that fails still counts: another caller (the other capture of the same archive) may
+    # have accepted the same invitation a moment before.
     def self.accept(owner, repo)
       return false unless Capturers::GithubToken.value
 
@@ -16,8 +18,8 @@ module Github
       response = Api.request(:patch, "/user/repository_invitations/#{invitation.fetch("id").to_i}")
       accepted = response.is_a?(Net::HTTPSuccess)
       Rails.logger.info("Github::Invitations: #{accepted ? "accepted" : "could not accept"} the invitation to #{owner}/#{repo}")
-      accepted
-    rescue Capturers::Error, *Capturers::Download::NETWORK_ERRORS, JSON::ParserError, KeyError => e
+      true
+    rescue Capturers::Error, *Capturers::Download::NETWORK_ERRORS, JSON::ParserError, KeyError, TypeError => e
       Rails.logger.info("Github::Invitations: #{e.class}")
       false
     end
@@ -31,7 +33,7 @@ module Github
         list = JSON.parse(response.body)
         return nil unless list.is_a?(Array)
 
-        found = list.grep(Hash).find { |invitation| invitation.dig("repository", "full_name").to_s.downcase == full_name }
+        found = list.grep(Hash).find { |invitation| (invitation["repository"].is_a?(Hash) ? invitation["repository"]["full_name"] : nil).to_s.downcase == full_name }
         return found if found
         return nil if list.size < 100
       end
