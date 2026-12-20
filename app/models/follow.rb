@@ -27,7 +27,7 @@ class Follow < CentralRecord
   validates :normalized_url, :host, :owner, :ends_at, :next_check_at, presence: true
   validates :stop_reason, inclusion: { in: STOP_REASONS }, allow_nil: true
   validate :url_is_http
-  validate :ends_at_in_range, if: :will_save_change_to_ends_at?
+  validate :ends_at_in_range, if: -> { check_ends_at || will_save_change_to_ends_at? }
   validate :url_is_public, if: :will_save_change_to_url?
 
   before_validation :normalize
@@ -63,9 +63,22 @@ class Follow < CentralRecord
   def self.start!(url:, owner:, reference: {}, ends_at: nil, requested_by_sub: nil, now: Time.current)
     reference = reference.is_a?(Hash) ? reference : {}
     ends_at ||= now + default_length
-    follow = find_or_initialize_by(owner: owner, normalized_url: UrlNormalizer.call(url),
-      reference_key: reference_key_from(reference))
-    created = follow.new_record?
+    transaction do
+      follow = find_or_initialize_by(owner: owner, normalized_url: UrlNormalizer.call(url),
+        reference_key: reference_key_from(reference))
+      created = follow.new_record?
+      # A renewal works on the locked row, so a FollowsJob that stops the follow at the same time
+      # cannot leave it stopped behind an answer that says active.
+      follow.lock! unless created
+      renew(follow, created: created, url: url, reference: reference, ends_at: ends_at,
+        requested_by_sub: requested_by_sub, now: now)
+      [ follow, created ]
+    end
+  rescue ActiveRecord::RecordNotUnique
+    retry
+  end
+
+  def self.renew(follow, created:, url:, reference:, ends_at:, requested_by_sub:, now:)
     follow.assign_attributes(url: url, reference: reference, ends_at: ends_at, requested_by_sub: requested_by_sub || follow.requested_by_sub)
     if created || (follow.stopped_at && follow.stop_reason != "archive_limit")
       follow.stopped_at = nil
@@ -75,11 +88,15 @@ class Follow < CentralRecord
       # archive of its own to compare with yet.
       follow.next_check_at = now + check_every
     end
+    follow.check_ends_at = true
     follow.save!
-    [ follow, created ]
-  rescue ActiveRecord::RecordNotUnique
-    retry
+  ensure
+    follow.check_ends_at = false
   end
+  private_class_method :renew
+
+  # Set by start! so that the end time is checked even when it did not change.
+  attr_accessor :check_ends_at
 
   def stop!(reason, now: Time.current)
     return if stopped_at

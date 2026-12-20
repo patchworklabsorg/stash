@@ -201,7 +201,7 @@ GET    /api/v1/follows?url=https://github.com/someone/project
 DELETE /api/v1/follows/fol_4k8xJm2pN9qW
 ```
 
-The list has every follow of the URL, by any caller, oldest first. `DELETE` stops the follow and answers the follow; only the caller that started it can stop it (`403 {"error":"not_owner"}`). The archives stay.
+The list has the follows of the URL, by any caller, newest first, at most 50. `DELETE` stops the follow and answers the follow; only the caller that started it can stop it (`403 {"error":"not_owner"}`). The archives stay.
 
 A token without a `client_id` cannot start or stop a follow: `403 {"error":"client_not_allowed"}`.
 

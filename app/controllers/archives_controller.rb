@@ -47,7 +47,7 @@ class ArchivesController < ApplicationController
     authorize @archive
     Archive.transaction do
       @archive.captures.destroy_all
-      @archive.update!(status: "queued", completed_at: nil)
+      @archive.update!(status: "queued", completed_at: nil, revision: nil)
       AuditEvent.create!(actor_sub: current_user.sub, action: "archive.rerun", subject_type: "Archive",
         subject_public_id: @archive.public_id, reason: "run again from the archive page")
     end

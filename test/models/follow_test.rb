@@ -47,6 +47,13 @@ class FollowTest < ActiveSupport::TestCase
     assert_not again.active?
   end
 
+  test "a renewal checks the end time even when it did not change" do
+    follow, = Follow.start!(url: URL, owner: "krater")
+    follow.update_columns(ends_at: 1.minute.ago)
+
+    assert_raises(ActiveRecord::RecordInvalid) { Follow.start!(url: URL, owner: "krater", ends_at: follow.ends_at) }
+  end
+
   test "a number names a project too" do
     assert_equal "123", Follow.reference_key_from({ "project" => 123 })
     assert_equal "", Follow.reference_key_from({ "project" => { "id" => 1 } })

@@ -14,7 +14,7 @@ module Api
         url = params[:url].to_s
         return render json: { error: "url_required" }, status: :unprocessable_content if url.blank?
 
-        follows = Follow.for_url(url).includes(:last_archive).order(:created_at).limit(50)
+        follows = Follow.for_url(url).includes(:last_archive).order(created_at: :desc).limit(50)
         render json: { follows: follows.map { |f| FollowSerializer.new(f).as_json } }
       end
 
