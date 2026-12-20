@@ -21,24 +21,24 @@ Stash checks the token with Weave's introspection endpoint. The answers:
 GET /api/v1/access?url=https://github.com/someone/project
 ```
 
-Before a patch app takes a GitHub repository URL from a person, it can ask whether Stash can read the repository. Stash asks the GitHub REST API once with its own token (pwlbot's, `deploy.md`). The patch app never needs a GitHub token.
+Before a patch app takes a GitHub repository URL from a person, it can ask whether Stash can read the repository. Stash asks the GitHub REST API with its own token (pwlbot's, `deploy.md`). The patch app never needs a GitHub token. A collaborator invitation gives pwlbot access only once pwlbot accepts it, so on a 404 Stash accepts a pending invitation of pwlbot to that repository, and asks again.
 
 ```json
 {
   "url": "https://github.com/someone/project",
   "result": "needs_access",
   "bot": "pwlbot",
-  "hint": "Stash cannot read this repository. Invite pwlbot to it with read access, or make it public, then submit it again."
+  "hint": "Stash cannot read this repository: it is private, or it does not exist. If it is private, invite pwlbot to it with read access, or make it public, then submit it again."
 }
 ```
 
 | `result` | Meaning | What the patch app does |
 |---|---|---|
 | `readable` | GitHub shows the repository to Stash. `hint` is `null` | take the URL |
-| `needs_access` | GitHub answers 404: the repository is private and `bot` cannot read it, or it is gone. GitHub answers the same for both | refuse the URL, and show `hint` to the person |
-| `not_checked` | not a GitHub repository URL, or GitHub did not answer (a rate limit, an error) | take the URL; the archive tells later |
+| `needs_access` | GitHub answers 404: the repository is private and `bot` cannot read it, or it does not exist. GitHub answers the same for both | refuse the URL, and show `hint` to the person |
+| `not_checked` | not a GitHub repository URL, or GitHub did not answer (a rate limit, an error, a timeout) | take the URL; the archive tells later |
 
-A missing `url` is `422` `{"error":"url_required"}`. The answer is not cached: ask again after the person invites the bot.
+`bot` is the GitHub account to invite, or `null` when Stash has no GitHub token (then only public repositories can be archived). A missing `url` is `422` `{"error":"url_required"}`. Stash answers in about 10 seconds at most. Treat a timeout, a `5xx` or a `429` from Stash as `not_checked`: never refuse a URL because Stash did not answer. A `readable` answer is cached for 10 minutes; `needs_access` is not, so ask again after the person invites the bot. This endpoint allows 20 requests a minute per token, inside the general limit.
 
 ## Archive a URL
 

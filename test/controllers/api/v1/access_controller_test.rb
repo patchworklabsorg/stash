@@ -7,6 +7,7 @@ class Api::V1::AccessControllerTest < ActionDispatch::IntegrationTest
 
   TOKEN = "patch-app-token".freeze
   REPO_API = "https://api.github.com/repos/someone/secret".freeze
+  INVITATIONS = "https://api.github.com/user/repository_invitations?page=1&per_page=100".freeze
 
   def check(url, token: TOKEN)
     with_fake_weave do
@@ -35,11 +36,39 @@ class Api::V1::AccessControllerTest < ActionDispatch::IntegrationTest
 
   test "a 404 needs access, and the hint asks for pwlbot" do
     stub_request(:get, REPO_API).to_return(status: 404, body: "")
+    stub_request(:get, INVITATIONS).to_return(status: 200, body: "[]")
 
     body = with_env("GITHUB_TOKEN" => "ghp_test") { check("https://github.com/someone/secret") }
 
     assert_equal "needs_access", body["result"]
-    assert_includes body["hint"], "Invite pwlbot to it with read access"
+    assert_includes body["hint"], "invite pwlbot to it with read access"
+  end
+
+  test "a pending invitation of pwlbot to the repository is accepted, and the repository is readable" do
+    stub_request(:get, REPO_API).to_return({ status: 404, body: "" }, { status: 200, body: "{}" })
+    stub_request(:get, INVITATIONS).to_return(status: 200, body: JSON.generate([
+      { id: 7, repository: { full_name: "someone/other" } }, { id: 9, repository: { full_name: "Someone/Secret" } }
+    ]))
+    accept = stub_request(:patch, "https://api.github.com/user/repository_invitations/9").to_return(status: 204)
+
+    body = with_env("GITHUB_TOKEN" => "ghp_test") { check("https://github.com/someone/secret") }
+
+    assert_equal "readable", body["result"]
+    assert_requested accept
+    assert_not_requested :patch, "https://api.github.com/user/repository_invitations/7"
+  end
+
+  test "a path that is not a repository name is not_checked" do
+    [ "https://github.com/someone/..", "https://github.com/someone/.git", "https://github.com/../x" ].each do |url|
+      assert_equal "not_checked", check(url)["result"], url
+    end
+    assert_not_requested :get, /api\.github\.com/
+  end
+
+  test "GitHub that cannot be reached is not_checked" do
+    stub_request(:get, REPO_API).to_raise(Errno::ECONNREFUSED)
+
+    assert_equal "not_checked", check("https://github.com/someone/secret")["result"]
   end
 
   test "without a Stash token, a 404 asks to make the repository public" do
@@ -49,6 +78,9 @@ class Api::V1::AccessControllerTest < ActionDispatch::IntegrationTest
 
     assert_equal "needs_access", body["result"]
     assert_not_includes body["hint"], "pwlbot"
+    assert_nil body["bot"]
+    assert_not_requested :get, INVITATIONS
+    assert_requested(:get, REPO_API) { |request| !request.headers.key?("Authorization") }
   end
 
   test "a renamed repository is readable" do

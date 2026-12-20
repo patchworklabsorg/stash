@@ -88,6 +88,7 @@ class Capturers::GithubTest < ActiveSupport::TestCase
 
   test "a private repository that pwlbot cannot read asks for an invite when a token is set" do
     stub_request(:get, "#{API}/repos/someone/project").to_return(status: 404, body: "")
+    stub_request(:get, "#{API}/user/repository_invitations?page=1&per_page=100").to_return(status: 200, body: "[]")
 
     error = with_env("GITHUB_TOKEN" => "ghp_test") do
       assert_raises(Capturers::NotPublic) { Capturers::Github.new(@capture, @workdir).call }
@@ -112,6 +113,21 @@ class Capturers::GithubTest < ActiveSupport::TestCase
 
     with_env("GITHUB_TOKEN" => "ghp_test") { Capturers::Github.new(@capture, @workdir).call }
 
-    assert_not_includes @capture.reload.log.to_s, "ghp_test"
+    assert @capture.log.present?
+    assert_not_includes @capture.log, "ghp_test"
+  end
+
+  test "a pending invitation of pwlbot is accepted, and the capture goes on" do
+    stub_repo("/repos/someone/project")
+    stub_request(:get, "#{API}/repos/someone/project").to_return({ status: 404, body: "" }, json({ "full_name" => "someone/project" }))
+    stub_request(:get, "#{API}/user/repository_invitations?page=1&per_page=100")
+      .to_return(json([ { "id" => 3, "repository" => { "full_name" => "someone/project" } } ]))
+    accept = stub_request(:patch, "#{API}/user/repository_invitations/3").to_return(status: 204)
+
+    with_env("GITHUB_TOKEN" => "ghp_test") { Capturers::Github.new(@capture, @workdir).call }
+
+    assert_requested accept
+    assert_equal "someone/project", record.dig("repository", "full_name")
+    assert_includes @capture.log, "accepted the invitation of pwlbot"
   end
 end

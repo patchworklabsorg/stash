@@ -59,11 +59,20 @@ module Capturers
       # the token itself is bad (expired or revoked), even for a public repository: that is for
       # the operators, not the owner.
       not_public, not_found = not_found, [] if with_token
+      accepted = false
       begin
         classify_tool_failure("git clone", not_public: not_public, not_found: not_found,
                                            advice: github ? GithubToken.advice : PUBLIC_ADVICE) do
           git!("clone", "--mirror", "--quiet", clone_url, "repo.git", max_dir_bytes: Capturers.max_bytes, token: with_token)
         end
+      rescue NotPublic
+        # pwlbot may have an invitation that it has not accepted yet (::Github::Invitations).
+        raise unless with_token && !accepted && ::Github::Invitations.accept(*Router.github_repo(url))
+
+        accepted = true
+        log("git: accepted the invitation of #{GithubToken::BOT}; cloning again")
+        FileUtils.rm_rf(path("repo.git"))
+        retry
       rescue ToolFailed => e
         raise unless with_token && e.tool_output.to_s.last(4.kilobytes).match?(/Authentication failed|Invalid username or (password|token)/i)
 

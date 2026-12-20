@@ -9,7 +9,7 @@ module Api
         return render json: { error: "url_required" }, status: :unprocessable_content if url.blank?
 
         check = Github::AccessCheck.new.call(url)
-        render json: { url: url, result: check.result, bot: Capturers::GithubToken::BOT, hint: check.hint }
+        render json: { url: url, result: check.result, bot: (Capturers::GithubToken::BOT if Capturers::GithubToken.value), hint: check.hint }
       end
     end
   end

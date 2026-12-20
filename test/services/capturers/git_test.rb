@@ -356,7 +356,8 @@ class Capturers::GitTest < ActiveSupport::TestCase
     assert_equal "http.https://github.com/.extraHeader", env["GIT_CONFIG_KEY_0"]
     assert_equal "Authorization: Basic #{Base64.strict_encode64("x-access-token:ghp_test")}", env["GIT_CONFIG_VALUE_0"]
     assert @commands.flatten.none? { |part| part.to_s.include?("ghp_test") }
-    assert_not_includes @capture.reload.log.to_s, "ghp_test"
+    assert @capture.log.present?
+    assert_not_includes @capture.log, "ghp_test"
   end
 
   test "with a token, a submodule fetch never gets it" do

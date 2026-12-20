@@ -17,7 +17,7 @@ module Capturers
 
       record = {
         "captured_at" => Time.current.iso8601,
-        "repository" => get("/repos/#{owner}/#{repo}"),
+        "repository" => repository(owner, repo),
         "releases" => get("/repos/#{owner}/#{repo}/releases?per_page=100"),
         "commits" => get("/repos/#{owner}/#{repo}/commits?per_page=100", allow_empty: true),
         "contributors" => get("/repos/#{owner}/#{repo}/contributors?per_page=100", allow_empty: true)
@@ -34,6 +34,17 @@ module Capturers
     end
 
     private
+
+    # The repository record. On a 404, pwlbot may have an invitation to the repository that it
+    # has not accepted yet: accept it (::Github::Invitations) and ask once more.
+    def repository(owner, repo)
+      get("/repos/#{owner}/#{repo}")
+    rescue NotPublic
+      raise unless ::Github::Invitations.accept(owner, repo)
+
+      log("GitHub: accepted the invitation of #{GithubToken::BOT} to #{owner}/#{repo}")
+      get("/repos/#{owner}/#{repo}")
+    end
 
     # A renamed or moved repository answers 301 with a new API URL. get follows up to
     # MAX_REDIRECTS of those, and only to api.github.com.
