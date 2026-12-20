@@ -43,7 +43,7 @@ flowchart LR
 | `STASH_STORAGE_SERVICE` | `disk` (the infra module sets it) or `s3` | the same |
 | `STASH_STORAGE_PATH` | with `disk`: the host directory bind-mounted into both containers, `/data/stash` | `/data/stash-staging` |
 | `S3_ENDPOINT`, `S3_BUCKET`, `S3_REGION`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY` | with `s3`: the bucket | its own bucket |
-| `GITHUB_TOKEN` | a fine-grained token of the `pwlbot` GitHub account, read-only Contents and Metadata on all repositories it can see. Optional: without it, only public repositories can be archived | the same token, or none |
+| `GITHUB_TOKEN` | a classic token of the `pwlbot` GitHub account with the `repo` scope. A fine-grained token reaches the repositories of one owner only, not the repositories of other accounts that invite pwlbot. The scope can write; the Read role that each owner gives pwlbot keeps it read-only. Keep pwlbot out of every organization: every Stash member can read what it archives. Optional: without it, only public repositories can be archived | the same token, or none |
 | `CAPTURE_TIMEOUT`, `CAPTURE_MAX_BYTES` | defaults 600 seconds, 2 GB | the same |
 | `GOOD_JOB_MAX_THREADS` | `2` | `1` |
 

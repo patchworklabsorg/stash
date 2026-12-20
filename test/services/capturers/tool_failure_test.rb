@@ -85,4 +85,16 @@ class Capturers::ToolFailureTest < ActiveSupport::TestCase
 
     assert_includes error.message, "the source is gone or the URL is wrong"
   end
+
+  test "with a token, a sign-in failure on a GitHub clone blames the token, not the owner" do
+    output = "remote: Invalid username or token.\nfatal: Authentication failed for 'https://github.com/someone/secret.git/'"
+    error = with_env("GITHUB_TOKEN" => "ghp_test") do
+      stub_method(Capturers::Subprocess, :run, failing_run(@capture, output)) do
+        assert_raises(Capturers::ToolFailed) { Capturers::Git.new(@capture, @workdir).call }
+      end
+    end
+
+    assert_not_kind_of Capturers::NotPublic, error
+    assert_includes error.message, "GitHub rejected GITHUB_TOKEN"
+  end
 end

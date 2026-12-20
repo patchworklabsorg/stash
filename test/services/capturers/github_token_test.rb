@@ -18,4 +18,14 @@ class Capturers::GithubTokenTest < ActiveSupport::TestCase
       end
     end
   end
+
+  test "a token with a trailing newline from the env file is stripped" do
+    with_env("GITHUB_TOKEN" => "ghp_test\n") { assert_equal "ghp_test", Capturers::GithubToken.value }
+    with_env("GITHUB_TOKEN" => "  \n") { assert_nil Capturers::GithubToken.value }
+  end
+
+  test "the not_public hint names pwlbot only when a token is set" do
+    with_env("GITHUB_TOKEN" => "ghp_test") { assert_includes Capturers.hint("not_public"), "invite pwlbot" }
+    with_env("GITHUB_TOKEN" => nil) { assert_not_includes Capturers.hint("not_public"), "pwlbot" }
+  end
 end

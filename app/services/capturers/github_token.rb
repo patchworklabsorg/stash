@@ -5,9 +5,12 @@ module Capturers
   # captures read every repository that pwlbot can read, private ones too. Without it, they read
   # public repositories only.
   #
-  # The token goes to github.com and api.github.com over https, and nowhere else: not to a
-  # submodule or an LFS server on another host, and not on a redirect to another host. It never
-  # goes on a command line, into a file or into the log.
+  # The token goes to github.com and api.github.com over https: the clone of the repository, its
+  # LFS batch request and the REST API. Not to a submodule, and not to an LFS server or a
+  # download on another host. It never goes on a command line, into a file or into the log.
+  #
+  # Every signed-in Stash member can read every archive, so a repository that pwlbot can read is
+  # readable in Stash too. Invite pwlbot per repository; never add it to an organization.
   module GithubToken
     # The GitHub account that owns the token. A private repository is archived when its owner
     # invites this account with read access.
@@ -15,12 +18,13 @@ module Capturers
     GIT_URL = "https://github.com/".freeze
 
     def self.value
-      ENV["GITHUB_TOKEN"].presence
+      ENV["GITHUB_TOKEN"].to_s.strip.presence
     end
 
-    # git config for the token, as environment variables (GIT_CONFIG_COUNT). git sends the
-    # header only to URLs under https://github.com/, and curl drops it on a redirect to another
-    # host. Empty without a token.
+    # git config for the token, as environment variables (GIT_CONFIG_COUNT). git adds the header
+    # only for a URL under https://github.com/. GitHub does not redirect git to another host, and
+    # curl drops the header on the first redirect; after it, git keeps the header for the new base
+    # URL, so a cross-host redirect from github.com would carry it. Empty without a token.
     def self.git_env
       return {} unless value
 

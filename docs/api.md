@@ -87,14 +87,16 @@ A failed capture carries `error` (the message, for a log) and `error_code` (the 
   "code": "not_public",
   "method": "document",
   "message": "NotPublic: Google answered 404 for the Google Slides deck: it is not shared with anyone with the link, or it does not exist. Ask the owner to share it, then run the archive again.",
-  "hint": "The source is private. Ask the owner to share it with anyone with the link (for a GitHub repository: invite pwlbot with read access), or to send a public URL, then run the archive again."
+  "hint": "The source is private. Ask the owner to share it with anyone with the link, or to send a public URL, then run the archive again."
 }
 ```
+
+When Stash has a GitHub token (`deploy.md`), the `not_public` hint also says: for a GitHub repository, invite pwlbot with read access.
 
 | `error_code` | Meaning | Who fixes it |
 |---|---|---|
 | `not_public` | the source needs a sign-in or a share: a private repository that pwlbot cannot read, a Google document that is not shared with anyone with the link, a private video | the submitter: invite pwlbot to the GitHub repository with read access, share it, or send a public URL |
-| `not_found` | nothing is at the URL: 404, 410, a deleted video, a repository that is gone | the submitter: send the right URL |
+| `not_found` | nothing is at the URL: 404, 410, a deleted video, a repository that is gone (with a GitHub token, a gone GitHub repository is `not_public`: GitHub answers the same for both) | the submitter: send the right URL |
 | `private_address` | the URL, or a redirect or a link the capture followed, points to a private or internal address (`NetworkGuard`) | the submitter: send a public URL |
 | `blocked` | the host refused the archiver: 403, 429, an anti-bot wall | nobody; try again later |
 | `too_large` | the file passed `CAPTURE_MAX_BYTES` | Stash's operators, or a smaller source |

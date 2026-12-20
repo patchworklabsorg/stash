@@ -358,4 +358,12 @@ class Capturers::GitTest < ActiveSupport::TestCase
     assert @commands.flatten.none? { |part| part.to_s.include?("ghp_test") }
     assert_not_includes @capture.reload.log.to_s, "ghp_test"
   end
+
+  test "with a token, a submodule fetch never gets it" do
+    with_env("GITHUB_TOKEN" => "ghp_test") { run_git(files: { ".gitmodules" => "[submodule]\n", "README.md" => "x" }, gitmodules: GITMODULES) }
+
+    fetches = @commands.each_index.select { |i| @commands[i][3] == "fetch" }
+    assert fetches.any?
+    fetches.each { |i| assert_equal({ "GIT_ALLOW_PROTOCOL" => "http:https" }, @options[i][:env]) }
+  end
 end
