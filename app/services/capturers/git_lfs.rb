@@ -66,6 +66,8 @@ module Capturers
       request["Accept"] = MEDIA_TYPE
       request["Content-Type"] = MEDIA_TYPE
       request["User-Agent"] = Download::USER_AGENT
+      # A private repository on GitHub needs the token. Any other LFS server gets no credential.
+      GithubToken.headers_for(uri).each { |name, value| request[name] = value }
       request.body = JSON.generate(operation: "download", transfers: [ "basic" ],
                                    objects: slice.map { |oid, size| { oid: oid, size: size } })
       @log.call("POST #{uri.host}#{uri.path} (#{slice.size} objects)")

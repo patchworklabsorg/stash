@@ -12,6 +12,8 @@ module Capturers
   # pointers and file names all come from whoever made it, so:
   #   - git runs with prompts off and may use http and https only (GIT_ALLOW_PROTOCOL), and
   #     every connection goes through the egress proxy, which refuses private addresses.
+  #   - The GitHub token goes to https://github.com/ only (GithubToken), so a submodule or a
+  #     redirect on another host never gets it.
   #   - LFS objects come from the LFS endpoint of the clone URL (GitLfs), never one a .lfsconfig
   #     names, and each one must match its hash.
   #   - Every step has the time left in the capture and a size watch on the work directory. The
@@ -48,9 +50,14 @@ module Capturers
     def call
       @deadline = Time.current + Capturers.timeout
       log("git: cloning #{clone_url}")
-      classify_tool_failure("git clone",
-        not_public: [ /Authentication failed/i, /could not read Username/i, /Permission denied/i, /authentication required/i ],
-        not_found: [ /Repository not found/i, /not found/i, /does not exist/i ]) do
+      not_public = [ /Authentication failed/i, /could not read Username/i, /Permission denied/i, /authentication required/i ]
+      not_found = [ /Repository not found/i, /not found/i, /does not exist/i ]
+      github = clone_url.start_with?(GithubToken::GIT_URL)
+      # With a token, GitHub answers "Repository not found" for a private repository that pwlbot
+      # cannot read, as the API answers 404. The owner is the one to ask.
+      not_public, not_found = not_public + not_found, [] if github && GithubToken.value
+      classify_tool_failure("git clone", not_public: not_public, not_found: not_found,
+                                         advice: github ? GithubToken.advice : PUBLIC_ADVICE) do
         git!("clone", "--mirror", "--quiet", clone_url, "repo.git", max_dir_bytes: Capturers.max_bytes)
       end
       head = begin
@@ -76,9 +83,15 @@ module Capturers
 
     private
 
-    # Runs git with the protocol rule, the time left in the capture and, when given, a size watch.
+    # Runs git with the protocol rule, the GitHub token, the time left in the capture and, when
+    # given, a size watch.
     def git!(*args, max_dir_bytes: nil)
-      run!("git", *args, env: GIT_ENV, timeout: time_left, max_dir_bytes: max_dir_bytes)
+      run!("git", *args, env: git_env, timeout: time_left, max_dir_bytes: max_dir_bytes)
+    end
+
+    # GIT_ENV, and the GitHub token for https://github.com/ only (GithubToken.git_env).
+    def git_env
+      GIT_ENV.merge(GithubToken.git_env)
     end
 
     # "<sha> <ref>" lines. Read from packed-refs, not from a command, so a repository with many
@@ -430,7 +443,7 @@ module Capturers
     # Any other failure (a timeout, a 5xx, a refusal) raises, so a probe that did not get an
     # answer never makes the capture clone a shorter path, which is a different repository.
     def repository?(candidate)
-      run!("git", "ls-remote", "--quiet", candidate, "HEAD", env: GIT_ENV, timeout: [ time_left, 30 ].min)
+      run!("git", "ls-remote", "--quiet", candidate, "HEAD", env: git_env, timeout: [ time_left, 30 ].min)
       true
     rescue ToolFailed => e
       return false if e.tool_output.to_s.match?(

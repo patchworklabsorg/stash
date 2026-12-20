@@ -346,4 +346,16 @@ class Capturers::GitTest < ActiveSupport::TestCase
 
     assert_includes file_list, "skipped, it would pass the limit of 3 entries"
   end
+
+  test "with a token, git gets it as config for https://github.com/ only, never on the command line" do
+    with_env("GITHUB_TOKEN" => "ghp_test") { run_git }
+
+    clone = @commands.index { |command| command[1] == "clone" }
+    env = @options[clone][:env]
+    assert_equal "http:https", env["GIT_ALLOW_PROTOCOL"]
+    assert_equal "http.https://github.com/.extraHeader", env["GIT_CONFIG_KEY_0"]
+    assert_equal "Authorization: Basic #{Base64.strict_encode64("x-access-token:ghp_test")}", env["GIT_CONFIG_VALUE_0"]
+    assert @commands.flatten.none? { |part| part.to_s.include?("ghp_test") }
+    assert_not_includes @capture.reload.log.to_s, "ghp_test"
+  end
 end

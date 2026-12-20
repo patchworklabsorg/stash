@@ -63,4 +63,26 @@ class Capturers::ToolFailureTest < ActiveSupport::TestCase
       assert_raises(Capturers::NotPublic) { Capturers::Video.new(capture, @workdir).call }
     end
   end
+
+  test "with a token, a GitHub repository that pwlbot cannot see is not_public, with the invite advice" do
+    output = "remote: Repository not found.\nfatal: repository 'https://github.com/someone/secret.git/' not found"
+    error = with_env("GITHUB_TOKEN" => "ghp_test") do
+      stub_method(Capturers::Subprocess, :run, failing_run(@capture, output)) do
+        assert_raises(Capturers::NotPublic) { Capturers::Git.new(@capture, @workdir).call }
+      end
+    end
+
+    assert_includes error.message, "invite pwlbot to the repository with read access"
+  end
+
+  test "with a token, a missing repository on another host stays not_found" do
+    capture = create_archive(url: "https://codeberg.org/someone/gone").captures.create!(method_name: "git", status: "running", position: 0)
+    error = with_env("GITHUB_TOKEN" => "ghp_test") do
+      stub_method(Capturers::Subprocess, :run, failing_run(capture, "fatal: repository 'https://codeberg.org/someone/gone/' not found")) do
+        assert_raises(Capturers::NotFound) { Capturers::Git.new(capture, @workdir).call }
+      end
+    end
+
+    assert_includes error.message, "the source is gone or the URL is wrong"
+  end
 end

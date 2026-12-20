@@ -138,6 +138,10 @@ HTTP downloads map the status (`Capturers.http_error`). Google exports turn 401,
 
 Every external tool runs in a subprocess with a clean environment and the URL as an argument, never through a shell string. A capturer never runs code from the archived content.
 
+### Private GitHub repositories
+
+With `GITHUB_TOKEN` set, the `github` and `git` captures read every repository that the bot account `pwlbot` can read, private ones too. The token is pwlbot's, fine-grained, with read-only access to Contents and Metadata. `Capturers::GithubToken` is the only place that knows it. The token goes to `https://github.com/` and `api.github.com` only: `git` gets it as config in its environment (`GIT_CONFIG_COUNT`, `http.https://github.com/.extraHeader`), so it is never on a command line, in the log or in a file, and a submodule or an LFS server on another host never gets it. With the token, GitHub answers 404 (the API) or "Repository not found" (git) for a private repository that pwlbot cannot read, so both become `NotPublic` with the advice to invite pwlbot with read access. Without the token, the advice is to make the repository public.
+
 ### Dynamic pages
 
 Many pages draw themselves as the reader scrolls: sections start at opacity 0 and fade in through an IntersectionObserver, images load lazily, animations run for seconds. A capture of the page as first loaded is mostly blank below the fold. So the `page` capturer, before it writes a file:
