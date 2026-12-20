@@ -53,11 +53,12 @@ class Follow < CentralRecord
   # project: two projects that link the same repository get a follow each.
   def self.reference_key_from(reference)
     value = reference.is_a?(Hash) ? reference["project"] : nil
-    value.is_a?(String) ? value.first(200) : ""
+    value.is_a?(String) || value.is_a?(Integer) ? value.to_s.first(200) : ""
   end
 
   # Starts a follow, or renews the one the owner already has for the URL and project. A renewal
-  # starts a stopped follow again and moves its end time. Returns [follow, created?]. Raises
+  # moves the end time and starts a stopped or ended follow again, except one that stopped at
+  # FOLLOW_MAX_ARCHIVES: that stays stopped. Returns [follow, created?]. Raises
   # ActiveRecord::RecordInvalid for a bad URL or end time.
   def self.start!(url:, owner:, reference: {}, ends_at: nil, requested_by_sub: nil, now: Time.current)
     reference = reference.is_a?(Hash) ? reference : {}
@@ -66,11 +67,12 @@ class Follow < CentralRecord
       reference_key: reference_key_from(reference))
     created = follow.new_record?
     follow.assign_attributes(url: url, reference: reference, ends_at: ends_at, requested_by_sub: requested_by_sub || follow.requested_by_sub)
-    if created || follow.stopped_at
+    if created || (follow.stopped_at && follow.stop_reason != "archive_limit")
       follow.stopped_at = nil
       follow.stop_reason = nil
-      # The first look comes one interval after the start: the patch app archived the URL
-      # when it took it, so an archive now would repeat that one.
+      # The first look comes one interval after the start, not now: the patch app archived the
+      # URL when it took it. That look archives the source once, because the follow has no
+      # archive of its own to compare with yet.
       follow.next_check_at = now + check_every
     end
     follow.save!

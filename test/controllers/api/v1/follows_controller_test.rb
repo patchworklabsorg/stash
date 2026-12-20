@@ -77,6 +77,17 @@ class Api::V1::FollowsControllerTest < ActionDispatch::IntegrationTest
     assert_nil body["next_check_at"]
   end
 
+  test "a token without a client_id cannot follow" do
+    with_fake_weave do
+      stub_introspection(token: "no-client", scope: "stash", client_id: nil)
+      post api_v1_follows_path, params: { url: URL }.to_json,
+        headers: { "Authorization" => "Bearer no-client", "Content-Type" => "application/json" }
+    end
+
+    assert_response :forbidden
+    assert_equal "client_not_allowed", response.parsed_body["error"]
+  end
+
   test "an unknown follow is 404" do
     api(:get, api_v1_follow_path("fol_nope"))
 

@@ -59,6 +59,29 @@ class FollowsControllerTest < ActionDispatch::IntegrationTest
     assert_equal "requested", follow.reload.stop_reason
   end
 
+  test "the last day the form offers is accepted, and a form with no day is refused" do
+    create_archive(url: URL)
+    sign_in_as(:archivist)
+
+    post follows_path, params: { url: URL, ends_on: (Date.current + Follow.max_length).iso8601 }
+    assert Follow.find_by(owner: Follow::STASH_OWNER)&.active?, flash[:alert]
+
+    Follow.delete_all
+    post follows_path, params: { url: URL, ends_on: "soon" }
+    assert_equal "Pick the day the follow ends.", flash[:alert]
+    assert_equal 0, Follow.count
+  end
+
+  test "a follow with no archive yet has a timeline" do
+    Follow.start!(url: URL, owner: "krater")
+    sign_in_as(:viewer)
+
+    get timeline_archives_path(url: URL)
+
+    assert_response :success
+    assert_includes response.body, "No archive yet"
+  end
+
   test "an archivist cannot stop an app's follow" do
     follow, = Follow.start!(url: URL, owner: "krater")
     sign_in_as(:archivist)

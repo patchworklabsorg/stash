@@ -3,21 +3,35 @@ module Follows
   #
   #   1. A follow past its end time stops (ended). A follow with FOLLOW_MAX_ARCHIVES archives
   #      stops (archive_limit), so a busy repository cannot fill the bucket.
-  #   2. While the last archive still runs, nothing new starts.
+  #   2. While the last archive still runs, nothing new starts. An archive that has not finished
+  #      after STUCK_AFTER (a lost job, every capture skipped) counts as failed.
   #   3. A source with a fingerprint (Follows::Fingerprint) is archived when the fingerprint
-  #      changed, or when the last archive failed. A source without one is archived when the
-  #      last archive is FOLLOW_UNCHECKED_HOURS old.
-  #   4. The next look is FOLLOW_CHECK_HOURS later.
+  #      changed. A source without one is archived when the last archive is
+  #      FOLLOW_UNCHECKED_HOURS old.
+  #   4. A failed last archive is tried again at most once per FOLLOW_UNCHECKED_HOURS, and after
+  #      MAX_RETRIES failures in a row only when the source changes, so a source that always
+  #      fails does not take the capture workers.
+  #   5. The next look is FOLLOW_CHECK_HOURS later.
   #
-  # Returns the new Archive, or nil.
+  # `fingerprint` can come from the caller (FollowsJob reads it before it locks the follow), or
+  # Check reads it. Returns the new Archive, or nil.
   class Check
-    def self.call(follow, now: Time.current)
-      new(follow, now).call
+    MAX_RETRIES = 3
+    NOT_READ = Object.new.freeze
+
+    def self.call(follow, now: Time.current, fingerprint: NOT_READ)
+      new(follow, now, fingerprint).call
     end
 
-    def initialize(follow, now)
+    # How long an archive can run before a follow stops waiting for it.
+    def self.stuck_after
+      (3 * Capturers.timeout) + 1.hour
+    end
+
+    def initialize(follow, now, fingerprint)
       @follow = follow
       @now = now
+      @fingerprint = fingerprint
     end
 
     def call
@@ -25,10 +39,10 @@ module Follows
       return stop("archive_limit") if follow.archives_count >= Follow.max_archives
 
       archive = nil
-      last = follow.last_archive
-      unless last && !last.finished?
-        fingerprint = Fingerprint.for(follow)
-        archive = start_archive(fingerprint) if changed?(fingerprint, last)
+      last = last_archive
+      unless running?(last)
+        fingerprint = @fingerprint.equal?(NOT_READ) ? Fingerprint.for(follow) : @fingerprint
+        archive = start_archive(fingerprint) if archive?(fingerprint, last)
       end
       follow.update!(last_checked_at: now, next_check_at: now + Follow.check_every)
       archive
@@ -38,11 +52,39 @@ module Follows
 
     attr_reader :follow, :now
 
-    def changed?(fingerprint, last)
-      return true if last.nil?
-      return last.created_at <= now - Follow.unchecked_every if fingerprint.nil?
+    # The follow's last archive. When an admin deleted it, the newest one left.
+    def last_archive
+      follow.last_archive || follow.archives.reorder(created_at: :desc).first
+    end
 
-      fingerprint != follow.fingerprint || last.status == "failed"
+    def running?(last)
+      last && !last.finished? && last.created_at > now - self.class.stuck_after
+    end
+
+    def failed?(archive)
+      archive.status == "failed" || !archive.finished?
+    end
+
+    def archive?(fingerprint, last)
+      return true if last.nil?
+
+      changed = fingerprint && fingerprint != known_fingerprint(last)
+      return true if changed
+      return retry?(last) if failed?(last)
+
+      fingerprint.nil? && last.created_at <= now - Follow.unchecked_every
+    end
+
+    # What the source looked like at the last archive: the commit it holds, or what the follow saw.
+    def known_fingerprint(last)
+      Fingerprint.of_revision(last.revision) || follow.fingerprint
+    end
+
+    def retry?(last)
+      return false if last.created_at > now - Follow.unchecked_every
+
+      recent = follow.archives.reorder(created_at: :desc).limit(MAX_RETRIES).to_a
+      recent.size < MAX_RETRIES || !recent.all? { |archive| failed?(archive) }
     end
 
     def start_archive(fingerprint)

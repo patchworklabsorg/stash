@@ -4,7 +4,10 @@ class FollowsController < ApplicationController
   def create
     url = params[:url].to_s
     authorize Follow
-    Follow.start!(url: url, owner: Follow::STASH_OWNER, ends_at: ends_on, requested_by_sub: current_user.sub)
+    ends_at = ends_on
+    return redirect_to timeline_archives_path(url: url), alert: "Pick the day the follow ends." unless ends_at
+
+    Follow.start!(url: url, owner: Follow::STASH_OWNER, ends_at: ends_at, requested_by_sub: current_user.sub)
     redirect_to timeline_archives_path(url: url), notice: "Following #{url}."
   rescue ActiveRecord::RecordInvalid => e
     redirect_to timeline_archives_path(url: url), alert: "Could not follow: #{e.record.errors.full_messages.to_sentence}."
@@ -31,9 +34,10 @@ class FollowsController < ApplicationController
 
   private
 
-  # The last second of the day the form names, or nil for the default length.
+  # The end of the day the form names, at most FOLLOW_MAX_DAYS from now, or nil when the form
+  # names no day.
   def ends_on
-    Date.iso8601(params[:ends_on].to_s).end_of_day
+    [ Date.iso8601(params[:ends_on].to_s).end_of_day, Follow.max_length.from_now - 1.minute ].min
   rescue Date::Error
     nil
   end

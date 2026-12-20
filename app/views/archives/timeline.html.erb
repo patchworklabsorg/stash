@@ -60,7 +60,7 @@
 
           <div class="field-group">
             <%= form.label :ends_on, "Follow until", class: "field-label" %>
-            <%= form.date_field :ends_on, value: (Date.current + Follow.default_length).iso8601, min: Date.tomorrow.iso8601, max: (Date.current + Follow.max_length).iso8601, required: true, class: "field" %>
+            <%= form.date_field :ends_on, value: (Date.current + Follow.default_length).iso8601, min: Date.tomorrow.iso8601, max: (Date.current + Follow.max_length - 1.day).iso8601, required: true, class: "field" %>
           </div>
 
           <%= form.button type: :submit, class: "btn btn-primary" do %>
@@ -84,6 +84,14 @@
         </thead>
 
         <tbody>
+          <% if @archives.empty? %>
+            <tr>
+              <td colspan="4" class="text-ink-soft">
+                No archive yet. The follow makes its first one at its next look.
+              </td>
+            </tr>
+          <% end %>
+
           <% @archives.each_with_index do |archive, index| %>
             <% previous = @archives[(index + 1)..].find { |a| a.revision.present? } %>
 

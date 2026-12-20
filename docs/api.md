@@ -163,7 +163,7 @@ Content-Type: application/json
 ```
 
 - `url` is required.
-- `reference` is optional and free-form. `reference.project` keys the follow: one follow per caller, URL and project. The same call again renews that follow: it sets the new end time and starts a stopped follow again. `201` for a new follow, `200` for a renewal.
+- `reference` is optional and free-form. `reference.project` keys the follow: one follow per caller, URL and project. The same call again renews that follow: it sets the new end time and starts a stopped or ended follow again. A follow that stopped at 100 archives (`archive_limit`) stays stopped, and the answer says so. `201` for a new follow, `200` for a renewal.
 - `ends_at` is optional, ISO 8601, in the future and at most 365 days ahead. Without it the follow lasts 90 days. Stash stops the follow at that time by itself, so a client that does not drive needs this one call only.
 
 The answer:
@@ -189,7 +189,7 @@ The answer:
 
 | `state` | Meaning |
 |---|---|
-| `active` | Stash looks at the source every 6 hours. A GitHub repository gets a new archive after each new push; any other source gets one a day |
+| `active` | Stash looks at the source every 6 hours. A GitHub repository gets a new archive when the head commit of its default branch changes; any other source gets one a day. A failed archive is tried again once a day, and after 3 failures in a row only when the source changes |
 | `stopped` | the owner stopped it (`stop_reason` `requested`), or it made 100 archives (`archive_limit`) |
 | `ended` | its end time passed (`stop_reason` `ended`) |
 
@@ -202,6 +202,8 @@ DELETE /api/v1/follows/fol_4k8xJm2pN9qW
 ```
 
 The list has every follow of the URL, by any caller, oldest first. `DELETE` stops the follow and answers the follow; only the caller that started it can stop it (`403 {"error":"not_owner"}`). The archives stay.
+
+A token without a `client_id` cannot start or stop a follow: `403 {"error":"client_not_allowed"}`.
 
 ## Capture methods
 

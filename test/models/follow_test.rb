@@ -37,6 +37,21 @@ class FollowTest < ActiveSupport::TestCase
     assert_equal 3, [ a.id, b.id, c.id ].uniq.size
   end
 
+  test "a follow stopped at the archive limit stays stopped when it is renewed" do
+    follow, = Follow.start!(url: URL, owner: "krater")
+    follow.stop!("archive_limit")
+
+    again, = Follow.start!(url: URL, owner: "krater", ends_at: 10.days.from_now)
+
+    assert_equal "archive_limit", again.stop_reason
+    assert_not again.active?
+  end
+
+  test "a number names a project too" do
+    assert_equal "123", Follow.reference_key_from({ "project" => 123 })
+    assert_equal "", Follow.reference_key_from({ "project" => { "id" => 1 } })
+  end
+
   test "the end time must be in the future and within the limit" do
     assert_raises(ActiveRecord::RecordInvalid) { Follow.start!(url: URL, owner: "krater", ends_at: 1.minute.ago) }
     assert_raises(ActiveRecord::RecordInvalid) { Follow.start!(url: URL, owner: "krater", ends_at: 400.days.from_now) }

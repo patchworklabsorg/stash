@@ -7,6 +7,8 @@ class Follows::CheckTest < ActiveSupport::TestCase
 
   REPO = "https://github.com/someone/project".freeze
   REPO_API = "https://api.github.com/repos/someone/project".freeze
+  OLD = "a" * 40
+  NEW = "b" * 40
 
   def follow_for(url, **attributes)
     follow, = Follow.start!(url: url, owner: "krater", reference: { "project" => "prj_1", "submission" => "sub_1" })
@@ -14,18 +16,20 @@ class Follows::CheckTest < ActiveSupport::TestCase
     follow
   end
 
-  def pushed(at)
-    stub_request(:get, REPO_API).to_return(status: 200, body: JSON.generate(default_branch: "main", pushed_at: at))
+  # The head of the default branch, as GitHub answers it.
+  def head(sha)
+    stub_request(:get, REPO_API).to_return(status: 200, body: JSON.generate(default_branch: "main"))
+    stub_request(:get, "#{REPO_API}/branches/main").to_return(status: 200, body: JSON.generate(commit: { sha: sha }))
   end
 
-  def finished_archive(follow, status: "done", at: Time.current)
-    archive = create_archive(url: follow.url, follow: follow, status: status, created_at: at)
+  def add_archive(follow, status: "done", revision: OLD, at: Time.current)
+    archive = create_archive(url: follow.url, follow: follow, status: status, revision: revision, created_at: at)
     follow.update!(last_archive: archive, archives_count: follow.archives_count + 1)
     archive
   end
 
   test "the first look archives the source, without the submission key, and sets the next look" do
-    pushed("2026-12-01T00:00:00Z")
+    head(OLD)
     follow = follow_for(REPO)
     now = Time.current
 
@@ -39,60 +43,96 @@ class Follows::CheckTest < ActiveSupport::TestCase
     follow.reload
     assert_equal archive, follow.last_archive
     assert_equal 1, follow.archives_count
-    assert_equal "github:main:2026-12-01T00:00:00Z", follow.fingerprint
+    assert_equal "github:#{OLD}", follow.fingerprint
     assert_in_delta now + 6.hours, follow.next_check_at, 1
   end
 
-  test "a repository with no new push gets no new archive" do
-    pushed("2026-12-01T00:00:00Z")
-    follow = follow_for(REPO, fingerprint: "github:main:2026-12-01T00:00:00Z")
-    finished_archive(follow)
+  test "the same head commit gets no new archive, whatever else was pushed" do
+    head(OLD)
+    follow = follow_for(REPO)
+    add_archive(follow, at: 3.days.ago)
 
     assert_no_enqueued_jobs { assert_nil Follows::Check.call(follow) }
     assert_not_nil follow.reload.last_checked_at
   end
 
-  test "a new push gets a new archive" do
-    pushed("2026-12-02T00:00:00Z")
-    follow = follow_for(REPO, fingerprint: "github:main:2026-12-01T00:00:00Z")
-    finished_archive(follow)
+  test "a new head commit gets a new archive" do
+    head(NEW)
+    follow = follow_for(REPO)
+    add_archive(follow)
 
     assert Follows::Check.call(follow)
-    assert_equal 2, follow.reload.archives_count
+    assert_equal "github:#{NEW}", follow.reload.fingerprint
   end
 
-  test "a failed last archive is tried again, even with no new push" do
-    pushed("2026-12-01T00:00:00Z")
-    follow = follow_for(REPO, fingerprint: "github:main:2026-12-01T00:00:00Z")
-    finished_archive(follow, status: "failed")
+  test "a fingerprint from the caller is used as it is" do
+    follow = follow_for(REPO)
+    add_archive(follow)
 
-    assert Follows::Check.call(follow)
+    assert_nil Follows::Check.call(follow, fingerprint: "github:#{OLD}")
+    assert Follows::Check.call(follow, fingerprint: "github:#{NEW}")
+    assert_not_requested :get, REPO_API
+  end
+
+  test "a failed archive is tried again once a day, and after three failures in a row only on a change" do
+    follow = follow_for(REPO)
+    add_archive(follow, status: "failed", revision: nil, at: 2.hours.ago)
+    follow.update!(fingerprint: "github:#{OLD}")
+    assert_nil Follows::Check.call(follow, fingerprint: "github:#{OLD}"), "too soon"
+
+    follow.last_archive.update!(created_at: 25.hours.ago)
+    assert Follows::Check.call(follow, fingerprint: "github:#{OLD}"), "a day later"
+
+    follow.last_archive.update!(status: "failed", created_at: 26.hours.ago)
+    add_archive(follow, status: "failed", revision: nil, at: 25.hours.ago)
+    assert_nil Follows::Check.call(follow, fingerprint: "github:#{OLD}"), "three failures in a row"
+    assert Follows::Check.call(follow, fingerprint: "github:#{NEW}"), "the source changed"
   end
 
   test "nothing new starts while the last archive runs" do
     follow = follow_for(REPO)
-    follow.update!(last_archive: create_archive(url: REPO, follow: follow, status: "running"))
+    add_archive(follow, status: "running", at: 1.hour.ago)
 
     assert_nil Follows::Check.call(follow)
     assert_not_requested :get, REPO_API
   end
 
+  test "an archive that never finished does not block the follow" do
+    follow = follow_for(REPO)
+    add_archive(follow, status: "queued", revision: nil, at: Follows::Check.stuck_after.ago - 1.minute)
+
+    assert Follows::Check.call(follow, fingerprint: "github:#{OLD}")
+  end
+
+  test "when the last archive was deleted, the newest one left counts" do
+    follow = follow_for(REPO)
+    add_archive(follow, at: 2.days.ago)
+    add_archive(follow, at: 1.day.ago).destroy!
+
+    assert_nil Follows::Check.call(follow.reload, fingerprint: "github:#{OLD}")
+  end
+
   test "a source with no change check is archived once the last archive is a day old" do
     follow = follow_for("https://example.org/demo")
-    finished_archive(follow, at: 23.hours.ago)
+    add_archive(follow, revision: nil, at: 23.hours.ago)
     assert_nil Follows::Check.call(follow)
 
     follow.last_archive.update!(created_at: 25.hours.ago)
     assert Follows::Check.call(follow)
   end
 
-  test "a repository that GitHub does not show has no fingerprint, so it is archived daily" do
+  test "a repository that GitHub does not show has no fingerprint" do
     stub_request(:get, REPO_API).to_return(status: 404)
     stub_request(:get, %r{api.github.com/user/repository_invitations}).to_return(status: 200, body: "[]")
-    follow = follow_for(REPO, fingerprint: "github:main:2026-12-01T00:00:00Z")
-    finished_archive(follow, at: 2.hours.ago)
+    follow = follow_for(REPO)
 
-    with_env("GITHUB_TOKEN" => "ghp_test") { assert_nil Follows::Check.call(follow) }
+    with_env("GITHUB_TOKEN" => "ghp_test") { assert_nil Follows::Fingerprint.for(follow) }
+  end
+
+  test "a network error gives no fingerprint" do
+    stub_request(:get, REPO_API).to_raise(EOFError)
+
+    assert_nil Follows::Fingerprint.for(follow_for(REPO))
   end
 
   test "a follow past its end time stops as ended" do

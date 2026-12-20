@@ -27,6 +27,8 @@ module Api
           return render json: { error: "payload_too_large" }, status: :content_too_large
         end
 
+        return render json: { error: "client_not_allowed" }, status: :forbidden unless owner_allowed?
+
         body = parse_body
         ends_at = parse_time(body["ends_at"])
         if body["ends_at"].present? && ends_at.nil?
@@ -42,13 +44,22 @@ module Api
 
       def destroy
         follow = Follow.find_by_public_param!(params[:id])
-        return render json: { error: "not_owner" }, status: :forbidden unless follow.owner == current_client_id
+        unless owner_allowed? && follow.owner == current_client_id
+          return render json: { error: "not_owner" }, status: :forbidden
+        end
 
         follow.stop!("requested")
         render json: FollowSerializer.new(follow).as_json
       end
 
       private
+
+      # A follow belongs to the caller's client_id. A token without one ("unknown") would share
+      # its follows with every other such token, and "stash" is the owner of the archivists'
+      # follows.
+      def owner_allowed?
+        [ "unknown", Follow::STASH_OWNER ].exclude?(current_client_id)
+      end
 
       def parse_body
         value = JSON.parse(request.raw_post.to_s)

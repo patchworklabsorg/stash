@@ -18,10 +18,11 @@ class ArchivesController < ApplicationController
   def timeline
     authorize Archive, :index?
     @url = params[:url].to_s
-    @archives = policy_scope(Archive).for_url(@url).recent.limit(200)
-    raise ActiveRecord::RecordNotFound if @archives.empty?
+    @archives = policy_scope(Archive).for_url(@url).recent.limit(200).to_a
+    @follows = Follow.for_url(@url).includes(:last_archive).order(:created_at).to_a
+    # A follow's timeline_url is known before its first archive, so a follow alone is enough.
+    raise ActiveRecord::RecordNotFound if @archives.empty? && @follows.empty?
 
-    @follows = Follow.for_url(@url).includes(:last_archive).order(:created_at)
     @github_repo = Capturers::Router.kind_for(@url) == "repo" ? Capturers::Router.github_repo(@url) : nil
   end
 
