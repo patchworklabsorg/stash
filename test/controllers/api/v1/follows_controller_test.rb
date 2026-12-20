@@ -86,6 +86,13 @@ class Api::V1::FollowsControllerTest < ActionDispatch::IntegrationTest
 
     assert_response :forbidden
     assert_equal "client_not_allowed", response.parsed_body["error"]
+
+    follow, = Follow.start!(url: URL, owner: "krater")
+    with_fake_weave do
+      stub_introspection(token: "no-client", scope: "stash", client_id: nil)
+      delete api_v1_follow_path(follow), headers: { "Authorization" => "Bearer no-client" }
+    end
+    assert_equal "client_not_allowed", response.parsed_body["error"]
   end
 
   test "an unknown follow is 404" do

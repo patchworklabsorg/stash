@@ -72,6 +72,18 @@ class FollowsControllerTest < ActionDispatch::IntegrationTest
     assert_equal 0, Follow.count
   end
 
+  test "a follow at the archive limit stays stopped, and the archivist is told" do
+    create_archive(url: URL)
+    follow, = Follow.start!(url: URL, owner: Follow::STASH_OWNER)
+    follow.stop!("archive_limit")
+    sign_in_as(:archivist)
+
+    post follows_path, params: { url: URL, ends_on: 30.days.from_now.to_date.iso8601 }
+
+    assert_match(/stays stopped/, flash[:alert])
+    assert_not follow.reload.active?
+  end
+
   test "a follow with no archive yet has a timeline" do
     Follow.start!(url: URL, owner: "krater")
     sign_in_as(:viewer)

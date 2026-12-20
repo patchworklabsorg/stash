@@ -44,9 +44,8 @@ module Api
 
       def destroy
         follow = Follow.find_by_public_param!(params[:id])
-        unless owner_allowed? && follow.owner == current_client_id
-          return render json: { error: "not_owner" }, status: :forbidden
-        end
+        return render json: { error: "client_not_allowed" }, status: :forbidden unless owner_allowed?
+        return render json: { error: "not_owner" }, status: :forbidden unless follow.owner == current_client_id
 
         follow.stop!("requested")
         render json: FollowSerializer.new(follow).as_json

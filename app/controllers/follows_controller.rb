@@ -7,8 +7,13 @@ class FollowsController < ApplicationController
     ends_at = ends_on
     return redirect_to timeline_archives_path(url: url), alert: "Pick the day the follow ends." unless ends_at
 
-    Follow.start!(url: url, owner: Follow::STASH_OWNER, ends_at: ends_at, requested_by_sub: current_user.sub)
-    redirect_to timeline_archives_path(url: url), notice: "Following #{url}."
+    follow, = Follow.start!(url: url, owner: Follow::STASH_OWNER, ends_at: ends_at, requested_by_sub: current_user.sub)
+    if follow.active?
+      redirect_to timeline_archives_path(url: url), notice: "Following #{url}."
+    else
+      redirect_to timeline_archives_path(url: url),
+        alert: "Stash's follow of this URL made #{Follow.max_archives} archives, the most one follow can make, so it stays stopped."
+    end
   rescue ActiveRecord::RecordInvalid => e
     redirect_to timeline_archives_path(url: url), alert: "Could not follow: #{e.record.errors.full_messages.to_sentence}."
   end
