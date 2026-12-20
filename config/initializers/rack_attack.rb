@@ -11,6 +11,14 @@ class Rack::Attack
     end
   end
 
+  # Each access check can spend pwlbot's GitHub API quota, which the captures share.
+  throttle("api/access/token", limit: 20, period: 1.minute) do |req|
+    if req.path == "/api/v1/access"
+      token = req.get_header("HTTP_AUTHORIZATION").to_s
+      token.present? ? Digest::SHA256.hexdigest(token) : req.ip
+    end
+  end
+
   throttle("sign_in/ip", limit: 20, period: 1.minute) do |req|
     req.ip if req.path.start_with?("/auth/", "/sign_in", "/dev/sign_in")
   end

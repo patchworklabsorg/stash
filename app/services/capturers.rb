@@ -58,8 +58,15 @@ module Capturers
     "unexpected" => "Stash hit an unexpected error. Run the archive again. If it fails the same way, it is a Stash problem."
   }.freeze
 
+  # With GITHUB_TOKEN set, a private GitHub repository can be archived once pwlbot can read it.
+  GITHUB_NOT_PUBLIC_HINT = "The source is private. Ask the owner to share it with anyone with the link " \
+                           "(for a GitHub repository: invite #{GithubToken::BOT} with read access), " \
+                           "or to send a public URL, then run the archive again.".freeze
+
   # One sentence for a person, for a code. Unknown codes get the generic one.
   def self.hint(code)
+    return GITHUB_NOT_PUBLIC_HINT if code.to_s == "not_public" && GithubToken.value
+
     HINTS.fetch(code.to_s, HINTS["tool_failed"])
   end
 

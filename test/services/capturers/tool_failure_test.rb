@@ -63,4 +63,68 @@ class Capturers::ToolFailureTest < ActiveSupport::TestCase
       assert_raises(Capturers::NotPublic) { Capturers::Video.new(capture, @workdir).call }
     end
   end
+
+  test "with a token, a GitHub repository that pwlbot cannot see is not_public, with the invite advice" do
+    output = "remote: Repository not found.\nfatal: repository 'https://github.com/someone/secret.git/' not found"
+    error = with_env("GITHUB_TOKEN" => "ghp_test") do
+      stub_method(Github::Invitations, :accept, false) do
+      stub_method(Capturers::Subprocess, :run, failing_run(@capture, output)) do
+        assert_raises(Capturers::NotPublic) { Capturers::Git.new(@capture, @workdir).call }
+      end
+      end
+    end
+
+    assert_includes error.message, "invite pwlbot to the repository with read access"
+  end
+
+  test "with a token, a missing repository on another host stays not_found" do
+    capture = create_archive(url: "https://codeberg.org/someone/gone").captures.create!(method_name: "git", status: "running", position: 0)
+    error = with_env("GITHUB_TOKEN" => "ghp_test") do
+      stub_method(Capturers::Subprocess, :run, failing_run(capture, "fatal: repository 'https://codeberg.org/someone/gone/' not found")) do
+        assert_raises(Capturers::NotFound) { Capturers::Git.new(capture, @workdir).call }
+      end
+    end
+
+    assert_includes error.message, "the source is gone or the URL is wrong"
+  end
+
+  test "with a token, a sign-in failure on a GitHub clone blames the token, not the owner" do
+    output = "remote: Invalid username or token.\nfatal: Authentication failed for 'https://github.com/someone/secret.git/'"
+    error = with_env("GITHUB_TOKEN" => "ghp_test") do
+      stub_method(Capturers::Subprocess, :run, failing_run(@capture, output)) do
+        assert_raises(Capturers::ToolFailed) { Capturers::Git.new(@capture, @workdir).call }
+      end
+    end
+
+    assert_not_kind_of Capturers::NotPublic, error
+    assert_includes error.message, "GitHub rejected GITHUB_TOKEN"
+  end
+
+  test "with a token, a clone that is not found accepts pwlbot's invitation and clones again" do
+    calls = 0
+    ok = Struct.new(:exitstatus) { def success? = exitstatus.zero? }
+    run = lambda do |*command, **_options|
+      if command[1] == "clone"
+        calls += 1
+        if calls == 1
+          next Capturers::Subprocess::Result.new(status: ok.new(128), output: "remote: Repository not found.")
+        end
+        FileUtils.mkdir_p(File.join(@workdir, "repo.git"))
+      end
+      Capturers::Subprocess::Result.new(status: ok.new(128), output: "")
+    end
+
+    with_env("GITHUB_TOKEN" => "ghp_test") do
+      stub_method(Github::Invitations, :accept, true) do
+        stub_method(Capturers::Subprocess, :run, run) do
+          Capturers::Git.new(@capture, @workdir).call
+        rescue Capturers::Error
+          nil # the fake git does nothing after the clone; only the retry matters here
+        end
+      end
+    end
+
+    assert_equal 2, calls
+    assert_includes @capture.log, "accepted the invitation of pwlbot"
+  end
 end

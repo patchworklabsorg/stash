@@ -5,7 +5,8 @@ module Capturers
   # the releases, the last 100 commits and the contributors. All of it goes into github.json
   # (metadata), and the README also into README.md as served (metadata).
   #
-  # GITHUB_TOKEN raises the rate limit from 60 to 5000 requests an hour. It is optional.
+  # With GITHUB_TOKEN (GithubToken), it also reads the private repositories that pwlbot can read,
+  # and the rate limit goes from 60 to 5000 requests an hour. The token is optional.
   class Github < Base
     API = "https://api.github.com".freeze
     MAX_REDIRECTS = 3
@@ -16,7 +17,7 @@ module Capturers
 
       record = {
         "captured_at" => Time.current.iso8601,
-        "repository" => get("/repos/#{owner}/#{repo}"),
+        "repository" => repository(owner, repo),
         "releases" => get("/repos/#{owner}/#{repo}/releases?per_page=100"),
         "commits" => get("/repos/#{owner}/#{repo}/commits?per_page=100", allow_empty: true),
         "contributors" => get("/repos/#{owner}/#{repo}/contributors?per_page=100", allow_empty: true)
@@ -34,6 +35,17 @@ module Capturers
 
     private
 
+    # The repository record. On a 404, pwlbot may have an invitation to the repository that it
+    # has not accepted yet: accept it (::Github::Invitations) and ask once more.
+    def repository(owner, repo)
+      get("/repos/#{owner}/#{repo}")
+    rescue NotPublic
+      raise unless ::Github::Invitations.accept(owner, repo)
+
+      log("GitHub: accepted the invitation of #{GithubToken::BOT} to #{owner}/#{repo}")
+      get("/repos/#{owner}/#{repo}")
+    end
+
     # A renamed or moved repository answers 301 with a new API URL. get follows up to
     # MAX_REDIRECTS of those, and only to api.github.com.
     def get(route, raw: false, allow_missing: false, allow_empty: false, redirects: 0)
@@ -42,7 +54,7 @@ module Capturers
       request["Accept"] = raw ? "application/vnd.github.raw+json" : "application/vnd.github+json"
       request["X-GitHub-Api-Version"] = "2022-11-28"
       request["User-Agent"] = Download::USER_AGENT
-      request["Authorization"] = "Bearer #{ENV["GITHUB_TOKEN"]}" if ENV["GITHUB_TOKEN"].present?
+      request["Authorization"] = "Bearer #{GithubToken.value}" if GithubToken.value
       log("GET #{uri.path}")
       response = Download.start(uri) { |http| http.request(request) }
       case response
@@ -56,9 +68,9 @@ module Capturers
         get(target, raw: raw, allow_missing: allow_missing, allow_empty: allow_empty, redirects: redirects + 1)
       when Net::HTTPNotFound
         return nil if allow_missing
-        # GitHub answers 404 for a private repository too, so the owner is the one to ask.
-        error = NotPublic.new("GitHub answered 404 for #{uri.path}: the repository is private or gone. " \
-                              "Ask the owner to make it public, then run the archive again.")
+        # GitHub answers 404 for a private repository that the token cannot read too, so the owner
+        # is the one to ask.
+        error = NotPublic.new("GitHub answered 404 for #{uri.path}: the repository is private or gone. #{GithubToken.advice}")
         error.http_status = 404
         raise error
       when Net::HTTPNoContent, Net::HTTPAccepted, Net::HTTPConflict
@@ -66,7 +78,8 @@ module Capturers
         return [] if allow_empty
         raise ToolFailed, "GitHub answered #{response.code} for #{uri.path}"
       when Net::HTTPUnauthorized
-        # Public repositories need no token, so a 401 means GITHUB_TOKEN is bad, not the source.
+        # GitHub answers 404, not 401, for a repository the token cannot read, so a 401 means
+        # GITHUB_TOKEN itself is bad (expired or revoked), not the source.
         raise ToolFailed, "GitHub rejected GITHUB_TOKEN (401). Fix the token in the env file, then run the archive again."
       when Net::HTTPForbidden, Net::HTTPTooManyRequests
         raise Capturers.http_error(response.code, "GitHub answered #{response.code} for #{uri.path}: " \

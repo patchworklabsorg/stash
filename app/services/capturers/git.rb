@@ -12,6 +12,8 @@ module Capturers
   # pointers and file names all come from whoever made it, so:
   #   - git runs with prompts off and may use http and https only (GIT_ALLOW_PROTOCOL), and
   #     every connection goes through the egress proxy, which refuses private addresses.
+  #   - The GitHub token goes to the clone of a github.com repository only (GithubToken): never
+  #     to a submodule fetch or another host.
   #   - LFS objects come from the LFS endpoint of the clone URL (GitLfs), never one a .lfsconfig
   #     names, and each one must match its hash.
   #   - Every step has the time left in the capture and a size watch on the work directory. The
@@ -48,10 +50,33 @@ module Capturers
     def call
       @deadline = Time.current + Capturers.timeout
       log("git: cloning #{clone_url}")
-      classify_tool_failure("git clone",
-        not_public: [ /Authentication failed/i, /could not read Username/i, /Permission denied/i, /authentication required/i ],
-        not_found: [ /Repository not found/i, /not found/i, /does not exist/i ]) do
-        git!("clone", "--mirror", "--quiet", clone_url, "repo.git", max_dir_bytes: Capturers.max_bytes)
+      github = clone_url.start_with?(GithubToken::GIT_URL)
+      with_token = github && GithubToken.value.present?
+      not_public = [ /Authentication failed/i, /could not read Username/i, /Permission denied/i, /authentication required/i ]
+      not_found = [ /Repository not found/i, /not found/i, /does not exist/i ]
+      # With a token, GitHub answers "Repository not found" for a private repository that pwlbot
+      # cannot read, as the API answers 404. The owner is the one to ask. A sign-in failure means
+      # the token itself is bad (expired or revoked), even for a public repository: that is for
+      # the operators, not the owner.
+      not_public, not_found = not_found, [] if with_token
+      accepted = false
+      begin
+        classify_tool_failure("git clone", not_public: not_public, not_found: not_found,
+                                           advice: github ? GithubToken.advice : PUBLIC_ADVICE) do
+          git!("clone", "--mirror", "--quiet", clone_url, "repo.git", max_dir_bytes: Capturers.max_bytes, token: with_token)
+        end
+      rescue NotPublic
+        # pwlbot may have an invitation that it has not accepted yet (::Github::Invitations).
+        raise unless with_token && !accepted && ::Github::Invitations.accept(*Router.github_repo(url))
+
+        accepted = true
+        log("git: accepted the invitation of #{GithubToken::BOT}; cloning again")
+        FileUtils.rm_rf(path("repo.git"))
+        retry
+      rescue ToolFailed => e
+        raise unless with_token && e.tool_output.to_s.last(4.kilobytes).match?(/Authentication failed|Invalid username or (password|token)/i)
+
+        raise ToolFailed, "GitHub rejected GITHUB_TOKEN. Fix the token in the env file, then run the archive again."
       end
       head = begin
         git!("-C", "repo.git", "symbolic-ref", "HEAD").output.strip
@@ -77,8 +102,11 @@ module Capturers
     private
 
     # Runs git with the protocol rule, the time left in the capture and, when given, a size watch.
-    def git!(*args, max_dir_bytes: nil)
-      run!("git", *args, env: GIT_ENV, timeout: time_left, max_dir_bytes: max_dir_bytes)
+    # `token` adds the GitHub token (GithubToken.git_env): only the clone of the repository itself
+    # gets it, never a submodule fetch, so a .gitmodules cannot pull in another private repository.
+    def git!(*args, max_dir_bytes: nil, token: false)
+      env = token ? GIT_ENV.merge(GithubToken.git_env) : GIT_ENV
+      run!("git", *args, env: env, timeout: time_left, max_dir_bytes: max_dir_bytes)
     end
 
     # "<sha> <ref>" lines. Read from packed-refs, not from a command, so a repository with many

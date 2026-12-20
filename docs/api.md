@@ -15,6 +15,31 @@ Stash checks the token with Weave's introspection endpoint. The answers:
 | 503 | `{"error":"weave_unavailable"}` | Weave did not answer. Retry |
 | 429 | `{"error":"rate_limited"}` | more than 120 requests a minute with one token. Wait `Retry-After` seconds |
 
+## Check access first
+
+```
+GET /api/v1/access?url=https://github.com/someone/project
+```
+
+Before a patch app takes a GitHub repository URL from a person, it can ask whether Stash can read the repository. Stash asks the GitHub REST API with its own token (pwlbot's, `deploy.md`). The patch app never needs a GitHub token. A collaborator invitation gives pwlbot access only once pwlbot accepts it, so on a 404 Stash accepts a pending invitation of pwlbot to that repository, and asks again.
+
+```json
+{
+  "url": "https://github.com/someone/project",
+  "result": "needs_access",
+  "bot": "pwlbot",
+  "hint": "Stash cannot read this repository: it is private, or it does not exist. If it is private, invite pwlbot to it with read access, or make it public, then submit it again."
+}
+```
+
+| `result` | Meaning | What the patch app does |
+|---|---|---|
+| `readable` | GitHub shows the repository to Stash. `hint` is `null` | take the URL |
+| `needs_access` | GitHub answers 404: the repository is private and `bot` cannot read it, or it does not exist. GitHub answers the same for both | refuse the URL, and show `hint` to the person |
+| `not_checked` | not a GitHub repository URL, or GitHub did not answer (a rate limit, an error, a timeout) | take the URL; the archive tells later |
+
+`bot` is the GitHub account to invite, or `null` when Stash has no GitHub token (then only public repositories can be archived). A missing `url` is `422` `{"error":"url_required"}`. Stash answers in about 10 seconds at most. Treat a timeout, a `5xx` or a `429` from Stash as `not_checked`: never refuse a URL because Stash did not answer. A `readable` answer is cached for 10 minutes and a `needs_access` answer for 30 seconds, so ask again after the person invites the bot, and expect up to 30 seconds' delay. This endpoint allows 20 requests a minute per token, inside the general limit.
+
 ## Archive a URL
 
 ```
@@ -91,10 +116,12 @@ A failed capture carries `error` (the message, for a log) and `error_code` (the 
 }
 ```
 
+When Stash has a GitHub token (`deploy.md`), the `not_public` hint also says: for a GitHub repository, invite pwlbot with read access.
+
 | `error_code` | Meaning | Who fixes it |
 |---|---|---|
-| `not_public` | the source needs a sign-in or a share: a private repository, a Google document that is not shared with anyone with the link, a private video | the submitter: share it, or send a public URL |
-| `not_found` | nothing is at the URL: 404, 410, a deleted video, a repository that is gone | the submitter: send the right URL |
+| `not_public` | the source needs a sign-in or a share: a private repository that pwlbot cannot read, a Google document that is not shared with anyone with the link, a private video | the submitter: invite pwlbot to the GitHub repository with read access, share it, or send a public URL |
+| `not_found` | nothing is at the URL: 404, 410, a deleted video, a repository that is gone (with a GitHub token, a gone GitHub repository is `not_public`: GitHub answers the same for both) | the submitter: send the right URL |
 | `private_address` | the URL, or a redirect or a link the capture followed, points to a private or internal address (`NetworkGuard`) | the submitter: send a public URL |
 | `blocked` | the host refused the archiver: 403, 429, an anti-bot wall | nobody; try again later |
 | `too_large` | the file passed `CAPTURE_MAX_BYTES` | Stash's operators, or a smaller source |

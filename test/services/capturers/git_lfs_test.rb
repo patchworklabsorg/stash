@@ -103,4 +103,18 @@ class Capturers::GitLfsTest < ActiveSupport::TestCase
 
     assert_raises(Capturers::Timeout) { late.fetch({ OID => 1 }, max_bytes: 10) }
   end
+
+  test "the batch request to github.com carries the token, and other LFS servers get none" do
+    stub_request(:post, BATCH).to_return(status: 200, body: '{"objects":[]}')
+    stub_request(:post, "https://gitlab.com/g/p.git/info/lfs/objects/batch").to_return(status: 200, body: '{"objects":[]}')
+
+    with_env("GITHUB_TOKEN" => "ghp_test") do
+      @client.fetch({ OID => 1 }, max_bytes: 10)
+      Capturers::GitLfs.new("https://gitlab.com/g/p", @dir, log: ->(_) { }, deadline: 1.minute.from_now).fetch({ OID => 1 }, max_bytes: 10)
+    end
+
+    basic = "Basic #{Base64.strict_encode64("x-access-token:ghp_test")}"
+    assert_requested :post, BATCH, headers: { "Authorization" => basic }
+    assert_requested(:post, "https://gitlab.com/g/p.git/info/lfs/objects/batch") { |request| !request.headers.key?("Authorization") }
+  end
 end
