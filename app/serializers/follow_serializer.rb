@@ -14,6 +14,7 @@ class FollowSerializer
       url: f.url,
       normalized_url: f.normalized_url,
       reference: f.reference,
+      watch: f.watch,
       ends_at: f.ends_at&.iso8601,
       stopped_at: f.stopped_at&.iso8601,
       stop_reason: f.stop_reason,

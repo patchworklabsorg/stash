@@ -21,7 +21,8 @@ class FollowsJob < ApplicationJob
 
       fingerprint = Follows::Fingerprint.for(candidate)
       Follow.transaction do
-        follow = Follow.due(now).lock("FOR UPDATE SKIP LOCKED").find_by(id: candidate.id)
+        # A renewal that changed `watch` since then needs another fingerprint: the next run reads it.
+        follow = Follow.due(now).lock("FOR UPDATE SKIP LOCKED").find_by(id: candidate.id, watch: candidate.watch)
         Follows::Check.call(follow, now: now, fingerprint: fingerprint) if follow
       end
     rescue StandardError => e

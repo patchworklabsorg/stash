@@ -77,6 +77,51 @@ class Follows::CheckTest < ActiveSupport::TestCase
     assert_equal "git:#{NEW}", follow.reload.fingerprint
   end
 
+  test "with watch all, a new tag gets a new archive, and the same refs get none" do
+    follow = follow_for("https://gitlab.com/group/project", watch: "all")
+    answer = lambda do |*tags|
+      lines = [ "#{OLD}\tHEAD", "#{OLD}\trefs/heads/main", *tags.map { |tag| "#{OLD}\trefs/tags/#{tag}" } ]
+      Capturers::Subprocess::Result.new(status: Struct.new(:success?).new(true), output: lines.join("\n") + "\n")
+    end
+    look = ->(*tags) { stub_method(Capturers::Subprocess, :run, answer.call(*tags)) { Follows::Check.call(follow) } }
+
+    assert look.call("v1")
+    follow.last_archive.update!(status: "done", revision: OLD)
+    assert_nil look.call("v1")
+    assert look.call("v1", "v2")
+  end
+
+  test "with watch all, a host that gave no answer once does not make the same refs look new" do
+    follow = follow_for("https://gitlab.com/group/project", watch: "all", fingerprint: "refs:1")
+    add_archive(follow, at: 25.hours.ago)
+
+    assert Follows::Check.call(follow, fingerprint: nil), "the daily archive"
+    follow.last_archive.update!(status: "done", revision: OLD)
+    assert_nil Follows::Check.call(follow, fingerprint: "refs:1")
+    assert Follows::Check.call(follow, fingerprint: "refs:2")
+  end
+
+  test "with watch all, a deleted last archive is made again" do
+    follow = follow_for("https://gitlab.com/group/project", watch: "all", fingerprint: "refs:1")
+    add_archive(follow, at: 2.days.ago)
+    add_archive(follow, at: 1.day.ago).destroy!
+
+    assert Follows::Check.call(follow.reload, fingerprint: "refs:1")
+    follow.last_archive.update!(status: "done", revision: OLD)
+    assert_nil Follows::Check.call(follow, fingerprint: "refs:1")
+  end
+
+  test "a follow that turns to watch all gets a new archive once" do
+    follow = follow_for(REPO, fingerprint: "git:#{OLD}")
+    add_archive(follow)
+    Follow.start!(url: REPO, owner: "krater", reference: { "project" => "prj_1" }, watch: "all")
+    follow.reload
+
+    assert Follows::Check.call(follow, fingerprint: "refs:1")
+    follow.last_archive.update!(status: "done", revision: OLD)
+    assert_nil Follows::Check.call(follow, fingerprint: "refs:1")
+  end
+
   test "a fingerprint from the caller is used as it is" do
     follow = follow_for(REPO)
     add_archive(follow)

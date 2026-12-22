@@ -45,6 +45,7 @@ erDiagram
     string stop_reason "requested, ended, archive_limit"
     timestamptz next_check_at
     string fingerprint "the source at the last archive"
+    string watch "default or all"
     int archives_count
   }
   Capture {
@@ -212,7 +213,7 @@ Each copy is a normal archive with `follow_id` set: the archive page, the API, t
 
 1. A follow past its end time stops (`ended`). A follow with `FOLLOW_MAX_ARCHIVES` (100) archives stops (`archive_limit`), so a busy repository followed for months cannot fill the bucket.
 2. While the follow's last archive runs, nothing new starts. An archive that has not changed for three capture timeouts and an hour (a lost job, or every capture skipped) counts as failed, so it cannot block the follow.
-3. A git repository has a fingerprint: the head commit of its default branch (`Follows::Fingerprint`), stored as `git:<commit>` for every host. For GitHub it comes from the GitHub API with pwlbot's token. For any other host it comes from `git ls-remote`, which reads the refs without a clone (`Capturers::GitRemote`, 30 seconds at most, through an egress proxy, so `NetworkGuard` applies). That is the commit the git capture keeps, so a push to another branch (`gh-pages`, a bot's branch) is no change. The repository gets a new archive when the fingerprint differs from the last archive's commit.
+3. A git repository has a fingerprint: the head commit of its default branch (`Follows::Fingerprint`), stored as `git:<commit>` for every host. For GitHub it comes from the GitHub API with pwlbot's token. For any other host it comes from `git ls-remote`, which reads the refs without a clone (`Capturers::GitRemote`, 30 seconds at most, through an egress proxy, so `NetworkGuard` applies). That is the commit the git capture keeps, so a push to another branch (`gh-pages`, a bot's branch) is no change. The repository gets a new archive when the fingerprint differs from the last archive's commit. With `watch` set to `all`, the fingerprint is another one (see "What a follow watches").
 4. Any other source (a page, a video) has no change check, and neither has a repository whose host gives no answer (a timeout, a refusal, a sign-in), so it gets a new archive when the last one is `FOLLOW_UNCHECKED_HOURS` (24) old.
 5. A failed last archive, or one of a repository with a fingerprint whose git capture failed while its page capture worked, is tried again at most once per `FOLLOW_UNCHECKED_HOURS`, and after 3 failures in a row once a week or when the source changes. A repository that is too large or that pwlbot cannot read does not take the capture workers four times a day.
 6. The next look is `FOLLOW_CHECK_HOURS` (6) later. The first look comes one interval after the start, not at once, because the patch app archived the URL when it took it. That first look archives the source once, because the follow has no archive of its own to compare with.
@@ -221,11 +222,22 @@ Each copy is a normal archive with `follow_id` set: the archive page, the API, t
 
 An archive that a follow makes drops `reference.submission`, so the idempotency key of the submission's own archive does not match it.
 
+**What a follow watches.** `watch` says what counts as a change of a git repository. `default` is the head commit of the default branch, as above. It misses a team that works on a feature branch for weeks, or that publishes a tag without a commit on the default branch. `all` counts every branch and tag: the fingerprint is `refs:<digest>`, a SHA-256 of the sorted `refs/heads/*` and `refs/tags/*` with their commits, and of the commit at HEAD. The bundle holds all of them already, so nothing changes in the capture.
+
+- One `git ls-remote` reads them, for GitHub too. For a github.com URL that call carries pwlbot's token (`Capturers::GithubToken`), in the environment of git only.
+- Pull requests (`refs/pull/*`) and the branches `gh-pages`, `dependabot/*` and `renovate/*` stay out (`Capturers::Refs`). A default branch with one of these names still counts, through HEAD.
+- Stash keeps 64 KB of the output, about 900 refs (a tag with a message counts as two, and the branches left out count too). A longer answer gives no fingerprint, never one of a part of the refs, so such a repository gets one archive a day.
+- The fingerprint is compared with the one of the follow's last archive, because `archives.revision` has the commit of one branch only. A push between the look and the clone makes one archive more at the next look. A change of `watch` makes one new archive at the next look when it turns to `all`.
+
+A new follow gets `default`, and Krater chooses for each program. An archivist chooses on the timeline page.
+
 **The timeline.** A git capture keeps the commit at HEAD in `archives.revision`. For a repository on GitHub, gitlab.com, Codeberg or gitea.com the timeline links each archive to the host's compare view against the previous archive's commit, so a reviewer sees the commits added between two copies. The timeline shows that a page changed by its archives only, not a diff of it.
 
 **A rewritten history.** A team can force-push its default branch between two archives, and then the earlier work was replaced, not built on. After the clone, the git capture takes the commit of the newest earlier archive of the same normalized URL whose git capture was `done` before this one started (`previous_revision`), and runs `git merge-base --is-ancestor` with it and the new commit. `history` is `continues` when the earlier commit is an ancestor. It is `rewritten` when it is not, when the clone does not have it, or when the repository has no commits any more. It is empty when there is no earlier commit, or when git gave no answer (a timeout, a crash, a HEAD that names a missing branch, a shallow repository): Stash does not report a rewrite that git did not confirm. The check ignores `refs/replace/*`, because the clone brings them and an owner could use one to hide a rewrite. It uses the clone, so it works for every git host.
 
 The timeline marks a rewritten row and links the archive that still holds the earlier commit. It also marks a row whose default branch (`default_branch`) has another name than in the archive before it. A changed name alone is not a rewrite, but a new default branch without the earlier commit is `rewritten` too, also when the old branch still holds that commit: the work that a reviewer sees now does not build on it. Both badges then show.
+
+When the `refs.txt` of an archive differs from the one before it, the row also shows the branches and tags that were added, moved or removed, with the same refs left out as in the fingerprint. It loads in a frame when the row comes into view (`/archives/:id/refs`), because it reads two files from the storage.
 
 **Stopping.** The owner stops a follow through the API. On the timeline page an archivist stops a follow that Stash owns; an admin can stop a patch app's follow with a reason, which writes an `AuditEvent` (`follow.stopped`). The archives stay.
 

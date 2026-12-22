@@ -36,7 +36,7 @@ module Api
         end
 
         follow, created = Follow.start!(url: body["url"].to_s, owner: current_client_id,
-          reference: body["reference"].is_a?(Hash) ? body["reference"] : {}, ends_at: ends_at)
+          reference: body["reference"].is_a?(Hash) ? body["reference"] : {}, ends_at: ends_at, watch: body["watch"])
         render json: FollowSerializer.new(follow).as_json, status: created ? :created : :ok
       rescue ActiveRecord::RecordInvalid => e
         render json: { error: "invalid", details: e.record.errors.full_messages }, status: :unprocessable_content

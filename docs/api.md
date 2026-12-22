@@ -186,13 +186,15 @@ Content-Type: application/json
 {
   "url": "https://github.com/someone/project",
   "reference": { "project": "prj_123" },
-  "ends_at": "2027-03-01T00:00:00Z"
+  "ends_at": "2027-03-01T00:00:00Z",
+  "watch": "all"
 }
 ```
 
 - `url` is required.
 - `reference` is optional and free-form. `reference.project` keys the follow: one follow per caller, URL and project. The same call again renews that follow: it sets the new end time and starts a stopped or ended follow again. A follow that stopped at 100 archives (`archive_limit`) stays stopped, and the answer says so. `201` for a new follow, `200` for a renewal.
 - `ends_at` is optional, ISO 8601, in the future and at most 365 days ahead. Without it the follow lasts 90 days. Stash stops the follow at that time by itself, so a client that does not drive needs this one call only.
+- `watch` is optional: what makes a new archive of a git repository. `default` is a new head commit on the default branch. `all` is any branch or tag that is added, moved or removed, so work on a feature branch and a new tag count too. Pull requests and the branches `gh-pages`, `dependabot/*` and `renovate/*` never count, unless one of them is the default branch. A new follow without `watch` gets `default`, and a renewal without it keeps the value it has. It changes nothing for a source that is not a git repository. A repository with more than about 450 refs can be too large for `all`: then it gets one archive a day, changed or not.
 
 The answer:
 
@@ -203,6 +205,7 @@ The answer:
   "url": "https://github.com/someone/project",
   "normalized_url": "https://github.com/someone/project",
   "reference": { "project": "prj_123" },
+  "watch": "all",
   "ends_at": "2027-03-01T00:00:00Z",
   "stopped_at": null,
   "stop_reason": null,
@@ -217,11 +220,11 @@ The answer:
 
 | `state` | Meaning |
 |---|---|
-| `active` | Stash looks at the source every 6 hours. A git repository, on any host, gets a new archive when the head commit of its default branch changes; any other source, and a repository whose host gives no answer, gets one a day. A failed archive is tried again once a day, and after 3 failures in a row once a week or when the source changes |
+| `active` | Stash looks at the source every 6 hours. A git repository, on any host, gets a new archive when the head commit of its default branch changes, or with `watch` `all` when any branch or tag changes; any other source, and a repository whose host gives no answer, gets one a day. A failed archive is tried again once a day, and after 3 failures in a row once a week or when the source changes |
 | `stopped` | the owner stopped it (`stop_reason` `requested`), or it made 100 archives (`archive_limit`) |
 | `ended` | its end time passed (`stop_reason` `ended`) |
 
-A bad URL or end time answers `422 {"error":"invalid","details":[...]}`.
+A bad URL, end time or `watch` answers `422 {"error":"invalid","details":[...]}`.
 
 ```
 GET    /api/v1/follows/fol_4k8xJm2pN9qW

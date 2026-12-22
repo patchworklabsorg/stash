@@ -1,0 +1,17 @@
+<% content_for :title, "Branches and tags" %>
+
+<%= turbo_frame_tag refs_frame_id(@archive) do %>
+  <div class="mt-1 space-y-1 text-xs text-ink-soft">
+    <% if @changes.nil? %>
+      <p>Too many branches and tags to compare here.</p>
+    <% elsif @changes.none? %>
+      <p>No branch or tag that a follow watches moved.</p>
+    <% else %>
+      <% @changes.to_h.each do |kind, refs| %>
+        <% if refs.any? %>
+          <p><%= ApplicationHelper::REF_CHANGE_LABELS.fetch(kind) %>: <%= ref_names(@archive, kind, refs) %></p>
+        <% end %>
+      <% end %>
+    <% end %>
+  </div>
+<% end %>
