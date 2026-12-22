@@ -31,7 +31,7 @@ module ApplicationHelper
     return unless archive.original_lost?
 
     badge SOURCE_LABELS.fetch(archive.source_state), tone: :warning, icon: :unlink,
-      title: "Last checked #{archive.source_checked_at&.utc&.strftime("%Y-%m-%d %H:%M UTC")}"
+      title: "Last checked #{time_text(archive.source_checked_at)}"
   end
 
   # What made an archive: a follow, a person on a Stash page, or a patch app's request.
@@ -51,8 +51,8 @@ module ApplicationHelper
   # Until when Stash follows a URL, and when it looks next.
   def follow_schedule(follow)
     safe_join([
-      "until ", time_tag(follow.ends_at, follow.ends_at.utc.strftime("%Y-%m-%d")),
-      ", next look ", time_tag(follow.next_check_at, follow.next_check_at.utc.strftime("%Y-%m-%d %H:%M UTC"))
+      "until ", day_label(follow.ends_at),
+      ", next look ", time_label(follow.next_check_at, :datetime)
     ])
   end
 

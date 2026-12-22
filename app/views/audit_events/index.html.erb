@@ -66,7 +66,7 @@
                   <%= link_to event.actor_sub, audit_events_path(event: @event, actor: event.actor_sub), class: "link" %>
                 </td>
 
-                <td class="whitespace-nowrap text-ink-soft"><%= utc_time event.created_at %></td>
+                <td class="whitespace-nowrap text-ink-soft"><%= time_label(event.created_at, :datetime) %></td>
               </tr>
             <% end %>
           </tbody>

@@ -4,7 +4,7 @@
   <div class="card-header">
     <div>
       <h2 class="card-title" id="follows-title">Follows</h2>
-      <p class="card-lede">Counted <%= utc_time report.reported_at %></p>
+      <p class="card-lede">Counted <%= time_label(report.reported_at, :datetime) %></p>
     </div>
   </div>
 

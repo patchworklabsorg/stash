@@ -109,7 +109,7 @@
                     <td><%= status_badge(recent.archive.status) %></td>
 
                     <td class="whitespace-nowrap text-ink-soft">
-                      <%= time_tag recent.archive.created_at, recent.archive.created_at.utc.strftime("%Y-%m-%d %H:%M UTC") %>
+                      <%= time_label(recent.archive.created_at, :datetime) %>
                     </td>
                   </tr>
                 <% end %>

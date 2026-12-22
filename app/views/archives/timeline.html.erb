@@ -38,7 +38,7 @@
             <% if follow.active? %>
               <%= follow_schedule(follow) %>
             <% else %>
-              <%= follow.stop_reason.to_s.tr("_", " ") %> <%= time_tag follow.stopped_at, follow.stopped_at.utc.strftime("%Y-%m-%d") %>
+              <%= follow.stop_reason.to_s.tr("_", " ") %> <%= time_label(follow.stopped_at) %>
             <% end %>
           </span>
 
@@ -46,8 +46,7 @@
 
           <% if follow.last_unchanged_at %>
             <span class="text-ink-soft">
-              no change of the text on
-              <%= time_tag follow.last_unchanged_at, follow.last_unchanged_at.utc.strftime("%Y-%m-%d %H:%M UTC") %>
+              no change of the text on <%= time_label(follow.last_unchanged_at, :datetime) %>
             </span>
           <% end %>
 
@@ -102,7 +101,7 @@
             <tr>
               <td class="whitespace-nowrap">
                 <%= link_to archive, class: "link-quiet font-medium" do %>
-                  <%= time_tag archive.created_at, archive.created_at.utc.strftime("%Y-%m-%d %H:%M UTC") %>
+                  <%= time_label(archive.created_at, :datetime) %>
                 <% end %>
               </td>
 
@@ -118,9 +117,8 @@
                     <%= badge "history rewritten", tone: :danger, icon: :triangle_alert %> the earlier commit is not in
                     this history.
                     <% if holder %>
-                      The
-                      <%= link_to "archive of #{holder.created_at.utc.strftime("%Y-%m-%d %H:%M UTC")}", holder, class: "link" %>
-                      still holds it.
+                      The <%= link_to "archive of #{time_text(holder.created_at)}", holder, class: "link" %> still holds
+                      it.
                     <% end %>
                   </p>
                 <% end %>

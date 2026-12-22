@@ -23,7 +23,7 @@
       <p class="stat-value"><%= oldest ? time_ago_in_words(oldest.scheduled_at) : "none" %></p>
 
       <% if oldest %>
-        <p class="stat-note"><%= oldest.job_class %>, due since <%= utc_time oldest.scheduled_at %></p>
+        <p class="stat-note"><%= oldest.job_class %>, due since <%= time_label(oldest.scheduled_at, :datetime) %></p>
       <% end %>
     </div>
 
@@ -53,7 +53,7 @@
               </td>
 
               <td><%= status_badge(archive.status) %></td>
-              <td class="whitespace-nowrap text-ink-soft"><%= utc_time archive.updated_at %></td>
+              <td class="whitespace-nowrap text-ink-soft"><%= time_label(archive.updated_at, :datetime) %></td>
             </tr>
           <% end %>
         </tbody>

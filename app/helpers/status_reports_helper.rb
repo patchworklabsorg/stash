@@ -9,8 +9,11 @@ module StatusReportsHelper
   # yt-dlp has a release every few weeks. Sites change faster than that.
   OLD_AFTER = 60.days
 
-  def utc_time(time)
-    time_tag time, time.utc.strftime("%Y-%m-%d %H:%M UTC")
+  # GitHub sends the end of a token as text, such as "2027-12-20 00:00:00 UTC".
+  def token_expiry(text)
+    time_label(Time.zone.parse(text)) || text
+  rescue ArgumentError
+    text
   end
 
   # "12% (3 of 25)", with a link to the archives when there are some.

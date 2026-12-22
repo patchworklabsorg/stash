@@ -8,9 +8,8 @@
 
     <span class="text-ink-soft">
       Archived copy of <code class="code-chip"><%= @archive.url %></code> from
-      <%= time_tag @artifact.created_at, @artifact.created_at.utc.strftime("%Y-%m-%d %H:%M UTC") %>. Scripts do not run,
-      and nothing is loaded from the live site, so it never learns that you looked. Links open the live site in a new
-      tab.
+      <%= time_label(@artifact.created_at, :datetime) %>. Scripts do not run, and nothing is loaded from the live site,
+      so it never learns that you looked. Links open the live site in a new tab.
     </span>
 
     <span class="ml-auto flex gap-2">

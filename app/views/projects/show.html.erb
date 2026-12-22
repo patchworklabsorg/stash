@@ -62,7 +62,7 @@
                 <td class="whitespace-nowrap">
                   <% if archive %>
                     <%= status_badge(archive.status) %>
-                    <span class="text-ink-soft"><%= time_tag archive.created_at, archive.created_at.utc.strftime("%Y-%m-%d") %></span>
+                    <span class="text-ink-soft"><%= time_label(archive.created_at) %></span>
                   <% else %>
                     <span class="text-ink-soft">none yet</span>
                   <% end %>
@@ -72,7 +72,7 @@
                   <% if follow %>
                     <%= badge follow.state, tone: follow.active? ? :success : :neutral %>
                     <% if follow.active? %>
-                      <span class="text-ink-soft">until <%= time_tag follow.ends_at, follow.ends_at.utc.strftime("%Y-%m-%d") %></span>
+                      <span class="text-ink-soft">until <%= day_label(follow.ends_at) %></span>
                     <% end %>
                   <% else %>
                     <span class="text-ink-soft">not followed</span>
@@ -121,7 +121,7 @@
               <tr>
                 <td class="whitespace-nowrap">
                   <%= link_to archive, class: "link-quiet font-medium" do %>
-                    <%= time_tag archive.created_at, archive.created_at.utc.strftime("%Y-%m-%d %H:%M UTC") %>
+                    <%= time_label(archive.created_at, :datetime) %>
                   <% end %>
                 </td>
 
