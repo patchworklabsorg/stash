@@ -21,9 +21,9 @@ module Capturers
       end
     end
 
-    # The commit of HEAD (nil in a refs.txt), and { name => sha }. A tag with a message has the
-    # sha of its tag object.
-    attr_reader :head, :branches, :tags
+    # The commit of HEAD (nil in a refs.txt), the name of the default branch (nil from ls-remote),
+    # and { name => sha }. A tag with a message has the sha of its tag object.
+    attr_reader :head, :default, :tags
 
     def self.parse(text)
       head = nil
@@ -34,22 +34,28 @@ module Capturers
         sha, head_ref, kind, name = line.match(LINE)&.captures
         if sha.nil? then next
         elsif head_ref then head = sha
-        elsif kind == "heads" then branches[name] = sha unless name != default && ignored?(name)
+        elsif kind == "heads" then branches[name] = sha
         # ls-remote adds a "<tag>^{}" line with the commit behind the tag object.
         elsif !name.end_with?("^{}") then tags[name] = sha
         end
       end
-      new(head: head, branches: branches, tags: tags)
+      new(head: head, default: default, branches: branches, tags: tags)
     end
 
     def self.ignored?(branch)
       IGNORED_BRANCHES.any? { |pattern| ::File.fnmatch(pattern, branch) }
     end
 
-    def initialize(head:, branches:, tags:)
+    def initialize(head:, branches:, tags:, default: nil)
       @head = head
+      @default = default
       @branches = branches
       @tags = tags
+    end
+
+    # The branches that count. `keep` names branches that count although their name is ignored.
+    def branches(keep: [ default ])
+      @branches.select { |name, _sha| keep.include?(name) || !self.class.ignored?(name) }
     end
 
     def empty?
@@ -64,7 +70,9 @@ module Capturers
     end
 
     def changes_since(before)
-      branches_added, branches_moved, branches_removed = compare(before.branches, branches)
+      # The same names on both sides, so a new default branch does not make an old one look removed.
+      keep = [ before.default, default ]
+      branches_added, branches_moved, branches_removed = compare(before.branches(keep: keep), branches(keep: keep))
       tags_added, tags_moved, tags_removed = compare(before.tags, tags)
       Changes.new(branches_added:, branches_moved:, branches_removed:, tags_added:, tags_moved:, tags_removed:)
     end

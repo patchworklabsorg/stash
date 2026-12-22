@@ -21,6 +21,9 @@ class Capturers::RefsTest < ActiveSupport::TestCase
 
     default = Capturers::Refs.parse("HEAD -> refs/heads/gh-pages\n#{A} refs/heads/gh-pages\n#{A} refs/heads/renovate/x\n")
     assert_equal %w[gh-pages], default.branches.keys
+    switched = Capturers::Refs.parse("HEAD -> refs/heads/main\n#{A} refs/heads/gh-pages\n#{A} refs/heads/main\n")
+    assert_equal({ "main" => A }, switched.changes_since(default).branches_added)
+    assert_empty switched.changes_since(default).branches_removed
 
     kept = Capturers::Refs.parse("#{A} refs/heads/gh-pages-2\n#{A} refs/heads/my/dependabot/x\n#{A} refs/tags/gh-pages\n")
     assert_equal %w[gh-pages-2 my/dependabot/x], kept.branches.keys
