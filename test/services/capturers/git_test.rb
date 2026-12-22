@@ -84,10 +84,12 @@ class Capturers::GitTest < ActiveSupport::TestCase
   #   claimed_sizes  the size the zip headers give for a file, by path, when it is not the real one
   #   ancestor    the exit status of merge-base --is-ancestor, or an error to raise
   #   branch      the ref HEAD names
+  #   refs        whether the repository has refs
+  #   shallow     whether the clone is shallow
   def fake_git(head: COMMIT, files: { "README.md" => "# Project\n", "lib/main.rb" => "puts 1\n" },
                gitmodules: nil, submodule: :by_id, repos: [], probe_error: nil, modes: {}, sub_modes: {},
                sub_files: { "lib.c" => "int x;\n" }, claimed_sizes: {},
-               ancestor: 0, ancestor_output: "", branch: "refs/heads/main")
+               ancestor: 0, ancestor_output: "", branch: "refs/heads/main", refs: head, shallow: false)
     ok = Struct.new(:exitstatus) { def success? = exitstatus.zero? }
     lambda do |*args|
       options = args.last.is_a?(Hash) ? args.pop : {}
@@ -96,7 +98,9 @@ class Capturers::GitTest < ActiveSupport::TestCase
       output = ""
       status = 0
       case args
-      in [ "git", "clone", *, "repo.git" ] then FileUtils.mkdir_p(File.join(@workdir, "repo.git"))
+      in [ "git", "clone", *, "repo.git" ]
+        FileUtils.mkdir_p(File.join(@workdir, "repo.git"))
+        FileUtils.touch(File.join(@workdir, "repo.git/shallow")) if shallow
       in [ "git", "ls-remote", _, url, _ ]
         if repos.include?(url) then nil
         elsif probe_error then output, status = probe_error, 128
@@ -105,7 +109,7 @@ class Capturers::GitTest < ActiveSupport::TestCase
       in [ "git", "init", "--bare", _, dir ] then FileUtils.mkdir_p(File.join(@workdir, dir))
       in [ "git", "-C", _, "bundle", * ] then File.write(File.join(@workdir, "repo.bundle"), "bundle")
       in [ "git", "-C", _, "pack-refs", * ]
-        File.write(File.join(@workdir, "repo.git/packed-refs"), "# pack-refs with: peeled\n#{COMMIT} refs/heads/main\n^#{SUB_COMMIT}\n") if head
+        File.write(File.join(@workdir, "repo.git/packed-refs"), "# pack-refs with: peeled\n#{COMMIT} refs/heads/main\n^#{SUB_COMMIT}\n") if refs
       in [ "git", "-C", _, "symbolic-ref", * ] then output = "#{branch}\n"
       in [ "git", "--no-replace-objects", "-C", _, "merge-base", "--is-ancestor", _, _ ]
         raise ancestor if ancestor.is_a?(Exception)
@@ -441,9 +445,9 @@ class Capturers::GitTest < ActiveSupport::TestCase
 
   EARLIER = "fedcba9876543210fedcba9876543210fedcba98".freeze
 
-  def earlier_archive(revision: EARLIER, at: 1.day.ago, git: "done", url: "https://github.com/someone/project")
+  def earlier_archive(revision: EARLIER, at: 1.day.ago, git: "done", url: "https://github.com/someone/project", finished_at: at)
     archive = create_archive(url: url, revision: revision, created_at: at)
-    archive.captures.create!(method_name: "git", status: git, position: 0)
+    archive.captures.create!(method_name: "git", status: git, position: 0, finished_at: finished_at)
     archive
   end
 
@@ -480,6 +484,29 @@ class Capturers::GitTest < ActiveSupport::TestCase
     run_git(head: nil)
 
     assert_equal [ EARLIER, "rewritten" ], history
+  end
+
+  test "a HEAD that names a missing branch is no answer, because the other branches can hold the commit" do
+    earlier_archive
+    run_git(head: nil, refs: true)
+
+    assert_equal [ EARLIER, nil ], history
+    assert_includes @capture.log, "the history check gave no answer (HEAD names no commit)"
+  end
+
+  test "a shallow repository is no answer, unless the commit is an ancestor" do
+    earlier_archive
+    run_git(shallow: true, ancestor: 128, ancestor_output: "fatal: Not a valid commit name #{EARLIER}\n")
+
+    assert_equal [ EARLIER, nil ], history
+  end
+
+  test "an earlier archive that finished while this capture ran does not count" do
+    earlier_archive(finished_at: 1.minute.ago)
+    @capture.update!(started_at: 5.minutes.ago)
+    run_git(ancestor: 1)
+
+    assert_equal [ nil, nil ], history
   end
 
   test "no earlier archive means nothing to compare" do

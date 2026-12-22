@@ -110,7 +110,7 @@ GET /api/v1/archives/arc_4k8xJm2pN9qW
 | `history` | Meaning |
 |---|---|
 | `continues` | the earlier commit is in the history of this archive's default branch |
-| `rewritten` | it is not: a force-push or a new repository replaced it. The earlier archive still holds the old commits, unless it was deleted or run again |
+| `rewritten` | it is not: a force-push or a new repository replaced it, or the default branch is now a branch without it. The earlier archive still holds the old commits, unless it was deleted or run again |
 | `null` | nothing to compare: no earlier commit, not a git repository, or git gave no answer |
 
 ### When a capture fails

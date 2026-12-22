@@ -20,7 +20,8 @@ class Archive < CentralRecord
   # `history`: what became of `previous_revision`, the commit of the archive before this one
   # (Capturers::Git). Nil when there was nothing to compare, or git gave no answer.
   #   continues  the earlier commit is in the history of `revision`
-  #   rewritten  it is not: a force-push replaced it
+  #   rewritten  it is not: a force-push or a new repository replaced it, or the default branch is
+  #              now a branch without it
   HISTORIES = %w[continues rewritten].freeze
   KINDS = Capturers::Router::KINDS
 
@@ -103,9 +104,9 @@ class Archive < CentralRecord
   end
 
   # The archives of the same URL made before this one that hold a repository, newest first.
-  def earlier_repositories
+  def earlier_repositories(finished_by: Time.current)
     self.class.where(normalized_url: normalized_url, created_at: ...created_at).where.not(revision: nil)
-      .where(id: Capture.where(method_name: "git", status: "done").select(:archive_id)).recent
+      .where(id: Capture.where(method_name: "git", status: "done", finished_at: ..finished_by).select(:archive_id)).recent
   end
 
   def history_rewritten?

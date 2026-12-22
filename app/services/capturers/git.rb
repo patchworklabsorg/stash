@@ -95,7 +95,7 @@ module Capturers
         outputs << output("original", "repo.bundle", content_type: "application/x-git-bundle", filename: "#{repo_name}.bundle")
       end
       outputs << output("metadata", "refs.txt", content_type: "text/plain")
-      record_history(head, commit)
+      record_history(head, commit, empty: refs.empty?)
       outputs.concat(source_outputs(commit)) unless refs.empty?
       FileUtils.rm_rf(path("repo.git"))
       outputs
@@ -123,11 +123,14 @@ module Capturers
 
     # Keeps the commit at HEAD, the default branch and the answer of the history check on the
     # archive, for the timeline. `head` is the ref HEAD names, or "(none)". `commit` is nil when
-    # HEAD names no commit.
-    def record_history(head, commit)
+    # HEAD names no commit, and `empty` is true when no ref does.
+    #
+    # Only a copy that was finished before this capture started counts: one that ran at the same
+    # time can hold a newer commit than this clone, and that is no rewrite.
+    def record_history(head, commit, empty:)
       archive = capture.archive
-      previous = archive.earlier_repositories.pick(:revision)
-      history = previous && history_since(previous, commit)
+      previous = archive.earlier_repositories(finished_by: capture.started_at || Time.current).pick(:revision)
+      history = history_since(previous, commit, empty: empty) if previous
       branch = head.delete_prefix("refs/heads/") if head.start_with?("refs/heads/")
       archive.update_columns(revision: commit, previous_revision: previous, history: history, default_branch: branch)
       log("git: the earlier commit #{previous} is not in this history") if history == "rewritten"
@@ -139,20 +142,27 @@ module Capturers
     # Whether the old object exists proves nothing: the clone can hold it through another ref. The
     # clone also brings refs/replace/*, with which the owner could graft the old commit under a
     # new history, so git must ignore them.
-    def history_since(previous, commit)
-      return "rewritten" unless commit
+    def history_since(previous, commit, empty:)
+      return "rewritten" if empty
+      # The server's HEAD can name a branch that was renamed, with every old commit still there.
+      return no_history_answer("HEAD names no commit") unless commit
 
       run!("git", "--no-replace-objects", "-C", "repo.git", "merge-base", "--is-ancestor", previous, commit,
            env: GitRemote::GIT_ENV, timeout: [ time_left, HISTORY_SECONDS ].min)
       "continues"
     rescue ToolFailed => e
+      # A shallow repository has its history cut off, so a missing commit proves nothing.
+      return no_history_answer("the repository is shallow") if ::File.exist?(path("repo.git/shallow"))
       # 1: not an ancestor. 128 with this message: the clone does not have the commit.
       return "rewritten" if e.tool_status == 1 || e.tool_output.to_s.include?("Not a valid commit name #{previous}")
 
-      log("git: the history check gave no answer (#{e.message})")
-      nil
+      no_history_answer(e.message)
     rescue Timeout => e
-      log("git: the history check gave no answer (#{e.message})")
+      no_history_answer(e.message)
+    end
+
+    def no_history_answer(reason)
+      log("git: the history check gave no answer (#{reason})")
       nil
     end
 

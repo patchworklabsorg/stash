@@ -99,7 +99,8 @@
           <% end %>
 
           <% @archives.each_with_index do |archive, index| %>
-            <% previous = @archives[(index + 1)..].find { |a| a.revision.present? } %>
+            <% older = @archives[(index + 1)..].select { |a| a.revision.present? } %>
+            <% previous = older.find { |a| a.revision == archive.previous_revision } || older.first %>
 
             <tr>
               <td class="whitespace-nowrap">
