@@ -346,7 +346,7 @@ module Capturers
       merge_zip(zip_name)
       "included"
     rescue Error, Zip::Error => e
-      "skipped, #{e.message}"
+      "skipped, #{one_line(e.message)}"
     ensure
       FileUtils.rm_rf([ path("submodule-#{index}.git"), path("submodule-#{index}.zip") ])
     end

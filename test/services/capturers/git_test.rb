@@ -403,9 +403,9 @@ class Capturers::GitTest < ActiveSupport::TestCase
 
   test "a submodule whose zip rubyzip refuses is skipped whole" do
     run_git(files: { ".gitmodules" => "x" }, gitmodules: GITMODULES,
-            sub_files: { "a.c" => "int a;\n", "zeros.bin" => "\0" * 100_000 }, claimed_sizes: { "zeros.bin" => 10 })
+            sub_files: { "a.c" => "int a;\n", "zeros\n.bin" => "\0" * 100_000 }, claimed_sizes: { "zeros\n.bin" => 10 })
 
-    assert_includes file_list, "skipped, Entry"
+    assert_match(/skipped, "Entry .*zeros\\n\.bin/, file_list, "the name in the message cannot add a line")
     assert_equal [ "#{ROOT}/.gitmodules" ], zip_files.keys
   end
 
