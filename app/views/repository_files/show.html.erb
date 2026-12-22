@@ -2,7 +2,7 @@
 <% can_download = @entry.size <= RepositoryFilesController::MAX_RAW_BYTES %>
 
 <div class="page page-wide space-y-4">
-  <%= render "breadcrumb", path: @path, file: true %>
+  <%= render "breadcrumb", capture: @capture, path: @path, file: true %>
 
   <section class="card">
     <div class="card-header">
@@ -22,6 +22,7 @@
       <%# The numbers are one block next to the text, so they are not copied with it. %>
       <div class="source">
         <pre class="source-lines" aria-hidden="true"><%= safe_join((1..[@text.lines.size, 1].max).to_a, "\n") %></pre>
+
         <pre class="source-text" tabindex="0" aria-label="Source"><code><%= @source %></code></pre>
       </div>
     <% else %>

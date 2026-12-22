@@ -242,9 +242,10 @@ module Capturers
     end
 
     # The commit, the notes, then one line per file in the zip: its size in bytes and its path.
-    # A name with a control character is written escaped, so it cannot add a line.
+    # A name with a control character is written escaped, so it cannot add a line. rubyzip gives the
+    # names as bytes, so the file is binary: a text file would refuse a name that is not ASCII.
     def write_file_list(commit, notes)
-      ::File.open(path("files.txt"), "w") do |list|
+      ::File.open(path("files.txt"), "wb") do |list|
         list.puts("commit #{commit}")
         notes.each { |note| list.puts(note) }
         list.puts

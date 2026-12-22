@@ -1,20 +1,21 @@
-<%# Where the reader is: the archive, the root of the repository, each directory. Locals: path, file. %>
+<%# Where the reader is: the archive, the root of the repository, each directory. Locals: capture, path, file. %>
 <nav aria-label="Path" class="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm">
-  <%= link_to archive_path(@archive), class: "link-quiet inline-flex items-center gap-1" do %>
+  <%= link_to archive_path(capture.archive), class: "link-quiet inline-flex items-center gap-1" do %>
     <%= icon(:arrow_left) %>Back to the archive
   <% end %>
 
   <span class="mono flex flex-wrap items-center gap-x-1 break-all">
-    <%= link_to "files", capture_files_path(@capture), class: "link" %>
+    <%= link_to "files", capture_files_path(capture), class: "link" %>
 
     <% segments = path.split("/") %>
+
     <% segments.each_with_index do |segment, index| %>
       <span class="text-ink-faint">/</span>
 
       <% if file && index == segments.size - 1 %>
         <span aria-current="page"><%= segment %></span>
       <% else %>
-        <%= link_to segment, capture_files_path(@capture, path: segments.first(index + 1).join("/")), class: "link" %>
+        <%= link_to segment, capture_files_path(capture, path: segments.first(index + 1).join("/")), class: "link" %>
       <% end %>
     <% end %>
   </span>

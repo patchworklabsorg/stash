@@ -54,7 +54,7 @@ class RepositoryFilesController < ApplicationController
     item = @files.readme or raise ActiveRecord::RecordNotFound
     entry = @files.entry(item.name) or raise ActiveRecord::RecordNotFound
     @text = text_from(@files.read(entry, limit: MAX_TEXT_BYTES)).to_s
-    @html = render_markdown(@text) if item.markdown?
+    @html = RepositoryMarkdown.call(@text) if item.markdown?
     sandbox_response
     render layout: false
   end
@@ -86,14 +86,6 @@ class RepositoryFilesController < ApplicationController
     return nil if content.byteslice(0, BINARY_PEEK_BYTES).include?("\0")
 
     content.dup.force_encoding(Encoding::UTF_8).delete_prefix("\uFEFF".b.force_encoding(Encoding::UTF_8)).scrub.gsub(/\r\n?/, "\n")
-  end
-
-  # Nil when the parser refuses the document. The frame then shows the source.
-  def render_markdown(text)
-    RepositoryMarkdown.call(text)
-  rescue ArgumentError => e
-    logger.warn("readme: not rendered (#{e.message})")
-    nil
   end
 
   def render_too_large

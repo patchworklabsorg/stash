@@ -1,7 +1,7 @@
 <% content_for :title, "Files · #{@archive.host}" %>
 
 <div class="page space-y-4">
-  <%= render "breadcrumb", path: @listing.path, file: false %>
+  <%= render "breadcrumb", capture: @capture, path: @listing.path, file: false %>
 
   <section class="card">
     <div class="card-header">
@@ -41,7 +41,9 @@
                   <%= link_to folder.basename, capture_files_path(@capture, path: folder.path), class: "link" %>
                 </td>
 
-                <td class="num whitespace-nowrap text-ink-soft"><%= pluralize(number_with_delimiter(folder.files), "file") %></td>
+                <td class="num whitespace-nowrap text-ink-soft">
+                  <%= pluralize(number_with_delimiter(folder.files), "file") %>
+                </td>
               </tr>
             <% end %>
 
@@ -66,7 +68,9 @@
           <%= pluralize(number_with_delimiter(@listing.hidden), "more file") %> not shown.
         <% end %>
 
-        <% if @listing.cut %>The list of files is too long to read in full.<% end %>
+        <% if @listing.cut %>
+          The list of files is too long to read in full.
+        <% end %>
         The zip has every file.
       </div>
     <% end %>

@@ -175,14 +175,15 @@ class RepositoryFilesControllerTest < ActionDispatch::IntegrationTest
     assert_sandboxed
   end
 
-  test "a README that nests too deep is shown as text" do
-    capture = create_repository_capture({ "README.md" => "<div>" * 1000 })
+  test "a README that nests too deep or is too long to render is shown as text" do
     sign_in_as(:viewer)
 
-    get capture_readme_path(capture)
+    [ "<div>" * 1000, ">" * 100_000, "a *b* " * 60_000 ].each do |readme|
+      get capture_readme_path(create_repository_capture({ "README.md" => readme }))
 
-    assert_response :success
-    assert_select "pre.plain", text: /<div>/
+      assert_response :success
+      assert_equal readme.strip, css_select("pre.plain").text.strip
+    end
   end
 
   test "the archive page has the README in a sandboxed frame, and a link to the files" do
@@ -194,6 +195,24 @@ class RepositoryFilesControllerTest < ActionDispatch::IntegrationTest
     assert_select "iframe[src=?][sandbox=?]", capture_readme_path(@capture), "allow-popups allow-popups-to-escape-sandbox"
     assert_select "a[href=?]", capture_files_path(@capture)
     assert_equal "frame-src 'self'", response.headers["Content-Security-Policy"]
+  end
+
+  test "the files of an earlier run stay readable, and the page shows the newest run" do
+    archive = @capture.archive
+    newer = archive.captures.create!(method_name: "git", status: "failed", position: 0, attempt: 2)
+    archive.update_column(:revision, "f" * 40)
+    sign_in_as(:viewer)
+
+    get archive_path(archive)
+    assert_select "iframe", count: 0
+    assert_select "#run-1 a[href=?]", capture_files_path(@capture)
+
+    get capture_files_path(@capture)
+    assert_response :success
+    assert_select "code", text: "0123456789ab"
+
+    get capture_files_path(newer)
+    assert_response :not_found
   end
 
   test "the archive page opens when the list of files is not in storage" do

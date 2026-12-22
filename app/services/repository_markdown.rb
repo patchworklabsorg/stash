@@ -5,7 +5,12 @@
 # Nothing in the result makes a request. An image becomes its alt text, because the frame has no
 # network. A link stays only when it is an absolute http or https URL, and opens in a new tab. A
 # relative link points into the repository, not into Stash, so it becomes plain text.
+#
+# A README that is past MAX_BYTES or that a parser refuses (it nests too deep) gives nil, and the
+# frame shows its text. The limit is there for the time: a hostile megabyte takes 20 seconds.
 class RepositoryMarkdown
+  MAX_BYTES = 256.kilobytes
+
   OPTIONS = {
     parse: { smart: false },
     render: { unsafe: true, hardbreaks: false, github_pre_lang: false },
@@ -20,8 +25,9 @@ class RepositoryMarkdown
   # The scrubber keeps the text of a tag it removes. The text of these is not for a reader.
   DROPPED = "script, style, template, noscript, title, iframe, object, svg, math, textarea, select".freeze
 
-  # Raises ArgumentError when the document nests too deep for the parser.
   def self.call(markdown)
+    return nil if markdown.bytesize > MAX_BYTES
+
     fragment = Loofah.html5_fragment(Commonmarker.to_html(markdown, options: OPTIONS, plugins: { syntax_highlighter: nil }))
     fragment.css(DROPPED).each(&:remove)
     scrubber = Rails::HTML::PermitScrubber.new
@@ -32,6 +38,9 @@ class RepositoryMarkdown
     fragment.css("input").each { |input| replace_with_text(input, input["checked"] ? "☑" : "☐") }
     fragment.css("a").each { |link| rewrite_link(link) }
     fragment.to_html.html_safe
+  rescue Commonmarker::NestingDepthExceededError, ArgumentError => e
+    Rails.logger.warn("readme: not rendered (#{e.class}: #{e.message})")
+    nil
   end
 
   def self.replace_with_text(node, text)

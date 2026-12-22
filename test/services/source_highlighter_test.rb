@@ -17,8 +17,12 @@ class SourceHighlighterTest < ActiveSupport::TestCase
   end
 
   test "a text that takes too long is plain" do
-    stub_method(SourceHighlighter, :max_seconds, -1) do
-      assert_equal "def &lt;b&gt;", SourceHighlighter.call("def <b>", filename: "a.rb")
+    # Rouge's Markdown lexer needs minutes for this, and gives no token before the end.
+    text = "<" * 200_000
+    stub_method(SourceHighlighter, :max_seconds, 0.2) do
+      started = Time.current
+      assert_equal "&lt;" * 200_000, SourceHighlighter.call(text, filename: "a.md")
+      assert_operator Time.current - started, :<, 10
     end
   end
 

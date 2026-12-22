@@ -5,8 +5,6 @@ class SourceHighlighter
   MAX_BYTES = 512.kilobytes
   MAX_SECONDS = 2
 
-  class Slow < StandardError; end
-
   # The tests swap this (stub_method).
   def self.max_seconds = MAX_SECONDS
 
@@ -15,21 +13,19 @@ class SourceHighlighter
     lexer = Rouge::Lexer.guesses(filename: filename).first if text.bytesize <= MAX_BYTES
     return ERB::Util.html_escape(text) unless lexer
 
-    deadline = now + max_seconds
     html = ActiveSupport::SafeBuffer.new
-    lexer.new.lex(text) do |token, value|
-      raise Slow if now > deadline
-
-      css = token.shortname.to_s
-      html << (css.empty? ? value : ActionController::Base.helpers.tag.span(value, class: css))
+    # Timeout, not a clock check in the block: Rouge joins equal tokens before it gives them, so on
+    # a hostile text the block may not run for minutes. Regexp.timeout ends a single slow match.
+    Timeout.timeout(max_seconds) do
+      lexer.new.lex(text) do |token, value|
+        css = token.shortname.to_s
+        html << (css.empty? ? value : ActionController::Base.helpers.tag.span(value, class: css))
+      end
     end
     html
   rescue StandardError => e
-    # Colors are optional: a slow text, Regexp.timeout or a fault in a lexer must not hide the file.
+    # Colors are optional: a timeout or a fault in a lexer must not hide the file.
     Rails.logger.warn("highlight: #{lexer} gave up (#{e.class})")
     ERB::Util.html_escape(text)
   end
-
-  def self.now = Process.clock_gettime(Process::CLOCK_MONOTONIC)
-  private_class_method :now
 end
