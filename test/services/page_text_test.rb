@@ -9,6 +9,27 @@ class PageTextTest < ActiveSupport::TestCase
     assert_equal "", PageText.clean([ "a" ])
   end
 
+  test "the fingerprint leaves out what changes on each load" do
+    [ [ "Updated 3 minutes ago", "Updated 2 hours ago" ], [ "Posted 5h ago", "Posted 1 day ago" ], [ "Seen just now", "Seen a minute ago" ],
+      [ "Now 2026-12-21 10:11:12 UTC", "Now 2026-12-22T01:02:03.45Z" ], [ "Rendered in 0.12 seconds", "rendered in 9 ms".capitalize ],
+      [ "1,204 views", "1,300 views" ], [ "a  b\n\nc", "a b\nc" ] ].each do |one, two|
+      assert_equal PageText.fingerprint(one), PageText.fingerprint(two.b), "#{one} / #{two}"
+    end
+  end
+
+  test "the fingerprint keeps what can be a real change" do
+    [ [ "Costs $3.50", "Costs $3.75" ], [ "Starts 7:00 PM", "Starts 8:00 PM" ], [ "Best lap 1:02:33", "Best lap 1:01:20" ],
+      [ "Due 2026-12-22", "Due 2026-12-29" ], [ "東京は晴れ", "大阪は曇り" ], [ "3 agoras", "4 agoras" ], [ "a\nb", "b\na" ] ].each do |one, two|
+      assert_not_equal PageText.fingerprint(one), PageText.fingerprint(two), "#{one} / #{two}"
+    end
+  end
+
+  test "a text that is empty or was cut has no fingerprint" do
+    assert_nil PageText.fingerprint(nil)
+    assert_nil PageText.fingerprint("")
+    assert_nil PageText.fingerprint("a\n#{PageText::CUT_MARK}")
+  end
+
   test "lines drops blank lines and runs of spaces" do
     assert_equal [ "a b", "c" ], PageText.lines("  a \u00A0 b\n\n \nc\n").to_a
   end

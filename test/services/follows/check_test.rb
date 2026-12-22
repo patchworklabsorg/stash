@@ -201,6 +201,39 @@ class Follows::CheckTest < ActiveSupport::TestCase
     assert_in_delta now + 26.hours, follow.next_check_at, 1
   end
 
+  # A done archive of a page that has a page.txt. No file: Check only asks if there is one.
+  def add_page_archive(follow, at:, status: "done")
+    archive = add_archive(follow, revision: nil, at: at, status: status)
+    capture = archive.captures.create!(method_name: "page", status: status)
+    capture.artifacts.create!(role: "metadata", filename: "page.txt", content_type: "text/plain", byte_size: 1, sha256: "a" * 64)
+    archive
+  end
+
+  test "a page with a text to compare gets a look once a day and no archive of its own" do
+    follow = follow_for("https://example.org/story")
+    now = Time.current
+    last = add_page_archive(follow, at: now - 25.hours)
+
+    assert_no_difference -> { Archive.count } do
+      assert_enqueued_with(job: FollowPageJob, args: [ follow, last ]) { assert_nil Follows::Check.call(follow, now: now) }
+      assert_no_enqueued_jobs do
+        assert_nil Follows::Check.call(follow, now: now + 1.hour)
+        assert_nil Follows::Check.call(follow, now: now + 23.hours)
+      end
+      assert_enqueued_with(job: FollowPageJob) { Follows::Check.call(follow, now: now + 24.hours) }
+    end
+    assert_equal 1, follow.reload.archives_count
+  end
+
+  test "a page whose last archive failed, or has no text, gets a normal archive" do
+    failed = follow_for("https://example.org/failed")
+    add_page_archive(failed, at: 25.hours.ago, status: "failed")
+    without = follow_for("https://example.org/canvas")
+    add_archive(without, revision: nil, at: 25.hours.ago).captures.create!(method_name: "page", status: "done")
+
+    [ failed, without ].each { |follow| assert_enqueued_with(job: ArchiveJob) { assert Follows::Check.call(follow) } }
+  end
+
   test "a GitLab repository with the same head gets no new archive, and with a new head it gets one" do
     follow = follow_for("https://gitlab.com/group/project")
     add_archive(follow, at: 3.days.ago)

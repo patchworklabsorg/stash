@@ -49,6 +49,6 @@ class PageComparison
     capture = archive.captures.where(method_name: "page", status: "done").reorder(attempt: :desc).first
     artifacts = capture&.artifacts.to_a
     Side.new(archive: archive, time: capture&.finished_at || capture&.created_at || archive.created_at,
-      screenshot: artifacts.find { |a| a.role == "screenshot" }, text: artifacts.find { |a| a.filename == "page.txt" })
+      screenshot: artifacts.find { |a| a.role == "screenshot" }, text: artifacts.find { |a| a.filename == PageText::FILENAME })
   end
 end

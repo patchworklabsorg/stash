@@ -27,6 +27,20 @@ module FakeCapturer
     end
   end
 
+  # A page capture with the text that the test sets.
+  class PageSays < Page
+    class << self
+      attr_accessor :text
+    end
+
+    def call
+      return super if self.class.text.nil?
+
+      ::File.write(path("page.txt"), self.class.text)
+      super << output("metadata", "page.txt", content_type: "text/plain")
+    end
+  end
+
   # A git capture: one file, and the commit that it holds.
   class Commit < Writes
     def archive_facts = { revision: "b" * 40, history: "continues" }

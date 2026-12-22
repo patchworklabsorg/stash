@@ -12,6 +12,8 @@ module Follows
   #      least #min_gap apart.
   #      A source that gave no fingerprint for FOLLOW_UNCHECKED_HOURS is archived when the last
   #      archive is that old. One look without an answer changes nothing.
+  #      For a page that has a text to compare, that daily archive becomes a look: FollowPageJob
+  #      captures the page, and keeps the files as a new archive only when the text changed.
   #   4. A failed last archive is tried again at most once per FOLLOW_UNCHECKED_HOURS, and after
   #      MAX_RETRIES failures in a row once a week (FAILING_EVERY) or when the source changes, so
   #      a source that always fails does not take the capture workers.
@@ -58,14 +60,31 @@ module Follows
       return stop("archive_limit") if follow.archives_count >= Follow.max_archives
 
       archive = nil
-      last = last_archive
+      last = follow.newest_archive
       fingerprint = @fingerprint
       unless running?(last)
         fingerprint = Fingerprint.for(follow) if fingerprint.equal?(NOT_READ)
         follow.fingerprint_read_at = now if fingerprint
-        archive = start_archive(fingerprint) if archive?(fingerprint, last)
+        archive = start(fingerprint, last) if archive?(fingerprint, last)
       end
       follow.update!(last_checked_at: now, next_check_at: now + (fingerprint ? Follow.look_every : [ NO_ANSWER_EVERY, Follow.look_every ].max))
+      archive
+    end
+
+    # Makes the follow's next archive. With `enqueue: false` the caller makes the captures
+    # (FollowPageJob has the files already).
+    def start_archive(fingerprint, enqueue: true)
+      archive = Archive.create!(url: follow.url, client_id: client_id, requested_by_sub: follow.requested_by_sub,
+        # Without "submission": a patch app's idempotency key would make this archive the same
+        # as the one the submission made.
+        reference: follow.reference.except("submission"), follow: follow,
+        note: "Follow #{follow.public_id}")
+      # A host that gave no answer once must not make the same refs look new at the next look.
+      fingerprint ||= follow.fingerprint if follow.watch_all?
+      forget_change
+      follow.update!(last_archive: archive, fingerprint: fingerprint, archives_count: follow.archives_count + 1)
+      ArchiveJob.perform_later(archive) if enqueue
+      Events.follow_archived(follow, archive)
       archive
     end
 
@@ -73,9 +92,13 @@ module Follows
 
     attr_reader :follow, :now
 
-    # The follow's last archive. When an admin deleted it, the newest one left.
-    def last_archive
-      follow.last_archive || follow.archives.reorder(created_at: :desc).first
+    # The new archive, or nil for a page: FollowPageJob makes one if the text changed.
+    def start(fingerprint, last)
+      return start_archive(fingerprint) unless last&.page_text
+
+      follow.page_looked_at = now
+      FollowPageJob.perform_later(follow, last)
+      nil
     end
 
     def running?(last)
@@ -91,7 +114,7 @@ module Follows
       forget_change if fingerprint
       return retry?(last, fingerprint) if self.class.failed?(last, fingerprint)
 
-      !answers? && last.created_at <= now - Follow.unchecked_every
+      !answers? && [ last.created_at, follow.page_looked_at ].compact.max <= now - Follow.unchecked_every
     end
 
     # True when the source gave a fingerprint not long ago, so a look without one is a short
@@ -156,21 +179,6 @@ module Follows
     def failing?(count, fingerprint)
       recent = follow.archives.reorder(created_at: :desc).limit(count).to_a
       self.class.failing?(recent, fingerprint, count)
-    end
-
-    def start_archive(fingerprint)
-      archive = Archive.create!(url: follow.url, client_id: client_id, requested_by_sub: follow.requested_by_sub,
-        # Without "submission": a patch app's idempotency key would make this archive the same
-        # as the one the submission made.
-        reference: follow.reference.except("submission"), follow: follow,
-        note: "Follow #{follow.public_id}")
-      # A host that gave no answer once must not make the same refs look new at the next look.
-      fingerprint ||= follow.fingerprint if follow.watch_all?
-      forget_change
-      follow.update!(last_archive: archive, fingerprint: fingerprint, archives_count: follow.archives_count + 1)
-      ArchiveJob.perform_later(archive)
-      Events.follow_archived(follow, archive)
-      archive
     end
 
     def client_id

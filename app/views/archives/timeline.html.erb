@@ -44,6 +44,12 @@
 
           <span class="text-ink-soft"><%= pluralize(follow.archives_count, "archive") %></span>
 
+          <% if (unchanged_at = follow.unchanged_since_archive_at) %>
+            <span class="text-ink-soft">
+              no change of the text on <%= time_tag unchanged_at, unchanged_at.utc.strftime("%Y-%m-%d %H:%M UTC") %>
+            </span>
+          <% end %>
+
           <% if follow.watch_all? %>
             <span class="text-ink-soft">watches every branch and tag</span>
           <% end %>

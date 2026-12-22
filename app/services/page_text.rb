@@ -1,6 +1,18 @@
 # The visible text of an archived page (page.txt, Capturers::Page), made safe to store and ready to
 # compare. The text comes from the page, so it can hold anything: it is data, and a view escapes it.
 module PageText
+  FILENAME = "page.txt".freeze
+
+  # What changes on each load of a page and says nothing about it: how long ago something was, the
+  # time of the load to the second, how long the server took, and visitor counters. The list is
+  # short on purpose: a change that it hides is not archived, and one that it misses costs a copy.
+  NOISE = Regexp.union(
+    /\b(?:\d{1,4}|an?|a few) ?(?:s|secs?|seconds?|m|mins?|minutes?|h|hrs?|hours?|d|days?|w|weeks?|mos?|months?|y|years?) ago\b/i,
+    /\bjust now\b/i,
+    /\b\d{4}-\d\d-\d\d[T ]\d\d:\d\d:\d\d(?:\.\d{1,9})?(?: ?(?:Z|UTC|GMT|[+-]\d\d:?\d\d)\b)?/,
+    /\b(?:generated|rendered|loaded|served) in \d{1,6}(?:\.\d{1,9})? ?(?:ms|milliseconds?|s|seconds?)\b/i,
+    /\b\d[\d,.]{0,15}[KM]? (?:views?|visits?|visitors?|viewers?|online)\b/i
+  )
   # A sentence of a line: it ends at a full stop with a space after it, so "$3.50" and
   # "example.org" stay whole. A piece with no end is cut at 1,000 characters.
   SENTENCE = /\S.{0,999}?(?:(?<=[.!?])(?=\s)|(?<=。)|\z)|\S.{0,999}/
@@ -21,6 +33,14 @@ module PageText
   # True for a page.txt that does not hold all of the text of its page.
   def self.cut?(text)
     text.b.end_with?(CUT_MARK)
+  end
+
+  # A string that is the same for two texts that say the same (see NOISE), or nil when there is no
+  # whole text to compare.
+  def self.fingerprint(text)
+    return if text.blank? || cut?(text)
+
+    Digest::SHA256.hexdigest(lines(clean(text).gsub(NOISE, "~")).to_a.join("\n"))
   end
 
   # The lines to compare, lazily: no blank ones, every run of spaces is one space, and a paragraph

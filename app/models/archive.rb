@@ -242,6 +242,14 @@ class Archive < CentralRecord
     attributes.slice(*SOURCE_COLUMNS)
   end
 
+  # The page.txt of an archive that is a page and nothing else, or nil. Follows::Check compares it.
+  def page_text
+    captures = current_captures.to_a
+    return unless status == "done" && captures.map(&:method_name) == [ "page" ]
+
+    captures.first.artifacts.find { |artifact| artifact.filename == PageText::FILENAME }
+  end
+
   def history_rewritten?
     history == "rewritten"
   end
