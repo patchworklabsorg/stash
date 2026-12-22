@@ -128,7 +128,8 @@ class Archive < CentralRecord
 
   # When every current capture was skipped (a URL that ends in .pdf and serves HTML), a page capture
   # of what the URL serves is still evidence. Returns the new capture, or nil when none is needed.
-  def capture_page_instead!
+  # It runs with the `priority` of the skipped capture's job.
+  def capture_page_instead!(priority: nil)
     with_lock do
       current = current_captures.to_a
       page = current.find { |capture| capture.method_name == "page" }
@@ -139,7 +140,7 @@ class Archive < CentralRecord
       attempt += 1 if page
       # GoodJob is in the same database, so the row and its job are saved together.
       captures.create!(method_name: "page", attempt: attempt, position: current.map(&:position).max + 1)
-        .tap { |capture| CaptureJob.perform_later(capture) }
+        .tap { |capture| CaptureJob.set(priority: priority).perform_later(capture) }
     end
   rescue ActiveRecord::RecordNotFound
     nil # An admin deleted the archive while a capture ran.

@@ -84,7 +84,7 @@ class CaptureJob < ApplicationJob
     capture.error_will_change!
     capture.error_code_will_change!
     capture.update!(status: status, error: error, error_code: error_code, finished_at: Time.current)
-    capture.archive.capture_page_instead! if status == "skipped"
+    capture.archive.capture_page_instead!(priority: priority) if status == "skipped"
     capture.archive.refresh_status!
   end
 end
