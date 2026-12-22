@@ -6,7 +6,9 @@ class TextDiff
   KINDS = { "-" => :removed, "+" => :added, " " => :same, "@" => :gap }.freeze
   CONTEXT = 3
   MAX_ROWS = 1_000
-  TIMEOUT = 10.seconds
+  # The most lines of each text that are compared, and the time for it: a web request waits.
+  MAX_LINES = 50_000
+  TIMEOUT = 3.seconds
 
   attr_reader :rows
 
@@ -14,7 +16,8 @@ class TextDiff
   def initialize(before, after)
     @rows = []
     @truncated = false
-    compare(PageText.lines(before), PageText.lines(after))
+    @cut = false
+    compare(first_lines(before), first_lines(after))
   end
 
   def same?
@@ -26,7 +29,18 @@ class TextDiff
     @truncated
   end
 
+  # True when a text was too long, so its end is not compared.
+  def cut?
+    @cut
+  end
+
   private
+
+  def first_lines(text)
+    lines = PageText.lines(text).first(MAX_LINES + 1)
+    @cut ||= lines.size > MAX_LINES
+    lines.first(MAX_LINES)
+  end
 
   def compare(before, after)
     return if before == after
@@ -35,7 +49,7 @@ class TextDiff
       ::File.write(::File.join(dir, "before"), before.join("\n") << "\n")
       ::File.write(::File.join(dir, "after"), after.join("\n") << "\n")
       number = 0
-      result = Capturers::Subprocess.run("diff", "-a", "-U", CONTEXT, "before", "after", chdir: dir, timeout: TIMEOUT) do |line|
+      result = Capturers::Subprocess.run("diff", "-a", "-U", CONTEXT, "before", "after", chdir: dir, timeout: TIMEOUT, network: false) do |line|
         number += 1
         # The first two lines name the files.
         add(line) if number > 2

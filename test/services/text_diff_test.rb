@@ -28,6 +28,22 @@ class TextDiffTest < ActiveSupport::TestCase
     assert_equal [ [ :removed, "-- a" ], [ :added, "@@ -1 +1 @@" ], [ :added, "++ b" ] ], rows("-- a", "@@ -1 +1 @@\n++ b")
   end
 
+  test "text in other scripts, as Active Storage gives it, is compared as it is" do
+    assert_equal [ [ :removed, "東京は晴れ" ], [ :added, "大阪は曇り" ] ], rows("東京は晴れ".b, "大阪は曇り".b)
+  end
+
+  test "a very long text is cut, and the diff says so" do
+    long = Array.new(TextDiff::MAX_LINES + 5, "line")
+    diff = TextDiff.new(long.join("\n"), (long + [ "changed" ]).join("\n"))
+    assert diff.same?
+    assert diff.cut?
+    assert_not TextDiff.new("a", "b").cut?
+  end
+
+  test "starts no egress proxy" do
+    stub_method(Capturers::EgressProxy, :env, -> { flunk "diff needs no network" }) { assert_equal 2, TextDiff.new("a", "b").rows.size }
+  end
+
   test "shows a limited number of rows" do
     diff = TextDiff.new((1..3000).map { |n| "old #{n}" }.join("\n"), (1..3000).map { |n| "new #{n}" }.join("\n"))
     assert_equal TextDiff::MAX_ROWS, diff.rows.size

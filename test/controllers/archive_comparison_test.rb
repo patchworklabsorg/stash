@@ -8,6 +8,7 @@ class ArchiveComparisonTest < ActionDispatch::IntegrationTest
     archive = create_archive_with_captures({ "page" => status }, url: url)
     archive.update_columns(created_at: at)
     capture = archive.captures.first
+    capture.update_columns(created_at: at, finished_at: at)
     add_file(capture, "screenshot", "page.png", "image/png", "png")
     add_file(capture, "metadata", "page.txt", "text/plain", text) if text
     archive
@@ -72,6 +73,43 @@ class ArchiveComparisonTest < ActionDispatch::IntegrationTest
     stub_method(TextDiff, :new, ->(*) { raise Capturers::Timeout, "slow" }) { get compare_archive_path(@new, with: @old) }
     assert_response :success
     assert_includes response.body, "could not compare the two texts"
+  end
+
+  test "a missing file costs the text and not the page" do
+    @old.artifacts.find_by!(filename: "page.txt").file.blob.then { |blob| blob.service.delete(blob.key) }
+    sign_in_as(:viewer)
+    get compare_archive_path(@new, with: @old)
+
+    assert_response :success
+    assert_select "img", count: 2
+    assert_includes response.body, "could not compare the two texts"
+  end
+
+  test "text in other scripts is shown as it is" do
+    tokyo = page_archive("東京は晴れ", at: 3.hours.ago)
+    osaka = page_archive("大阪は曇り", at: 2.hours.ago)
+    sign_in_as(:viewer)
+    get compare_archive_path(osaka, with: tokyo)
+
+    assert_select "del", text: "東京は晴れ"
+    assert_select "ins", text: "大阪は曇り"
+  end
+
+  test "a rerun that failed hides nothing, and one that worked makes the old archive the newer copy" do
+    @old.captures.create!(method_name: "page", attempt: 2, status: "failed", finished_at: 1.hour.ago)
+    sign_in_as(:viewer)
+    get compare_archive_path(@new, with: @old)
+    assert_select "del", text: "Version one"
+
+    rerun = @old.captures.create!(method_name: "page", attempt: 3, status: "done", finished_at: 1.minute.ago)
+    add_file(rerun, "metadata", "page.txt", "text/plain", "Our project\nVersion three")
+    get compare_archive_path(@new, with: @old)
+    assert_select "del", text: "Version two"
+    assert_select "ins", text: "Version three"
+
+    get timeline_archives_path(url: URL)
+    links = css_select("a").select { |link| link.text.include?("Compare with the one before") }
+    assert_equal [ compare_archive_path(@old, with: @new) ], links.map { |link| link["href"] }
   end
 
   test "only two archives of one URL compare" do

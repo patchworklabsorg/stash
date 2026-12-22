@@ -198,11 +198,12 @@ class Capturers::PageTest < ActiveSupport::TestCase
   test "text that cannot be read costs the text file and nothing else" do
     page = FakePage.new(height: 900)
     page.define_singleton_method(:evaluate) do |script, **|
-      raise Ferrum::BrowserError.new({ "message" => "no" }) if script.include?("innerText")
+      raise Ferrum::BrowserError.new({ "message" => "Target crashed" }) if script.include?("innerText")
 
       super(script)
     end
     assert_equal %w[original screenshot rendition], run_capture(page).map(&:role)
+    assert_not_includes @capture.log, "(second try)"
   end
 
   test "tries once more in a new browser when the first one dies" do

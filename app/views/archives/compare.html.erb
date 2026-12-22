@@ -11,7 +11,7 @@
   <header class="page-header">
     <div class="min-w-0">
       <h1 class="page-title break-all text-xl"><%= @archive.url %></h1>
-      <p class="page-lede">Two archives of this page, the older one on the left.</p>
+      <p class="page-lede">Two archives of this page, the older copy on the left.</p>
     </div>
   </header>
 
@@ -27,13 +27,13 @@
           <div class="min-w-0">
             <p class="sticky top-0 bg-paper py-2 text-sm font-medium">
               <%= link_to side.archive, class: "link" do %>
-                <%= time_tag side.archive.created_at, side.archive.created_at.utc.strftime("%Y-%m-%d %H:%M UTC") %>
+                <%= time_tag side.time, side.time.utc.strftime("%Y-%m-%d %H:%M UTC") %>
               <% end %>
             </p>
 
             <% if side.screenshot %>
               <%= link_to artifact_path(side.screenshot), class: "block" do %>
-                <%= image_tag artifact_path(side.screenshot), alt: "Screenshot from #{side.archive.created_at.utc.strftime("%Y-%m-%d %H:%M UTC")}", class: "w-full border border-hairline" %>
+                <%= image_tag artifact_path(side.screenshot), alt: "Screenshot from #{side.time.utc.strftime("%Y-%m-%d %H:%M UTC")}", class: "w-full border border-hairline" %>
               <% end %>
             <% else %>
               <p class="text-sm text-ink-soft">This archive has no screenshot.</p>
@@ -56,8 +56,8 @@
       <% if @comparison.without_text.any? %>
         <% @comparison.without_text.each do |side| %>
           <p class="text-sm text-ink-soft">
-            The archive from <%= side.archive.created_at.utc.strftime("%Y-%m-%d %H:%M UTC") %> has no stored text, so
-            there is nothing to compare. The page shows no text, or Stash archived it before it kept the text.
+            The archive from <%= side.time.utc.strftime("%Y-%m-%d %H:%M UTC") %> has no stored text, so there is nothing
+            to compare. The page shows no text, or Stash archived it before it kept the text.
           </p>
         <% end %>
       <% elsif @comparison.diff_failed? %>
@@ -65,7 +65,9 @@
           Stash could not compare the two texts. Download <code>page.txt</code> from each archive.
         </p>
       <% elsif @comparison.diff.same? %>
-        <p class="text-sm text-ink-soft">The text is the same in both archives.</p>
+        <p class="text-sm text-ink-soft">
+          <%= @comparison.diff.cut? ? "The part of the text that Stash compared is the same in both archives." : "The text is the same in both archives." %>
+        </p>
       <% else %>
         <div class="overflow-hidden rounded-[var(--radius-control)] border border-hairline font-mono text-xs leading-relaxed">
           <%# The text is archived content, so it is hostile. ERB escapes it: never mark it as safe. %>
@@ -80,6 +82,10 @@
             <code>page.txt</code> from each archive for the rest.
           </p>
         <% end %>
+      <% end %>
+
+      <% if @comparison.diff&.cut? %>
+        <p class="text-sm text-ink-soft">The text is very long, so Stash compared only the first part of it.</p>
       <% end %>
     </div>
   </section>

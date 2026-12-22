@@ -36,8 +36,6 @@ module Capturers
       begin
         attempts += 1
         log("Chromium: loading #{url}#{" (second try)" if attempts > 1}")
-        # Text from a first try would not belong to the files of the second one.
-        FileUtils.rm_f(path("page.txt"))
         with_browser { |browser| capture_in(browser) }
       rescue Ferrum::Error => e
         # A heavy page can take the browser or its renderer down once. One more try, in a new
@@ -85,14 +83,14 @@ module Capturers
       self.class.sleep_for(SETTLE)
       freeze(page)
 
-      log("saving the text (#{elapsed}s)")
-      write_text(page)
       log("saving the MHTML (#{elapsed}s)")
       page.mhtml(path: path("page.mhtml"))
       log("saving the screenshot (#{elapsed}s)")
       screenshot(page, height)
       log("saving the PDF (#{elapsed}s)")
       page.pdf(path: path("page.pdf"), format: :A4, print_background: true)
+      log("saving the text (#{elapsed}s)")
+      write_text(page)
       log("saving the view (#{elapsed}s)")
       write_view(page)
       log("done (#{elapsed}s)")
@@ -235,16 +233,15 @@ module Capturers
       })()
     JS
 
-    # A page with no text (a canvas, an image) gets no page.txt. A failure costs this file only.
+    # A page with no text (a canvas, an image) gets no page.txt. The MHTML, PNG and PDF are written
+    # by now, so any failure, a crash too, costs this file (and the view) and nothing else.
     def write_text(page)
       text = PageText.clean(page.evaluate(VISIBLE_TEXT)).first(TEXT_LIMIT)
       return log("no text: the page shows none") if text.empty?
 
       ::File.write(path("page.txt"), text)
-      log("text: #{text.length} characters")
+      log("text: #{text.length} characters#{", cut at the limit" if text.length == TEXT_LIMIT}")
     rescue Ferrum::Error => e
-      raise if crashed?(e)
-
       log("no text: #{e.message.to_s.first(120)}")
     end
 

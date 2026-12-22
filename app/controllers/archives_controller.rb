@@ -25,7 +25,7 @@ class ArchivesController < ApplicationController
     @readme = readme_of(@repository)
   end
 
-  # This archive and another one of the same URL (`with`), the older one on the left.
+  # This archive and another one of the same URL (`with`), the older copy on the left.
   def compare
     authorize @archive, :show?
     other = Archive.find_by_public_param!(params[:with])
@@ -146,11 +146,11 @@ class ArchivesController < ApplicationController
     nil
   end
 
-  # For each archive with a page copy: the archive before it that has one, by archive id. The
-  # archives come newest first. The captures stay out of memory: their logs can be large.
+  # For each archive with a page copy: the archive with the copy before it, by archive id.
   def page_before(archives)
-    with_page = Capture.latest.where(archive_id: archives.map(&:id), method_name: "page", status: "done").pluck(:archive_id).to_set
-    archives.select { |archive| with_page.include?(archive.id) }.each_cons(2).to_h { |archive, before| [ archive.id, before ] }
+    times = PageComparison.times(archives)
+    archives.select { |archive| times.key?(archive.id) }.sort_by { |archive| times[archive.id] }
+      .each_cons(2).to_h { |before, archive| [ archive.id, before ] }
   end
 
   def set_archive
