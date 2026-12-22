@@ -44,6 +44,12 @@ class RepositoryMarkdownTest < ActiveSupport::TestCase
     assert_not_includes html, "a note"
   end
 
+  test "keeps a plain < in raw HTML, and a number that is not a character" do
+    assert_includes RepositoryMarkdown.call("<p>if x < 5 and y > 3</p>"), "if x &lt; 5 and y &gt; 3"
+    assert_includes RepositoryMarkdown.call('x <img alt="a &#xDFFF;">'), "[image: a "
+    assert_includes RepositoryMarkdown.call("<p>b &#xD800;</p>"), "<p>b "
+  end
+
   # An HTML parser opens each of the 390 tags again in every paragraph: 19 KB took 5 GB. So the test
   # looks at what the parser gets, and never gives it the tags: a fault must not fill the memory.
   test "raw HTML never reaches the HTML parser" do

@@ -12,6 +12,9 @@ class RepositoryFiles
   # One page of a directory shows this many directories and this many files.
   MAX_ROWS = 1000
 
+  # The longest path a symbolic link can hold on Linux. Pathname needs minutes for a megabyte.
+  MAX_LINK_BYTES = 4096
+
   # The README names that the archive page shows, best first.
   README = /\Areadme(\.(?:md|markdown|mdown|mkd|txt|rst|adoc|org))?\z/i
   MARKDOWN = /\.(?:md|markdown|mdown|mkd)\z/i
@@ -96,7 +99,7 @@ class RepositoryFiles
     item = readme or return
     entry = entry(item.name) or return
     content = read(entry, limit:)
-    return [ item, content ] if !entry.symlink? || content.include?("\0")
+    return [ item, content ] if !entry.symlink? || content.bytesize > MAX_LINK_BYTES || content.include?("\0")
 
     root = item.name.partition("/").first
     target = Pathname.new(File.join("/", content)).cleanpath.to_s.delete_prefix("/")

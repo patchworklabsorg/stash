@@ -199,6 +199,18 @@ class RepositoryFilesControllerTest < ActionDispatch::IntegrationTest
     end
   end
 
+  test "a README link that is too long for a path is not followed" do
+    target = "./" * 2045 + "docs/guide.md"
+    files = { "README.md" => target, "docs/guide.md" => "# Guide" }
+    sign_in_as(:viewer)
+
+    get capture_readme_path(create_repository_capture(files, zip: zip_with_link(files, "README.md")))
+
+    assert_response :success
+    assert_select "h1", count: 0
+    assert_includes css_select("body").text, "docs/guide.md"
+  end
+
   test "a symbolic link with the name of an image is shown as the path it holds" do
     files = { "logo.png" => "assets/logo.png" }
     capture = create_repository_capture(files, zip: zip_with_link(files, "logo.png"))

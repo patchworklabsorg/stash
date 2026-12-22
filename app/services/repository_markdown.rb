@@ -29,6 +29,9 @@ class RepositoryMarkdown
   UNREADABLE_HTML = %r{<!--.*?(?:-->|\z)|<(script|style|template|svg|math|iframe|object|title)\b.*?(?:</\1\s*>|\z)}mi
   LINE_END_HTML = %r{<br\s*/?>|</(?:p|div|h[1-6]|li|tr|summary)\s*>}i
 
+  # Only what can be a tag: the "<" in "x < 5" is text.
+  ANY_TAG = %r{</?[a-z][^<>]*>|<[!?][^<>]*>}i
+
   class << self
     def call(markdown)
       return nil if markdown.bytesize > MAX_BYTES
@@ -39,7 +42,7 @@ class RepositoryMarkdown
         html = document.to_html(options: OPTIONS, plugins: { syntax_highlighter: nil })
         sanitize(html) if html.bytesize <= MAX_HTML_BYTES
       end
-    rescue Commonmarker::NestingDepthExceededError, Regexp::TimeoutError, Timeout::Error, ArgumentError => e
+    rescue Commonmarker::NestingDepthExceededError, Regexp::TimeoutError, Timeout::Error, ArgumentError, EncodingError => e
       Rails.logger.warn("readme: not rendered (#{e.class}: #{e.message})")
       nil
     end
@@ -59,7 +62,7 @@ class RepositoryMarkdown
 
     def text_of(html)
       text = html.gsub(UNREADABLE_HTML, "").gsub(/<img\b[^<>]*>/i) { |tag| image_text(tag[/\salt\s*=\s*"([^"]*)"/i, 1] || tag[/\salt\s*=\s*'([^']*)'/i, 1]) }
-      unescape(text.gsub(LINE_END_HTML, "\n").gsub(/<[^<>]*>/, ""))
+      unescape(text.gsub(LINE_END_HTML, "\n").gsub(ANY_TAG, ""))
     end
 
     # CGI knows &amp;, &lt;, &gt;, &quot; and the numbers. The table of Nokogiri has the other names.
@@ -68,7 +71,8 @@ class RepositoryMarkdown
         code = Nokogiri::HTML4::NamedCharacters[$1] unless %w[amp lt gt quot].include?($1)
         code ? [ code ].pack("U") : entity
       end
-      CGI.unescapeHTML(text)
+      # A number can name half of a character (&#xD800;), which is not valid text.
+      CGI.unescapeHTML(text).scrub
     end
 
     def image_text(alt)
