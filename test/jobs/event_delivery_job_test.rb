@@ -74,12 +74,32 @@ class EventDeliveryJobTest < ActiveJob::TestCase
     assert_includes delivery.last_error, "169.254.169.254"
   end
 
-  test "an event of an app whose endpoint is gone is cancelled and never sent" do
+  test "an event of an app whose endpoint is gone is not sent, and waits for a corrected setting" do
+    stub_request(:post, EVENTS_URL).to_return(status: 200)
     delivery = create_delivery
 
-    assert_no_enqueued_jobs { EventDeliveryJob.perform_now(delivery) }
-
-    assert_equal "cancelled", delivery.reload.state
+    assert_enqueued_jobs(1) { EventDeliveryJob.perform_now(delivery) }
+    assert_equal "pending", delivery.reload.state
     assert_not_requested :post, EVENTS_URL
+
+    with_event_endpoint { perform_enqueued_jobs }
+    assert_equal "delivered", delivery.reload.state
+  end
+
+  test "a database error after the answer tries again" do
+    stub_request(:post, EVENTS_URL).to_return(status: 500)
+    delivery = create_delivery
+    delivery.define_singleton_method(:record_attempt!) { |**| raise ActiveRecord::ConnectionFailed }
+
+    with_event_endpoint { assert_enqueued_jobs(1, only: EventDeliveryJob) { EventDeliveryJob.perform_now(delivery) } }
+  end
+
+  test "a database error while the delivery loads tries again" do
+    job = EventDeliveryJob.new(create_delivery)
+    data = job.serialize
+
+    stub_method(GlobalID::Locator, :locate, ->(*) { raise ActiveRecord::ConnectionFailed }) do
+      assert_enqueued_jobs(1, only: EventDeliveryJob) { ActiveJob::Base.execute(data) }
+    end
   end
 end

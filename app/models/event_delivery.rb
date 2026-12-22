@@ -4,7 +4,6 @@
 #   pending    not delivered yet; the job tries again at next_attempt_at
 #   delivered  the patch app answered 2xx
 #   failed     the last try failed, about a day after the change
-#   cancelled  the environment has no endpoint for the client_id any more
 #
 # The row names the client_id and never the endpoint, so the sender always takes the URL and the
 # secret from the environment. `body` is the exact JSON that is sent, so every try has the same
@@ -15,7 +14,7 @@ class EventDelivery < CentralRecord
   set_public_id_prefix "evt"
 
   EVENTS = %w[archive.finished follow.archived follow.stopped].freeze
-  STATES = %w[pending delivered failed cancelled].freeze
+  STATES = %w[pending delivered failed].freeze
   # The wait after each failed try: 9 tries in about 23 hours.
   WAITS = [ 1.minute, 5.minutes, 15.minutes, 1.hour, 2.hours, 4.hours, 8.hours, 8.hours ].freeze
   GIVE_UP_AFTER = 1.day

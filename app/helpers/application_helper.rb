@@ -15,8 +15,7 @@ module ApplicationHelper
     "skipped" => :outline,
     "failed" => :danger,
     "pending" => :info,
-    "delivered" => :success,
-    "cancelled" => :outline
+    "delivered" => :success
   }.freeze
 
   def status_badge(status)

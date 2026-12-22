@@ -162,7 +162,7 @@ flowchart LR
 **The one exception.** Patch apps are on the private network, and Stash sends them events. `Events::Sender` is the only code that connects to a private address of a patch app on purpose. It does not change the guard's rule for captures:
 
 - The URL comes from the environment only (`Events::Endpoints`). No URL from a request, a database row or archived content reaches the sender. The delivery row names the `client_id`, not the endpoint.
-- Every address of the host must be public or in 10/8, 172.16/12, 192.168/16, 100.64/10 or fc00::/7. Loopback, link-local (the cloud metadata services) and the other special ranges stay refused. Plain `http` is for those private ranges only.
+- Every address of the host must be public or in 10/8, 172.16/12, 192.168/16, 100.64/10 or fc00::/7. Loopback, link-local, the cloud metadata services and the other special ranges stay refused. Plain `http` is for those private ranges only.
 - It connects to the address that it checked, never through a proxy, and follows no redirect. It reads only the status code, so no answer from the private network is stored or shown.
 - An archive or a follow of a configured private endpoint is still refused with `private_address`.
 
@@ -300,7 +300,7 @@ sequenceDiagram
 - **The endpoint is a setting, never a parameter.** A callback URL in the API would let a caller make Stash send requests to an address of its choice, on a network that `NetworkGuard` keeps closed. So each `client_id` has its URL and secret in the env file (`deploy.md`). A `client_id` without them gets nothing: no row, no job.
 - **Once for each change.** The archive and the follow change on a locked row, and the delivery row and its job commit with the change. Two captures that end together give one event, and a change that rolls back gives none. The delivery itself is at least once: when a worker stops between the answer and the update, the event goes out again with the same id.
 - **The body holds ids and states.** No URL, note, reference or member data leaves Stash in an event.
-- **A patch app that is down delays nothing.** `EventDeliveryJob` has its own queue with one thread in the worker, apart from the captures (`config/initializers/good_job.rb`).
+- **A patch app that is down delays no archive.** `EventDeliveryJob` has its own queue with one thread in the worker, apart from the captures (`config/initializers/good_job.rb`). The patch apps share that thread, so an app that does not answer can delay the events of another app by 10 seconds for each try. That is enough for one or two apps.
 - **The log.** `EventDelivery` keeps the state, the number of tries, and the last status code or error. Admins see it at `/admin/events`, with the settings that are wrong (the names of the variables, never a value).
 
 ## Storage

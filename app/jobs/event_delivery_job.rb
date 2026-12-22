@@ -6,17 +6,14 @@
 # does not answer never holds a capture thread, and a long capture never holds an event.
 class EventDeliveryJob < ApplicationJob
   queue_as :events
-  discard_on ActiveJob::DeserializationError
+  # A database error outside #attempt must not leave the event pending with no job. Active Job
+  # wraps one that happens while it loads the delivery in a DeserializationError.
+  retry_on ActiveJob::DeserializationError, ActiveRecord::ActiveRecordError, wait: 1.minute, attempts: 10
 
   def perform(delivery)
     return unless delivery.pending?
 
-    endpoint = Events::Endpoints.for(delivery.client_id)
-    if endpoint.nil?
-      return delivery.update!(state: "cancelled", next_attempt_at: nil, last_error: "no endpoint is configured for this client_id")
-    end
-
-    code, error = attempt(endpoint, delivery)
+    code, error = attempt(delivery)
     EventDelivery.transaction do
       delivery.record_attempt!(code: code, error: error)
       retry_job(wait_until: delivery.next_attempt_at) if delivery.pending?
@@ -25,8 +22,12 @@ class EventDeliveryJob < ApplicationJob
 
   private
 
-  # Any error is a failed try: a bug here must not leave the delivery pending with no job.
-  def attempt(endpoint, delivery)
+  # Any error is a failed try. So is an endpoint that is gone: a wrong setting that is corrected
+  # within the day loses no event.
+  def attempt(delivery)
+    endpoint = Events::Endpoints.for(delivery.client_id)
+    return [ nil, "no endpoint is configured for this client_id" ] unless endpoint
+
     [ Events::Sender.post(endpoint, delivery), nil ]
   rescue Events::Sender::Refused => e
     [ nil, e.message ]

@@ -69,8 +69,7 @@ EVENTS_KRATER_SECRET=YOUR_SIGNING_SECRET_HERE
 - `SECRET` is a random string of at least 32 characters, one for each app (`openssl rand -hex 32`). The app has the same value. To change it, change both: Stash signs each try with the present value.
 - **Staging has its own endpoints and secrets.** Never put a production app in the staging file, or the reverse. With different secrets, an event that goes to the wrong environment fails its signature check.
 - The web container and the worker both need the variables: a follow that stops through the API makes its event in the web process.
-- An entry that is wrong is left out, and that app gets no events. The boot log and `/admin/events` name the variable to fix.
-- When you remove an app, its waiting events become `cancelled` at their next try.
+- An entry that is wrong is left out, and changes make no events for that app. The boot log and `/admin/events` name the variable to fix. Events that already wait are tried again for about a day, so a quick correction loses none of them.
 
 ## What the infra module must provide
 

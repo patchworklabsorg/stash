@@ -57,7 +57,7 @@ module Events
     def valid_url?(url)
       uri = URI.parse(url)
       uri.is_a?(URI::HTTP) && uri.host.present? && uri.userinfo.nil? && uri.fragment.nil?
-    rescue URI::InvalidURIError
+    rescue URI::Error
       false
     end
     private_class_method :valid_url?

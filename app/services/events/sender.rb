@@ -8,8 +8,8 @@ module Events
   #
   #   - The URL comes from an Events::Endpoint, that is, from the environment. No URL from a
   #     request, a database row or archived content reaches this class.
-  #   - The address must be public or in PRIVATE_NETWORKS. Loopback, link-local (the cloud
-  #     metadata services) and the other special ranges stay refused.
+  #   - The address must be public or in PRIVATE_NETWORKS. Loopback, link-local, the
+  #     cloud metadata services and the other special ranges stay refused.
   #   - The connection goes to the address that was checked, never through a proxy, and a
   #     redirect is not followed.
   #   - Plain http is for the private network only.
@@ -21,6 +21,8 @@ module Events
     # RFC 1918, the tailnet (CGNAT) and the IPv6 unique local addresses.
     PRIVATE_NETWORKS = %w[10.0.0.0/8 172.16.0.0/12 192.168.0.0/16 100.64.0.0/10 fc00::/7]
       .map { |range| IPAddr.new(range) }.freeze
+    # Cloud metadata services inside those ranges: AWS and Google over IPv6, and Alibaba.
+    METADATA = %w[fd00:ec2::254 fd20:ce::254 100.100.100.200].map { |ip| IPAddr.new(ip) }.freeze
     # Of the whole call: DNS, connect, TLS, the request and the status line.
     TIMEOUT = 10
     CONNECT_TIMEOUT = 3
@@ -93,7 +95,7 @@ module Events
 
     def self.private_network?(address)
       ip = IPAddr.new(address)
-      PRIVATE_NETWORKS.any? { |range| range.family == ip.family && range.include?(ip) }
+      METADATA.exclude?(ip) && PRIVATE_NETWORKS.any? { |range| range.family == ip.family && range.include?(ip) }
     end
     private_class_method :private_network?
   end

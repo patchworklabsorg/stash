@@ -40,7 +40,7 @@ class Events::SenderTest < ActiveSupport::TestCase
   end
 
   test "loopback, link-local and the other special addresses stay refused" do
-    %w[127.0.0.1 ::1 169.254.169.254 fe80::1 0.0.0.0 :: 224.0.0.1 192.0.2.1 ::ffff:10.0.0.1 ::ffff:127.0.0.1].each do |ip|
+    %w[127.0.0.1 ::1 169.254.169.254 fe80::1 0.0.0.0 :: 224.0.0.1 192.0.2.1 100.100.100.200 fd00:ec2::254 fd20:ce::254 ::ffff:10.0.0.1 ::ffff:127.0.0.1].each do |ip|
       assert_raises(Events::Sender::Refused, ip) { post_to("https://krater.example/events", addresses: [ ip ]) }
       assert_raises(Events::Sender::Refused, ip) { post_to("https://krater.example/events", addresses: [ "10.0.0.5", ip ]) }
     end

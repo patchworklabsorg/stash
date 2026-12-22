@@ -28,6 +28,7 @@ class Events::EndpointsTest < ActiveSupport::TestCase
       { client_id: "stash" } => "EVENTS_KRATER_CLIENT_ID",
       { url: "" } => "EVENTS_KRATER_URL",
       { url: "ftp://krater.example/x" } => "EVENTS_KRATER_URL",
+      { url: "mailto:krater" } => "EVENTS_KRATER_URL",
       { url: "https://user:hunter2@krater.example/x" } => "EVENTS_KRATER_URL",
       { url: "https://krater.example/x y" } => "EVENTS_KRATER_URL",
       { secret: "hunter2" } => "EVENTS_KRATER_SECRET"
