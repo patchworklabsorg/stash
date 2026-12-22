@@ -32,15 +32,11 @@
           <%= badge follow.state, tone: follow.active? ? :success : :neutral %>
           <code class="code-chip"><%= follow.public_id %></code>
 
-          <span>
-            by <%= follow.owner == Follow::STASH_OWNER ? "Stash" : "app" %>
-            <code class="code-chip"><%= follow.owner == Follow::STASH_OWNER ? follow.requested_by_sub : follow.owner %></code>
-          </span>
+          <span><%= follow_owner(follow) %></span>
 
           <span class="text-ink-soft">
             <% if follow.active? %>
-              until <%= time_tag follow.ends_at, follow.ends_at.utc.strftime("%Y-%m-%d") %>, next look
-              <%= time_tag follow.next_check_at, follow.next_check_at.utc.strftime("%Y-%m-%d %H:%M UTC") %>
+              <%= follow_schedule(follow) %>
             <% else %>
               <%= follow.stop_reason.to_s.tr("_", " ") %> <%= time_tag follow.stopped_at, follow.stopped_at.utc.strftime("%Y-%m-%d") %>
             <% end %>
@@ -65,25 +61,7 @@
       <% end %>
 
       <% if policy(Follow).create? && @follows.none? { |f| f.active? && f.owner == Follow::STASH_OWNER } %>
-        <%= form_with url: follows_path, class: "flex flex-wrap items-end gap-2" do |form| %>
-          <%= form.hidden_field :url, value: @url %>
-
-          <div class="field-group">
-            <%= form.label :ends_on, "Follow until", class: "field-label" %>
-            <%= form.date_field :ends_on, value: (Date.current + Follow.default_length).iso8601, min: Date.tomorrow.iso8601, max: (Date.current + Follow.max_length - 1.day).iso8601, required: true, class: "field" %>
-          </div>
-
-          <% if Capturers::Router.kind_for(@url) == "repo" %>
-            <div class="field-group">
-              <%= form.label :watch, "Archive again when", class: "field-label" %>
-              <%= form.select :watch, options_for_select([ [ "the default branch changes", "default" ], [ "any branch or tag changes", "all" ] ], @follows.find { |f| f.owner == Follow::STASH_OWNER }&.watch), {}, class: "field" %>
-            </div>
-          <% end %>
-
-          <%= form.button type: :submit, class: "btn btn-primary" do %>
-            <%= icon(:refresh_cw) %>Follow
-          <% end %>
-        <% end %>
+        <%= render "follow_form", url: @url, watch: @follows.find { |f| f.owner == Follow::STASH_OWNER }&.watch %>
       <% end %>
     </div>
   </section>

@@ -1,22 +1,18 @@
-# Starts and stops follows from the timeline page. FollowPolicy holds the rules. A follow that an
-# archivist starts belongs to Stash (Follow::STASH_OWNER).
+# Starts follows from the timeline page and the archive page, and stops them from the timeline page.
+# FollowPolicy holds the rules. A follow that an archivist starts belongs to Stash
+# (Follow::STASH_OWNER).
 class FollowsController < ApplicationController
   def create
     url = params[:url].to_s
     authorize Follow
-    ends_at = ends_on
-    return redirect_to timeline_archives_path(url: url), alert: "Pick the day the follow ends." unless ends_at
+    ends_at = Follow.ends_at_for(params[:ends_on])
+    return back_to(url, alert: "Pick the day the follow ends.") unless ends_at
 
     follow, = Follow.start!(url: url, owner: Follow::STASH_OWNER, ends_at: ends_at,
       watch: params[:watch], requested_by_sub: current_user.sub)
-    if follow.active?
-      redirect_to timeline_archives_path(url: url), notice: "Following #{url}."
-    else
-      redirect_to timeline_archives_path(url: url),
-        alert: "Stash's follow of this URL made #{Follow.max_archives} archives, the most one follow can make, so it stays stopped."
-    end
+    back_to(url, **(follow.active? ? { notice: "Following #{url}." } : { alert: Follows::Watch.limit_reached }))
   rescue ActiveRecord::RecordInvalid => e
-    redirect_to timeline_archives_path(url: url), alert: "Could not follow: #{e.record.errors.full_messages.to_sentence}."
+    back_to(url, alert: "Could not follow: #{e.record.errors.full_messages.to_sentence}.")
   end
 
   def destroy
@@ -40,11 +36,8 @@ class FollowsController < ApplicationController
 
   private
 
-  # The end of the day the form names, at most FOLLOW_MAX_DAYS from now, or nil when the form
-  # names no day.
-  def ends_on
-    [ Date.iso8601(params[:ends_on].to_s).end_of_day, Follow.max_length.from_now - 1.minute ].min
-  rescue Date::Error
-    nil
+  # The page the form was on: the timeline or the archive page.
+  def back_to(url, **flash)
+    redirect_back_or_to timeline_archives_path(url: url), allow_other_host: false, **flash
   end
 end

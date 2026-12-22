@@ -18,14 +18,14 @@ module UrlNormalizer
     uri.path = uri.path.chomp("/") if uri.path.length > 1
     uri.path = "/" if uri.path.empty?
     uri.to_s
-  rescue URI::InvalidURIError
+  rescue URI::Error
     url.to_s.strip
   end
 
   def self.host(url)
     uri = URI.parse(url.to_s.strip)
     uri.host&.downcase
-  rescue URI::InvalidURIError
+  rescue URI::Error
     nil
   end
 

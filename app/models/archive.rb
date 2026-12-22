@@ -305,7 +305,7 @@ class Archive < CentralRecord
   def url_is_http
     uri = URI.parse(url.to_s)
     errors.add(:url, "must be an http or https URL") unless uri.is_a?(URI::HTTP) && uri.host.present?
-  rescue URI::InvalidURIError
+  rescue URI::Error
     errors.add(:url, "is not a valid URL")
   end
 end

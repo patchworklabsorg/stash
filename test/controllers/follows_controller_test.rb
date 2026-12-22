@@ -127,6 +127,18 @@ class FollowsControllerTest < ActionDispatch::IntegrationTest
     assert_equal "requested", follow.reload.stop_reason
   end
 
+  test "a follow from the archive page goes back to that page, and never to another site" do
+    archive = create_archive(url: URL)
+    sign_in_as(:archivist)
+    params = { url: URL, ends_on: 30.days.from_now.to_date.iso8601 }
+
+    post follows_path, params: params, headers: { "Referer" => archive_url(archive) }
+    assert_redirected_to archive_path(archive)
+
+    post follows_path, params: params, headers: { "Referer" => "https://example.org/" }
+    assert_redirected_to timeline_archives_path(url: URL)
+  end
+
   test "the last day the form offers is accepted, and a form with no day is refused" do
     create_archive(url: URL)
     sign_in_as(:archivist)

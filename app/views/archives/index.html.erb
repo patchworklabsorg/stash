@@ -94,6 +94,10 @@
                 <td class="max-w-md">
                   <%= link_to archive.url, archive, class: "link-quiet font-medium block truncate", title: archive.url %>
 
+                  <% if @followed.include?(archive.normalized_url) %>
+                    <%= badge "followed", tone: :success, icon: :refresh_cw, title: "Stash archives this URL again until its follow ends" %>
+                  <% end %>
+
                   <% if archive.note.present? %>
                     <span class="table-sub truncate"><%= archive.note %></span>
                   <% end %>

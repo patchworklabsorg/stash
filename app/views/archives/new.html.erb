@@ -7,18 +7,20 @@
   <% end %>
 
   <%# Without Turbo: the answer to a list is a page (200), and Turbo takes only a redirect or an error. %>
-  <%= form_with model: @archive, class: "space-y-6", data: { turbo: false } do |form| %>
+  <%= form_with model: @archive, class: "space-y-6", data: { turbo: false, controller: "follow-offer", follow_offer_url_value: new_archive_path } do |form| %>
     <%= form_errors(@archive) %>
 
     <div class="card">
       <div class="card-body form-grid">
         <div class="field-group">
           <%= form.label :url, "URLs", class: "field-label" %>
-          <%= form.text_area :url, rows: 4, required: true, placeholder: "https://", class: "field", autofocus: true, autocapitalize: "off", spellcheck: false, aria: { describedby: "url_hint" } %>
+          <%= form.text_area :url, rows: 4, required: true, placeholder: "https://", class: "field", autofocus: true, autocapitalize: "off", spellcheck: false, aria: { describedby: "url_hint" }, data: { follow_offer_target: "url", action: "follow-offer#refresh" } %>
 
           <p class="field-hint" id="url_hint">
             One URL on each line, at most <%= ArchiveBatch::LIMIT %>. The note and the project go on all of them.
           </p>
+
+          <%= render "follow_offer", form: form, **@follow_offer %>
         </div>
 
         <div class="field-group">

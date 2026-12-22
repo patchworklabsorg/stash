@@ -5,6 +5,7 @@ class Api::V1::ArchivesControllerTest < ActionDispatch::IntegrationTest
   include FakeWeave
 
   TOKEN = "patch-app-token".freeze
+  REPO = "https://github.com/someone/project".freeze
 
   def post_archive(token: TOKEN, **body)
     post api_v1_archives_path, params: body.to_json,
@@ -82,6 +83,91 @@ class Api::V1::ArchivesControllerTest < ActionDispatch::IntegrationTest
       post_archive(url: "https://example.org/p", reference: { submission: "sub_2" })
       assert_response :created
     end
+  end
+
+  # One POST with a token of the client `client_id`. Returns the body.
+  def post_as(client_id, **body)
+    with_fake_weave do
+      stub_introspection(token: TOKEN, scope: "stash", client_id: client_id)
+      post_archive(**body)
+    end
+    response.parsed_body
+  end
+
+  test "a follow in the same call belongs to the caller, and the second call leaves it as it is" do
+    ends_at = 30.days.from_now.change(usec: 0)
+    request = { url: REPO, reference: { project: "prj_1", submission: "sub_1" }, follow: { ends_at: ends_at.iso8601, watch: "all" } }
+
+    body = post_as("krater", **request)
+
+    assert_response :created
+    assert_equal Archive.sole.public_id, body["id"]
+    follow = Follow.sole
+    assert_equal "krater", follow.owner
+    assert_equal "prj_1", follow.reference_key
+    assert_equal ends_at, follow.ends_at
+    assert follow.watch_all?
+    assert_equal follow.public_id, body["follow"]["id"]
+    assert_equal "active", body["follow"]["state"]
+
+    follow.stop!("requested")
+    assert_no_enqueued_jobs { body = post_as("krater", **request, follow: {}) }
+
+    assert_response :ok
+    assert_equal Archive.sole.public_id, body["id"]
+    assert_equal follow.public_id, body["follow"]["id"]
+    assert_equal "stopped", body["follow"]["state"]
+    assert_equal ends_at, Follow.sole.ends_at
+  end
+
+  test "a second call that asks for a follow for the first time starts it" do
+    request = { url: REPO, reference: { submission: "sub_1" } }
+    body = post_as("krater", **request)
+    assert_not body.key?("follow")
+    assert_equal 0, Follow.count
+
+    body = post_as("krater", **request, follow: {})
+
+    assert_response :ok
+    assert_equal Follow.sole.public_id, body["follow"]["id"]
+    assert_in_delta 90.days.from_now, Follow.sole.ends_at, 5
+    assert_equal 1, Archive.count
+  end
+
+  test "a bad follow or a bad URL is 422 and saves nothing" do
+    [ true, { ends_at: "next week" }, { ends_at: 5 }, { watch: "some" }, { ends_at: 1.day.ago.iso8601 }, { ends_at: 2.years.from_now.iso8601 } ].each do |follow|
+      body = post_as("krater", url: REPO, follow: follow)
+
+      assert_response :unprocessable_content, follow.inspect
+      assert_equal "invalid", body["error"]
+    end
+    post_as("krater", url: "http://localhost/x", follow: {})
+    assert_response :unprocessable_content
+
+    assert_equal 0, Archive.count
+    assert_equal 0, Follow.count
+  end
+
+  test "an archive that cannot be saved leaves no follow" do
+    looks = 0
+
+    # The host resolves to a private address from the last look on: the one of the save.
+    stub_method(NetworkGuard, :private_host?, ->(_url) { (looks += 1) > 3 }) { post_as("krater", url: REPO, follow: {}) }
+
+    assert_response :unprocessable_content
+    assert_equal 4, looks
+    assert_equal 0, Archive.count
+    assert_equal 0, Follow.count
+  end
+
+  test "a client that cannot own a follow gets 403 for one, and can archive without it" do
+    body = post_as(Follow::STASH_OWNER, url: REPO, follow: {})
+    assert_response :forbidden
+    assert_equal "client_not_allowed", body["error"]
+    assert_equal 0, Archive.count
+
+    post_as(Follow::STASH_OWNER, url: REPO)
+    assert_response :created
   end
 
   test "an invalid URL is 422" do

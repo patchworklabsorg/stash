@@ -8,6 +8,8 @@ module Api
     #   GET    /api/v1/follows?url=...   the follows of a URL
     #   DELETE /api/v1/follows/:id       stop a follow (the owner only)
     class FollowsController < BaseController
+      include FollowRequests
+
       MAX_BODY_BYTES = 16.kilobytes
 
       def index
@@ -30,16 +32,14 @@ module Api
         return render json: { error: "client_not_allowed" }, status: :forbidden unless owner_allowed?
 
         body = parse_body
-        ends_at = parse_time(body["ends_at"])
-        if body["ends_at"].present? && ends_at.nil?
-          return render json: { error: "invalid", details: [ "Ends at is not an ISO 8601 time" ] }, status: :unprocessable_content
-        end
-
+        ends_at = parse_ends_at(body["ends_at"])
         follow, created = Follow.start!(url: body["url"].to_s, owner: current_client_id,
           reference: body["reference"].is_a?(Hash) ? body["reference"] : {}, ends_at: ends_at, watch: body["watch"])
         render json: FollowSerializer.new(follow).as_json, status: created ? :created : :ok
+      rescue BadEndTime => e
+        render_invalid([ e.message ])
       rescue ActiveRecord::RecordInvalid => e
-        render json: { error: "invalid", details: e.record.errors.full_messages }, status: :unprocessable_content
+        render_invalid(e.record.errors.full_messages)
       end
 
       def destroy
@@ -53,26 +53,11 @@ module Api
 
       private
 
-      # A follow belongs to the caller's client_id. A token without one ("unknown") would share
-      # its follows with every other such token, and "stash" is the owner of the archivists'
-      # follows.
-      def owner_allowed?
-        [ "unknown", Follow::STASH_OWNER ].exclude?(current_client_id)
-      end
-
       def parse_body
         value = JSON.parse(request.raw_post.to_s)
         value.is_a?(Hash) ? value : {}
       rescue JSON::ParserError
         {}
-      end
-
-      def parse_time(value)
-        return nil unless value.is_a?(String) && value.present?
-
-        Time.iso8601(value)
-      rescue ArgumentError
-        nil
       end
     end
   end

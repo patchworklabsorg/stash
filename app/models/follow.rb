@@ -42,6 +42,8 @@ class Follow < CentralRecord
   before_validation :normalize
 
   scope :active, -> { where(stopped_at: nil) }
+  # Active, and not past its end time. A follow past it stays active until its next look stops it.
+  scope :watching, -> { active.where(ends_at: Time.current..) }
   scope :due, ->(now = Time.current) { active.where(next_check_at: ..now) }
   scope :for_url, ->(url) { where(normalized_url: UrlNormalizer.call(url)) }
 
@@ -64,6 +66,14 @@ class Follow < CentralRecord
   def self.max_length = ENV.fetch("FOLLOW_MAX_DAYS", 365).to_i.days
   def self.max_archives = ENV.fetch("FOLLOW_MAX_ARCHIVES", 100).to_i
 
+  # When a follow ends that a person asked for by day: the end of that day, at most
+  # FOLLOW_MAX_DAYS from now. Nil when the value is not a day.
+  def self.ends_at_for(day)
+    [ Date.iso8601(day.to_s).end_of_day, max_length.from_now - 1.minute ].min
+  rescue ArgumentError # Date::Error, or a string that is too long
+    nil
+  end
+
   # The project a reference names, as the key of the unique index. A follow per owner, URL and
   # project: two projects that link the same repository get a follow each.
   def self.reference_key_from(reference)
@@ -79,7 +89,9 @@ class Follow < CentralRecord
   def self.start!(url:, owner:, reference: {}, ends_at: nil, watch: nil, requested_by_sub: nil, now: Time.current)
     reference = reference.is_a?(Hash) ? reference : {}
     ends_at ||= now + default_length
-    transaction do
+    # A caller can start a follow inside its own transaction: the savepoint keeps that one usable
+    # for the retry below.
+    transaction(requires_new: true) do
       follow = find_or_initialize_by(owner: owner, normalized_url: UrlNormalizer.call(url),
         reference_key: reference_key_from(reference))
       created = follow.new_record?
@@ -172,7 +184,7 @@ class Follow < CentralRecord
   def url_is_http
     uri = URI.parse(url.to_s)
     errors.add(:url, "must be an http or https URL") unless uri.is_a?(URI::HTTP) && uri.host.present?
-  rescue URI::InvalidURIError
+  rescue URI::Error
     errors.add(:url, "is not a valid URL")
   end
 end

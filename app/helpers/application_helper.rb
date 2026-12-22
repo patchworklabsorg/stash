@@ -42,6 +42,26 @@ module ApplicationHelper
     end
   end
 
+  # The day field of a new follow. The default end is FOLLOW_DEFAULT_DAYS from now.
+  def follow_until_field(form, name, value: nil, **options)
+    form.date_field name, value: value || (Date.current + Follow.default_length).iso8601, min: Date.tomorrow.iso8601,
+      max: (Date.current + Follow.max_length - 1.day).iso8601, required: true, class: "field", **options
+  end
+
+  # Until when Stash follows a URL, and when it looks next.
+  def follow_schedule(follow)
+    safe_join([
+      "until ", time_tag(follow.ends_at, follow.ends_at.utc.strftime("%Y-%m-%d")),
+      ", next look ", time_tag(follow.next_check_at, follow.next_check_at.utc.strftime("%Y-%m-%d %H:%M UTC"))
+    ])
+  end
+
+  # Who a follow belongs to: Stash, with the person who started it, or a patch app.
+  def follow_owner(follow)
+    stash = follow.owner == Follow::STASH_OWNER
+    safe_join([ "by #{stash ? "Stash" : "app"} ", tag.code(stash ? follow.requested_by_sub : follow.owner, class: "code-chip") ])
+  end
+
   # The commit an archive holds. When the archive of the same URL before it holds another commit, a
   # repository on a host that GitRemote knows also gets a link to the changes between the two.
   def revision_change(archive, previous_revision)
