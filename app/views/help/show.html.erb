@@ -1,0 +1,24 @@
+<% content_for :title, "Save from the browser" %>
+
+<div class="page page-narrow">
+  <%= page_header "Save from the browser",
+    lede: "A bookmarklet opens the archive form with the URL of the page you are on." %>
+
+  <section class="card">
+    <div class="card-body space-y-4 text-sm">
+      <p>Drag this button to the bookmarks bar of your browser:</p>
+      <p><%= link_to "Save to Stash", bookmarklet_href, class: "btn btn-primary", data: { turbo: false } %></p>
+
+      <ol class="list-decimal space-y-1 pl-5">
+        <li>Open the page that you want to archive.</li>
+        <li>Click <strong>Save to Stash</strong> in the bookmarks bar. The form opens in a new tab.</li>
+        <li>Add a note if you want one, then press <strong>Archive</strong>. Nothing is archived before that.</li>
+      </ol>
+
+      <p class="text-ink-soft">
+        If the new tab asks you to sign in, sign in, then click the bookmark again. Some sites and browsers block
+        bookmarklets. Paste the URL into <%= link_to "the form", new_archive_path, class: "link" %> there.
+      </p>
+    </div>
+  </section>
+</div>

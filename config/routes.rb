@@ -26,6 +26,9 @@ Rails.application.routes.draw do
     get :timeline, on: :collection
   end
 
+  # The bookmarklet that opens the archive form: /archives/new?url=...
+  get "help" => "help#show"
+
   # Follows that an archivist starts and stops on the timeline page (Follow).
   resources :follows, only: %i[create destroy]
 

@@ -26,8 +26,10 @@ class ArchivesController < ApplicationController
     @github_repo = Capturers::Router.kind_for(@url) == "repo" ? Capturers::Router.github_repo(@url) : nil
   end
 
+  # A link can fill the form (?url=...&note=...), such as the bookmarklet on the help page.
+  # Nothing is saved until the person presses Archive.
   def new
-    @archive = Archive.new
+    @archive = Archive.new(url: params[:url].to_s, note: params[:note].to_s)
     authorize @archive
   end
 

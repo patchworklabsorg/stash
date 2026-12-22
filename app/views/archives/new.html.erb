@@ -2,7 +2,9 @@
 
 <div class="page page-narrow">
   <%= page_header "Archive a URL",
-    lede: "Paste a link to a web page, a GitHub repository, a Google Doc or Slides deck, a PDF, a video or a photo post. Stash picks the capture methods from the URL." %>
+    lede: "Paste a link to a web page, a GitHub repository, a Google Doc or Slides deck, a PDF, a video or a photo post. Stash picks the capture methods from the URL." do %>
+    <%= link_to "Save from the browser", help_path, class: "btn btn-secondary" %>
+  <% end %>
 
   <%= form_with model: @archive, class: "space-y-6" do |form| %>
     <%= form_errors(@archive) %>

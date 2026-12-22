@@ -91,6 +91,31 @@ class ArchivesControllerTest < ActionDispatch::IntegrationTest
     assert_response :forbidden
   end
 
+  test "a link fills the form and archives nothing" do
+    url = "https://example.org/a?b=1&c=<d>"
+    get new_archive_path(url: url)
+    assert_redirected_to sign_in_path
+
+    sign_in_as(:archivist)
+    assert_no_difference("Archive.count") do
+      assert_no_enqueued_jobs { get new_archive_path(url: url, note: "for the review") }
+    end
+
+    assert_response :success
+    assert_select "input[name='archive[url]']" do |fields|
+      assert_equal url, fields.sole["value"]
+    end
+    assert_select "textarea[name='archive[note]']", text: "for the review"
+  end
+
+  test "a viewer gets 403 for a link that fills the form" do
+    sign_in_as(:viewer)
+
+    get new_archive_path(url: "https://example.org/")
+
+    assert_response :forbidden
+  end
+
   test "an archivist archives a URL and the job is enqueued" do
     sign_in_as(:archivist, sub: "PWLARCHIV001")
 
