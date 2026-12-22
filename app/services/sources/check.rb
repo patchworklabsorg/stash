@@ -25,8 +25,11 @@ module Sources
     end
 
     # Records a capture that is done. A page capture proves nothing: it also keeps an error page.
+    # An error here is logged only, because the capture and its files are stored.
     def self.captured(capture, now: Time.current)
-      new(capture.archive.reload, now).record("live") unless capture.method_name == "page"
+      new(capture.archive, now).record("live") unless capture.method_name == "page"
+    rescue ActiveRecord::ActiveRecordError => e
+      Rails.logger.error("Source of #{capture.public_id}: #{e.class}: #{e.message.to_s.first(300)}")
     end
 
     # Puts the next look a week away and changes nothing else.
@@ -43,7 +46,12 @@ module Sources
       record(Look.call(@archive.url))
     end
 
+    # Reads the archive again first: a look takes a while, and a capture can finish or an admin can
+    # delete the archive in that time.
     def record(answer)
+      @archive = Archive.find_by(id: @archive.id)
+      return answer unless @archive
+
       @archive.assign_attributes(source_pending_state: nil, **changes(answer))
       @archive.source_next_check_at = @now + wait
       Archive.where(normalized_url: @archive.normalized_url).update_all(@archive.source_attributes)

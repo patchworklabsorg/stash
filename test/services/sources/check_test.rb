@@ -75,6 +75,20 @@ class Sources::CheckTest < ActiveSupport::TestCase
     assert_equal 7.days.from_now, @archive.source_next_check_at
   end
 
+  test "a look keeps what a capture recorded while it ran, and an archive deleted meanwhile is fine" do
+    2.times { look("gone") }
+    during = lambda do |_url|
+      Sources::Check.captured(Capture.new(archive: @archive, method_name: "git"))
+      nil
+    end
+    stub_method(Sources::Look, :call, during) { Sources::Check.call(Archive.find(@archive.id)) }
+    assert_equal "live", @archive.reload.source_state
+
+    stub_method(Sources::Look, :call, ->(_url) { Archive.find(@archive.id).destroy! && "live" }) do
+      assert_nothing_raised { Sources::Check.call(@archive) }
+    end
+  end
+
   test "a source that never answered is tried again each week, however old its archive is" do
     @archive.update!(created_at: 1.year.ago)
     look(nil)

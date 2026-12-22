@@ -51,6 +51,15 @@ class CaptureJobTest < ActiveJob::TestCase
     assert_not_nil @archive.source_checked_at
   end
 
+  test "a database error while the source is recorded leaves the capture done" do
+    file = @archive.captures.create!(method_name: "file")
+    with_capturer(FakeCapturer::Writes) do
+      stub_method(Archive, :find_by, ->(*) { raise ActiveRecord::Deadlocked, "deadlock" }) { CaptureJob.perform_now(file) }
+    end
+
+    assert_equal "done", file.reload.status
+  end
+
   test "a Skip makes the capture skipped" do
     with_capturer(FakeCapturer::Skips) { CaptureJob.perform_now(@capture) }
 

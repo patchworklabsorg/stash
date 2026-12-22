@@ -65,8 +65,9 @@ module Sources
       response, uri = ::Timeout.timeout(HTTP_TIMEOUT, Capturers::Timeout) do
         Capturers::Download.head(url, confirm_errors: true)
       end
-      hides_private = hides_private?(url)
-      return "not_public" if uri.host == GOOGLE_SIGN_IN || (hides_private && uri.path.match?(SIGN_IN_PATH))
+      hides_private = hides_private?(url) || hides_private?(uri.to_s)
+      redirected = uri != URI.parse(url)
+      return "not_public" if redirected && (uri.host == GOOGLE_SIGN_IN || (hides_private && uri.path.match?(SIGN_IN_PATH)))
 
       case response.code.to_i
       when 200..299 then soft_404?(url) || soft_404?(uri.to_s) ? "unknown" : "live"

@@ -133,6 +133,24 @@ class Sources::LookTest < ActiveSupport::TestCase
     assert_equal "not_public", look_with_git(url, 128, "fatal: could not read Username")
   end
 
+  test "a public file named like a sign-in page is live" do
+    url = "https://raw.githubusercontent.com/someone/project/main/login.js"
+    stub_request(:head, url).to_return(status: 200)
+
+    assert_equal "live", Sources::Look.call(url)
+  end
+
+  test "a short link to a private page of a git host is gone or private" do
+    short = "https://short.example/x"
+    stub_request(:any, short).to_return(status: 302, headers: { "Location" => "https://github.com/someone/project" })
+    stub_request(:any, "https://github.com/someone/project").to_return(status: 404)
+    assert_equal "not_public", Sources::Look.call(short)
+
+    stub_request(:any, short).to_return(status: 302, headers: { "Location" => "https://gitlab.com/users/sign_in" })
+    stub_request(:any, "https://gitlab.com/users/sign_in").to_return(status: 200)
+    assert_equal "not_public", Sources::Look.call(short)
+  end
+
   test "a short link to a video says as little as the video" do
     stub_request(:head, "https://short.example/x").to_return(status: 301, headers: { "Location" => "https://www.youtube.com/watch?v=abc" })
     stub_request(:head, "https://www.youtube.com/watch?v=abc").to_return(status: 200)
