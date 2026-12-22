@@ -13,7 +13,10 @@ module ApplicationHelper
     "queued" => :neutral,
     "partial" => :warning,
     "skipped" => :outline,
-    "failed" => :danger
+    "failed" => :danger,
+    "pending" => :info,
+    "delivered" => :success,
+    "cancelled" => :outline
   }.freeze
 
   def status_badge(status)

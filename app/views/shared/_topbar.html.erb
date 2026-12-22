@@ -12,6 +12,7 @@
         <% end %>
 
         <% if current_user.admin? %>
+          <%= nav_link "Events", event_deliveries_path, icon: :webhook %>
           <%= nav_link "Jobs", "/admin/jobs", icon: :activity, active: false %>
         <% end %>
       </nav>
@@ -57,6 +58,7 @@
       <% end %>
 
       <% if current_user.admin? %>
+        <%= nav_link "Events", event_deliveries_path, icon: :webhook %>
         <%= nav_link "Jobs", "/admin/jobs", icon: :activity, active: false %>
       <% end %>
 

@@ -115,6 +115,21 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_22_132323) do
     t.index ["status"], name: "index_captures_on_status"
   end
 
+  create_table "event_deliveries", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
+    t.string "client_id", null: false
+    t.string "event", null: false
+    t.text "body", null: false
+    t.string "state", default: "pending", null: false
+    t.integer "attempts", default: 0, null: false
+    t.integer "last_code"
+    t.string "last_error"
+    t.datetime "last_attempt_at"
+    t.datetime "next_attempt_at"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["created_at"], name: "index_event_deliveries_on_created_at"
+  end
+
   create_table "follows", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
     t.text "url", null: false
     t.text "normalized_url", null: false

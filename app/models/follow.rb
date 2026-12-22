@@ -98,10 +98,14 @@ class Follow < CentralRecord
   # Set by start! so that the end time is checked even when it did not change.
   attr_accessor :check_ends_at
 
+  # On the locked row, so two stops at the same time make one change and one event.
   def stop!(reason, now: Time.current)
-    return if stopped_at
+    with_lock do
+      next if stopped_at
 
-    update!(stopped_at: now, stop_reason: reason)
+      update!(stopped_at: now, stop_reason: reason)
+      Events.follow_stopped(self)
+    end
   end
 
   def state

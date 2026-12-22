@@ -75,7 +75,7 @@ erDiagram
 
 - **Follow**: Stash archives one URL again and again until the follow ends. See "Follows".
 
-Primary keys are UUIDs. Every record has a public id from `encoded_ids` (`arc_`, `cap_`, `art_`, `fol_`; registered in internal-docs). URLs, the API and the pages use the public id only. Timestamps are UTC.
+Primary keys are UUIDs. Every record has a public id from `encoded_ids` (`arc_`, `cap_`, `art_`, `fol_`, `evt_`; registered in internal-docs). URLs, the API and the pages use the public id only. Timestamps are UTC.
 
 An archive's status comes from its current captures (the newest attempt of each method): `done` when every capture that applies is done, `partial` when at least one is done and one failed, `failed` when none is done.
 
@@ -159,6 +159,13 @@ flowchart LR
 - A tool reports a refused host as a plain failure (a 403, a failed tunnel). So when a capture fails after the proxy refused a host, `CaptureJob` fails it as `private_address`, with the host in `error`. A capture that still finishes keeps a log line for each refused host: a page can link to a private address and still capture.
 - With `YTDLP_PROXY` set, yt-dlp and gallery-dl use that outside proxy, which resolves hosts on its own network, not on Stash's.
 
+**The one exception.** Patch apps are on the private network, and Stash sends them events. `Events::Sender` is the only code that connects to a private address of a patch app on purpose. It does not change the guard's rule for captures:
+
+- The URL comes from the environment only (`Events::Endpoints`). No URL from a request, a database row or archived content reaches the sender. The delivery row names the `client_id`, not the endpoint.
+- Every address of the host must be public or in 10/8, 172.16/12, 192.168/16, 100.64/10 or fc00::/7. Loopback, link-local (the cloud metadata services) and the other special ranges stay refused. Plain `http` is for those private ranges only.
+- It connects to the address that it checked, never through a proxy, and follows no redirect. It reads only the status code, so no answer from the private network is stored or shown.
+- An archive or a follow of a configured private endpoint is still refused with `private_address`.
+
 The guard is in the app. A network rule on the worker host that drops traffic to private ranges is still worth having as a second layer (`deploy.md`).
 
 ### Why a capture failed
@@ -240,7 +247,7 @@ Sign-in is Weave OIDC, as in Quilt. The roles come from the `roles` claim:
 |---|---|
 | `viewer` | open archives, download artifacts |
 | `archivist` | also archive a URL by hand, and run an archive again (the earlier files stay) |
-| `admin` | also delete an archive (with a reason, written to `audit_events`) |
+| `admin` | also delete an archive (with a reason, written to `audit_events`), and open the event log at `/admin/events` |
 
 Patch apps use the API with a Weave `client_credentials` token with scope `stash`. `Weave::Introspection` checks it, as Quilt's patch API does. The token's `client_id` is stored on the archive.
 
@@ -266,9 +273,35 @@ GET  /api/v1/archives?status=failed&from=2026-12-14
   the same shape for the filters of the archive list (ArchiveFilter), with or without a URL
 ```
 
-`download_url` is a signed Active Storage URL that expires. The API does not accept a callback URL yet. A patch app polls `GET` or shows the Stash link.
+`download_url` is a signed Active Storage URL that expires. A patch app polls `GET`, takes events (see "Events to patch apps") or shows the Stash link.
 
 Every write to the API is idempotent on `(client_id, reference.submission, normalized_url)` when `reference.submission` is given: a second `POST` with the same three values returns the first archive with `200`. The full contract is in [api.md](api.md).
+
+## Events to patch apps
+
+Without events, a patch app polls each archive, and it does not learn about a new archive of a follow. `Events` sends `archive.finished`, `follow.archived` and `follow.stopped` to the patch app that owns the archive or the follow (`api.md`, "Events").
+
+```mermaid
+sequenceDiagram
+  participant C as The change (a capture ends, a follow stops)
+  participant D as event_deliveries
+  participant J as EventDeliveryJob
+  participant P as Patch app
+  C->>D: one row and one job, in the transaction of the change
+  J->>J: the endpoint and secret of the client_id, from the environment
+  J->>P: signed POST, 10 seconds at most
+  alt 2xx
+    P-->>J: delivered
+  else anything else
+    J->>J: try again, for about a day
+  end
+```
+
+- **The endpoint is a setting, never a parameter.** A callback URL in the API would let a caller make Stash send requests to an address of its choice, on a network that `NetworkGuard` keeps closed. So each `client_id` has its URL and secret in the env file (`deploy.md`). A `client_id` without them gets nothing: no row, no job.
+- **Once for each change.** The archive and the follow change on a locked row, and the delivery row and its job commit with the change. Two captures that end together give one event, and a change that rolls back gives none. The delivery itself is at least once: when a worker stops between the answer and the update, the event goes out again with the same id.
+- **The body holds ids and states.** No URL, note, reference or member data leaves Stash in an event.
+- **A patch app that is down delays nothing.** `EventDeliveryJob` has its own queue with one thread in the worker, apart from the captures (`config/initializers/good_job.rb`).
+- **The log.** `EventDelivery` keeps the state, the number of tries, and the last status code or error. Admins see it at `/admin/events`, with the settings that are wrong (the names of the variables, never a value).
 
 ## Storage
 
@@ -284,7 +317,7 @@ Stash uses `patchwork-central` (not the restricted database), schema `stash`. Ar
 
 While an archive runs, its page refreshes itself every five seconds (the `poll` Stimulus controller, rendered only on an unfinished archive) through Turbo's page refresh with morphing, so the captures fill in without a flash and scroll stays put. The first finished page carries no controller, and the polling ends with it. The refresh never cancels a visit or a form the person started, keeps what they typed and the `<details>` they opened, leaves the page alone when the server answers an error, and pauses in a hidden tab.
 
-`ArchiveJob` makes the capture rows of one attempt from the router and enqueues one `CaptureJob` per capture. `CaptureJob` runs one capturer, stores its artifacts, and updates the archive's status. `FollowsJob` (cron, the `default` queue) starts the archives of follows (see "Follows"). The capture jobs queue is `captures`, with a small concurrency (`GOOD_JOB_MAX_THREADS`, default 2), because Chromium and yt-dlp are heavy.
+`ArchiveJob` makes the capture rows of one attempt from the router and enqueues one `CaptureJob` per capture. `CaptureJob` runs one capturer, stores its artifacts, and updates the archive's status. `FollowsJob` (cron, the `default` queue) starts the archives of follows (see "Follows"). The capture jobs queue is `captures`, with a small concurrency (`GOOD_JOB_MAX_THREADS`, default 2), because Chromium and yt-dlp are heavy. The `events` queue has one more thread of its own (see "Events to patch apps").
 
 ## Environments
 
@@ -304,7 +337,6 @@ The next step is replay the way the Internet Archive does it: capture into WACZ 
 
 - Wayback-style replay: WACZ through Browsertrix Crawler and ReplayWeb.page (see "Viewing a page").
 - Share links with an expiry, for one archive.
-- A callback URL on `POST /api/v1/archives`.
 - Figma files, itch.io games, Notion pages.
 - A WARC export for a whole archive.
 - Full text search over snapshots and documents. The archive list search already covers the URL, host, note and the values of `reference`.

@@ -1,0 +1,77 @@
+<% content_for :title, "Events" %>
+
+<div class="page">
+  <%= page_header "Events", lede: "What Stash told the patch apps, newest first." %>
+
+  <% if @problems.any? %>
+    <div class="callout callout-danger mb-6" role="status">
+      <%= icon(:triangle_alert, size: 18) %>
+
+      <div class="callout-body">
+        <p class="callout-title">Some endpoint settings are wrong, so those apps get no events</p>
+
+        <ul class="mt-1 list-disc pl-5 space-y-0.5">
+          <% @problems.each do |problem| %>
+            <li><%= problem %></li>
+          <% end %>
+        </ul>
+      </div>
+    </div>
+  <% end %>
+
+  <% if @deliveries.empty? %>
+    <div class="card">
+      <%= empty_state "No events yet", body: "Stash sends events to the patch apps that have an endpoint in its environment.", icon: :activity %>
+    </div>
+  <% else %>
+    <div class="card card-flush">
+      <div class="table-wrap">
+        <table class="table">
+          <thead>
+            <tr>
+              <th>Event</th>
+              <th>App</th>
+              <th>State</th>
+              <th>Last answer</th>
+              <th>Tries</th>
+              <th>Changed</th>
+            </tr>
+          </thead>
+
+          <tbody>
+            <% @deliveries.each do |delivery| %>
+              <tr>
+                <td>
+                  <span class="font-medium"><%= delivery.event %></span>
+                  <code class="code-chip"><%= delivery.public_id %></code>
+                  <span class="table-sub"><%= delivery.data.compact.values.join(" · ") %></span>
+                </td>
+
+                <td><code class="code-chip"><%= delivery.client_id %></code></td>
+                <td><%= status_badge(delivery.state) %></td>
+                <td class="text-ink-soft"><%= delivery.last_code || delivery.last_error || "none" %></td>
+
+                <td class="text-ink-soft">
+                  <%= delivery.attempts %>
+
+                  <% if delivery.next_attempt_at %>
+                    <span class="table-sub whitespace-nowrap">
+                      next
+                      <%= time_tag delivery.next_attempt_at, delivery.next_attempt_at.utc.strftime("%Y-%m-%d %H:%M UTC") %>
+                    </span>
+                  <% end %>
+                </td>
+
+                <td class="whitespace-nowrap text-ink-soft">
+                  <%= time_tag delivery.created_at, delivery.created_at.utc.strftime("%Y-%m-%d %H:%M UTC") %>
+                </td>
+              </tr>
+            <% end %>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="mt-4 text-sm"><%= paginate @deliveries %></div>
+  <% end %>
+</div>

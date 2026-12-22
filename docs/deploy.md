@@ -46,11 +46,31 @@ flowchart LR
 | `GITHUB_TOKEN` | a classic token of the `pwlbot` GitHub account with the `repo` scope (it reads repositories and accepts pwlbot's repository invitations). A fine-grained token reaches the repositories of one owner only, not the repositories of other accounts that invite pwlbot. The scope can write; the Read role that each owner gives pwlbot keeps it read-only. Keep pwlbot out of every organization: every Stash member can read what it archives. Optional: without it, only public repositories can be archived | the same token, or none |
 | `CAPTURE_TIMEOUT`, `CAPTURE_MAX_BYTES` | defaults 600 seconds, 2 GB | the same |
 | `FOLLOW_CHECK_HOURS`, `FOLLOW_UNCHECKED_HOURS`, `FOLLOW_DEFAULT_DAYS`, `FOLLOW_MAX_DAYS`, `FOLLOW_MAX_ARCHIVES` | defaults 6, 24, 90, 365, 100 (`design.md`, "Follows") | the same |
-| `GOOD_JOB_MAX_THREADS` | `2` | `1` |
+| `EVENTS_CLIENTS`, `EVENTS_<NAME>_CLIENT_ID`, `EVENTS_<NAME>_URL`, `EVENTS_<NAME>_SECRET` | the patch apps that get events (see "Events to patch apps"). Optional: without them, Stash sends none | its own endpoints and secrets, of staging apps only |
+| `GOOD_JOB_MAX_THREADS` | `2`. The `events` queue has one more thread | `1`, and the same |
 
 The worker needs `/tmp` with room for a capture (a video or a repository), and `/dev/shm` of at least 1 GB or Chromium with `--disable-dev-shm-usage` (already set). Give the worker container 2 GB of memory. Chromium draws WebGL in software (`--use-angle=swiftshader --enable-unsafe-swiftshader`, see `design.md`, "Dynamic pages"): a canvas-heavy page can hold one CPU for the half minute before the capturer freezes it, and the second flag trades shader-compiler hardening for working WebGL, with the container as the boundary. Debian's `chromium` package ships the SwiftShader libraries the flags need.
 
-The worker reaches the internet for captures only through `NetworkGuard` and its egress proxy on 127.0.0.1 (`design.md`, "Private addresses"), so a capture cannot read a host on the tailnet or the host's network. As a second layer, give the worker container an egress rule that drops new connections to private ranges (10/8, 172.16/12, 192.168/16, 100.64/10, 169.254/16, fc00::/7, fe80::/10) except the central database and Weave.
+The worker reaches the internet for captures only through `NetworkGuard` and its egress proxy on 127.0.0.1 (`design.md`, "Private addresses"), so a capture cannot read a host on the tailnet or the host's network. As a second layer, give the worker container an egress rule that drops new connections to private ranges (10/8, 172.16/12, 192.168/16, 100.64/10, 169.254/16, fc00::/7, fe80::/10) except the central database, Weave and the event endpoints below.
+
+### Events to patch apps
+
+Stash sends signed events to the patch apps that these variables name (`api.md`, "Events"). `EVENTS_CLIENTS` is a list of short names with commas between them (letters, digits and `_`). Each name has three variables, with the name in capitals:
+
+```sh
+EVENTS_CLIENTS=krater
+EVENTS_KRATER_CLIENT_ID=YOUR_KRATER_CLIENT_ID_HERE
+EVENTS_KRATER_URL=https://krater.example.org/YOUR_EVENTS_PATH_HERE
+EVENTS_KRATER_SECRET=YOUR_SIGNING_SECRET_HERE
+```
+
+- `CLIENT_ID` is the Weave `client_id` of the app's token for the `stash` scope.
+- `URL` is the app's endpoint. It can be on the tailnet or another private network (10/8, 172.16/12, 192.168/16, 100.64/10, fc00::/7), with `http` or `https`. A public address needs `https`. Loopback and link-local addresses are refused, also in development: use the LAN address of the machine there.
+- `SECRET` is a random string of at least 32 characters, one for each app (`openssl rand -hex 32`). The app has the same value. To change it, change both: Stash signs each try with the present value.
+- **Staging has its own endpoints and secrets.** Never put a production app in the staging file, or the reverse. With different secrets, an event that goes to the wrong environment fails its signature check.
+- The web container and the worker both need the variables: a follow that stops through the API makes its event in the web process.
+- An entry that is wrong is left out, and that app gets no events. The boot log and `/admin/events` name the variable to fix.
+- When you remove an app, its waiting events become `cancelled` at their next try.
 
 ## What the infra module must provide
 

@@ -88,19 +88,19 @@ class Archive < CentralRecord
     value.is_a?(String) && value.present? ? value.first(200) : nil
   end
 
-  # Sets the status from the current captures. Call it after a capture changes.
+  # Sets the status from the current captures. Call it after a capture changes. On the locked row: when the
+  # last two captures end at the same time, only one of them sees the archive finish, so the patch
+  # app gets one event.
   def refresh_status!
-    states = current_captures.where.not(status: "skipped").pluck(:status)
-    self.status =
-      if states.empty? || states.all?("queued") then "queued"
-      elsif states.all?("done") then "done"
-      elsif states.none?("done") && states.all? { |s| %w[failed].include?(s) } then "failed"
-      elsif states.any?("running") || states.any?("queued") then "running"
-      elsif states.any?("done") then "partial"
-      else "failed"
-      end
-    self.completed_at = %w[done partial failed].include?(status) ? Time.current : nil
-    save!
+    with_lock do
+      was_finished = finished?
+      self.status = status_from_captures
+      self.completed_at = finished? ? Time.current : nil
+      save!
+      Events.archive_finished(self) if finished? && !was_finished
+    end
+  rescue ActiveRecord::RecordNotFound
+    nil # An admin deleted the archive while a capture ran.
   end
 
   # Puts a finished archive back to queued and returns the arguments for the ArchiveJob of its next
@@ -153,6 +153,17 @@ class Archive < CentralRecord
   end
 
   private
+
+  def status_from_captures
+    states = current_captures.where.not(status: "skipped").pluck(:status)
+    if states.empty? || states.all?("queued") then "queued"
+    elsif states.all?("done") then "done"
+    elsif states.all?("failed") then "failed"
+    elsif states.any?("running") || states.any?("queued") then "running"
+    elsif states.any?("done") then "partial"
+    else "failed"
+    end
+  end
 
   def normalize
     self.url = url.to_s.strip
