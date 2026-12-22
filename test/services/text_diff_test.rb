@@ -40,6 +40,13 @@ class TextDiffTest < ActiveSupport::TestCase
     assert_not TextDiff.new("a", "b").cut?
   end
 
+  test "a text that the capture cut counts as cut" do
+    text = "same\n#{PageText::CUT_MARK}"
+    diff = TextDiff.new(text.b, text.b)
+    assert diff.same?
+    assert diff.cut?
+  end
+
   test "starts no egress proxy" do
     stub_method(Capturers::EgressProxy, :env, -> { flunk "diff needs no network" }) { assert_equal 2, TextDiff.new("a", "b").rows.size }
   end

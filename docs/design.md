@@ -448,11 +448,11 @@ The next step is replay the way the Internet Archive does it: capture into WACZ 
 
 ## Comparing two archives of a page
 
-After the MHTML, the PNG and the PDF, the `page` capturer stores the visible text as `page.txt` (role `metadata`, at most 2,000,000 characters): `innerText` of the body, then the text of the open shadow trees, which `innerText` leaves out. Text in frames is not in it. A page that shows no text gets no `page.txt`.
+After the MHTML, the PNG and the PDF, the `page` capturer stores the visible text as `page.txt` (role `metadata`, at most 2,000,000 characters; the last line of a longer one says that it was cut): `innerText` of the body, then the text of the open shadow trees, which `innerText` leaves out. Text in frames is not in it. A page that shows no text gets no `page.txt`.
 
 `/archives/<id>/compare?with=<id>` shows two archives of one URL: the two screenshots in one scroll box, and a diff of the two texts (`PageComparison`). It reads the newest `page` capture of each archive that is done, so a rerun that fails hides nothing. The older copy is on the left, by the time of the capture and not of the archive, because a rerun gives an old archive a new copy. Two archives of different URLs are a 404.
 
-`TextDiff` ignores blank lines and runs of spaces, and cuts a paragraph into its sentences, so a small edit does not mark the whole paragraph. The texts come from a page that someone else controls, and a diff in Ruby has a bad worst case that such a page can cause. So the web process runs `diff` through `Capturers::Subprocess`, for 3 seconds at most, on the first 50,000 lines of each text. The page shows the first 1,000 lines of the difference, and says when it left something out. The text is always escaped. An archive from before `page.txt` shows the screenshots only.
+`TextDiff` ignores blank lines and runs of spaces, and cuts a paragraph into its sentences, so a small edit does not mark the whole paragraph. The texts come from a page that someone else controls, and a diff in Ruby has a bad worst case that such a page can cause. So the web process runs `diff` through `Capturers::Subprocess`, for 3 seconds at most (and 2 more to stop it), on the first 50,000 lines of each text. The page shows the first 1,000 lines of the difference, and says when it left something out. The text is always escaped. An archive from before `page.txt` shows the screenshots only.
 
 An image diff of the screenshots is not made.
 

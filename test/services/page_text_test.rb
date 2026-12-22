@@ -13,6 +13,12 @@ class PageTextTest < ActiveSupport::TestCase
     assert_equal [ "a b", "c" ], PageText.lines("  a \u00A0 b\n\n \nc\n").to_a
   end
 
+  test "lines cuts at every sentence, so a new one does not move the others" do
+    items = (1..30).map { |n| "Item #{n} is new." }
+    assert_equal items, PageText.lines(items.join(" ")).to_a
+    assert_equal [ "東京は晴れ。", *items ], PageText.lines("東京は晴れ。 #{items.join(" ")}").to_a
+  end
+
   test "lines cuts a paragraph into sentences, and not numbers or addresses" do
     text = "Version 2.5.1 costs $3.50 at www.example.com/a?b=1 today. It was more expensive before that! Is this the last sentence?"
     assert_equal [ "Version 2.5.1 costs $3.50 at www.example.com/a?b=1 today.", "It was more expensive before that!",

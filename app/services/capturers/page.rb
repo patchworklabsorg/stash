@@ -210,10 +210,12 @@ module Capturers
       (() => {
         const parts = [];
         let room = #{TEXT_LIMIT};
+        let cut = false;
         const add = (text) => {
-          if (typeof text !== "string" || room <= 0) return;
-          parts.push(text.slice(0, room));
-          room -= text.length;
+          if (typeof text !== "string" || !text) return;
+          if (text.length > room) cut = true;
+          if (room > 0) parts.push(text.slice(0, room));
+          room -= text.length + 1;
         };
         const walk = (root) => {
           for (const element of root.querySelectorAll("*")) {
@@ -229,6 +231,7 @@ module Capturers
         };
         add(document.body && document.body.innerText);
         walk(document);
+        if (cut) parts.push(#{PageText::CUT_MARK.to_json});
         return parts.join("\\n");
       })()
     JS
@@ -236,11 +239,11 @@ module Capturers
     # A page with no text (a canvas, an image) gets no page.txt. The MHTML, PNG and PDF are written
     # by now, so any failure, a crash too, costs this file (and the view) and nothing else.
     def write_text(page)
-      text = PageText.clean(page.evaluate(VISIBLE_TEXT)).first(TEXT_LIMIT)
+      text = PageText.clean(page.evaluate(VISIBLE_TEXT)).first(TEXT_LIMIT + PageText::CUT_MARK.length + 1)
       return log("no text: the page shows none") if text.empty?
 
       ::File.write(path("page.txt"), text)
-      log("text: #{text.length} characters#{", cut at the limit" if text.length == TEXT_LIMIT}")
+      log("text: #{text.length} characters#{", cut at the limit" if PageText.cut?(text)}")
     rescue Ferrum::Error => e
       log("no text: #{e.message.to_s.first(120)}")
     end
@@ -278,6 +281,9 @@ module Capturers
         resources[response.url] = part
         # The page names the URL it asked for; a redirect answers from another.
         resources[exchange.request.url] ||= part if exchange.request && exchange.request.url != response.url
+      rescue Ferrum::TimeoutError, Ferrum::DeadBrowserError
+        # The page is gone or hangs, and each of the other bodies would wait for the whole timeout.
+        raise
       rescue Ferrum::Error
         next
       end

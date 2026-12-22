@@ -85,7 +85,10 @@
       <% end %>
 
       <% if @comparison.diff&.cut? %>
-        <p class="text-sm text-ink-soft">The text is very long, so Stash compared only the first part of it.</p>
+        <p class="text-sm text-ink-soft">
+          The text is very long, so Stash compared only the first part of it. The last lines of the difference can come
+          from the cut.
+        </p>
       <% end %>
     </div>
   </section>

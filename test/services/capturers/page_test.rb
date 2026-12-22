@@ -206,6 +206,19 @@ class Capturers::PageTest < ActiveSupport::TestCase
     assert_not_includes @capture.log, "(second try)"
   end
 
+  test "a page that hangs is asked for one response body, not for all of them" do
+    asked = 0
+    body = -> { asked += 1; raise Ferrum::TimeoutError }
+    response = Struct.new(:status, :content_type, :url).new(200, "image/png", "https://example.org/a.png")
+    response.define_singleton_method(:body) { body.call }
+    page = FakePage.new(height: 900)
+    page.network.define_singleton_method(:traffic) { Array.new(5) { Struct.new(:response, :request).new(response, nil) } }
+
+    assert_equal %w[original screenshot rendition], run_capture(page).map(&:role)
+    assert_equal 1, asked
+    assert_includes @capture.log, "no view: Ferrum::TimeoutError"
+  end
+
   test "tries once more in a new browser when the first one dies" do
     dead = FakePage.new(height: 900)
     dead.define_singleton_method(:go_to) { |_url| raise Ferrum::DeadBrowserError }

@@ -6,7 +6,8 @@ class TextDiff
   KINDS = { "-" => :removed, "+" => :added, " " => :same, "@" => :gap }.freeze
   CONTEXT = 3
   MAX_ROWS = 1_000
-  # The most lines of each text that are compared, and the time for it: a web request waits.
+  # The most lines of each text that are compared, and the time for it, because a web request waits.
+  # A `diff` that must be stopped takes two seconds more.
   MAX_LINES = 50_000
   TIMEOUT = 3.seconds
 
@@ -16,7 +17,7 @@ class TextDiff
   def initialize(before, after)
     @rows = []
     @truncated = false
-    @cut = false
+    @cut = PageText.cut?(before) || PageText.cut?(after)
     compare(first_lines(before), first_lines(after))
   end
 
