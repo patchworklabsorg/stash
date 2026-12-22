@@ -79,6 +79,56 @@ class ArchivesControllerTest < ActionDispatch::IntegrationTest
     assert_not_includes response.body, "https://example.org/alpha"
   end
 
+  test "the list filters, counts the results and keeps the filters in the form" do
+    create_archive(url: "https://example.org/alpha", client_id: "app-one")
+    create_archive(url: "https://github.com/a/b", client_id: "app-one", reference: { "project" => "prj_1" })
+    create_archive(url: "https://github.com/a/c", client_id: "app-two")
+    sign_in_as(:viewer)
+
+    get archives_path
+    assert_select "p", text: "3 archives"
+    assert_select "details[open]", count: 0
+
+    get archives_path(kind: "repo", app: "app-one", reference: { project: "prj_1" }, from: "2020-01-01")
+    assert_select "p", text: "1 archive"
+    assert_select "td a", text: "https://github.com/a/b", count: 1
+    assert_select "details[open]", count: 1
+    assert_select "select[name=kind] option[selected][value=repo]", count: 1
+    assert_select "select[name=app] option[selected][value=app-one]", count: 1
+    assert_select "input[name='reference[project]'][value=prj_1]", count: 1
+    assert_select "input[type=date][name=from][value='2020-01-01']", count: 1
+  end
+
+  test "the pages of a filtered list keep the filter" do
+    26.times { |i| create_archive(url: "https://github.com/a/r#{i}") }
+    sign_in_as(:viewer)
+
+    get archives_path(kind: "repo")
+
+    assert_select "a[href='/archives?kind=repo&page=2']"
+  end
+
+  test "a filter value that is not valid shows an error and no archive" do
+    archive = create_archive
+    sign_in_as(:viewer)
+
+    get archives_path(status: "nope")
+
+    assert_response :success
+    assert_select "[role=alert]", text: /Change or clear: status/
+    assert_not_includes response.body, archive.url
+  end
+
+  test "the list shows the problem code of a failed archive" do
+    archive = create_archive_with_captures({ "git" => "failed", "page" => "done" })
+    archive.captures.find_by(method_name: "git").update!(error_code: "blocked")
+    sign_in_as(:viewer)
+
+    get archives_path
+
+    assert_select "td .table-sub", text: "blocked", count: 1
+  end
+
   test "a viewer cannot archive a URL" do
     sign_in_as(:viewer)
 

@@ -4,19 +4,31 @@ module Api
     #
     #   POST /api/v1/archives            archive a URL
     #   GET  /api/v1/archives/:id        one archive, with its captures and artifacts
-    #   GET  /api/v1/archives?url=...    the archives of a URL, newest first
+    #   GET  /api/v1/archives?url=...    the archives of a URL, newest first. ArchiveFilter has the
+    #                                    other filters; the call needs the URL or one of them
     #
     # A POST with a `reference.submission` is idempotent per client: a second POST with the same
     # submission and the same normalized URL returns the first archive with 200.
     class ArchivesController < BaseController
       MAX_BODY_BYTES = 16.kilobytes
+      PER_PAGE = 50
 
       def index
-        url = params[:url].to_s
-        return render json: { error: "url_required" }, status: :unprocessable_content if url.blank?
+        filter = ArchiveFilter.new(params)
+        # A blank `url` is a caller's mistake, also next to a filter: the answer would be the
+        # archives of every URL.
+        if params[:url].blank? && (params.key?(:url) || !filter.any?)
+          return render json: { error: "url_required" }, status: :unprocessable_content
+        end
+        unless filter.valid?
+          details = filter.errors.map { |name| "#{name} has a value that is not valid" }
+          return render json: { error: "invalid", details: details }, status: :unprocessable_content
+        end
 
-        archives = Archive.for_url(url).recent.includes(current_captures: { artifacts: { file_attachment: :blob } }).limit(50)
-        render json: { archives: archives.map { |a| ArchiveSerializer.new(a).as_json } }
+        archives = filter.apply(Archive.all)
+        archives = archives.for_url(params[:url].to_s) if params[:url].present?
+        archives = archives.recent.includes(current_captures: { artifacts: { file_attachment: :blob } }).page(page_number).per(PER_PAGE)
+        render json: { archives: archives.map { |a| ArchiveSerializer.new(a).as_json }, total: archives.total_count }
       end
 
       def show
@@ -49,6 +61,11 @@ module Api
       end
 
       private
+
+      # Kept below the largest offset that Postgres takes.
+      def page_number
+        params[:page].to_s.to_i.clamp(1, 1_000_000)
+      end
 
       def existing_for(archive)
         archive.valid?

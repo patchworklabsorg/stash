@@ -260,7 +260,10 @@ GET  /api/v1/archives/arc_...
         "captures": [ { "id", "method", "status", "error", "artifacts": [ { "id", "role", "filename", "content_type", "byte_size", "sha256", "download_url" } ] } ] }
 
 GET  /api/v1/archives?url=https://...
-  200 { "archives": [ ... ] }   the archives of that normalized URL, newest first
+  200 { "archives": [ ... ], "total": 1 }   the archives of that normalized URL, newest first
+
+GET  /api/v1/archives?status=failed&from=2026-12-14
+  the same shape for the filters of the archive list (ArchiveFilter), with or without a URL
 ```
 
 `download_url` is a signed Active Storage URL that expires. The API does not accept a callback URL yet. A patch app polls `GET` or shows the Stash link.

@@ -9,24 +9,59 @@
     <% end %>
   <% end %>
 
-  <%= form_with url: archives_path, method: :get, class: "mb-6 flex flex-wrap items-center gap-2" do |form| %>
-    <label class="search flex-1 min-w-56">
-      <span class="sr-only">Search</span>
-      <%= icon(:search) %>
-      <%= form.search_field :q, value: @term, placeholder: "URL, host, note, project or member", class: "field", autocomplete: "off" %>
-    </label>
+  <%= form_with url: archives_path, method: :get, class: "mb-6 space-y-3", data: { controller: "compact-form", action: "formdata->compact-form#dropBlanks" } do |form| %>
+    <div class="flex flex-wrap items-center gap-2">
+      <label class="search flex-1 min-w-56">
+        <span class="sr-only">Search</span>
+        <%= icon(:search) %>
+        <%= form.search_field :q, value: @filter[:q], placeholder: "URL, host, note, project or member", class: "field", autocomplete: "off" %>
+      </label>
 
-    <%= form.button "Search", type: :submit, class: "btn btn-secondary" %>
+      <%= form.button "Search", type: :submit, name: nil, class: "btn btn-secondary" %>
 
-    <% if @term.present? %>
-      <%= link_to "Clear", archives_path, class: "btn btn-quiet" %>
+      <% if @filter.any? %>
+        <%= link_to "Clear", archives_path, class: "btn btn-quiet" %>
+      <% end %>
+    </div>
+
+    <%= tag.details class: "card", open: @filter.beyond_search? do %>
+      <summary class="card-header">
+        <span class="card-title">Filters</span>
+        <%= icon(:chevron_down) %>
+      </summary>
+
+      <div class="card-body grid grid-cols-2 gap-4 lg:grid-cols-5">
+        <%= filter_select form, "kind", "Kind", Archive::KINDS %>
+        <%= filter_select form, "status", "Status", Archive::STATUSES %>
+        <%= filter_select form, "error_code", "Problem", Capturers::CODES %>
+        <%= filter_select form, "app", "App", @apps %>
+        <%= filter_select form, "via", "Made by", [ [ "an app's request", "request" ], [ "a person", "person" ], [ "a follow", "follow" ] ] %>
+        <%= filter_field "host", "Host", placeholder: "github.com" %>
+        <%= filter_field "reference[project]", "Project", value: @filter.reference(:project) %>
+        <%= filter_field "reference[patch]", "Patch", value: @filter.reference(:patch) %>
+        <%= filter_field "from", "From (UTC)", type: "date" %>
+        <%= filter_field "to", "To (UTC)", type: "date" %>
+      </div>
     <% end %>
   <% end %>
 
+  <% unless @filter.valid? %>
+    <div class="callout callout-warning mb-6" role="alert">
+      <%= icon(:triangle_alert) %>
+
+      <div class="callout-body">
+        <p class="callout-title">A filter has a value that is not valid</p>
+        <p>Change or clear: <%= @filter.errors.join(", ") %>.</p>
+      </div>
+    </div>
+  <% end %>
+
+  <p class="mb-3 text-sm text-ink-soft"><%= pluralize(number_with_delimiter(@archives.total_count), "archive") %></p>
+
   <% if @archives.empty? %>
     <div class="card">
-      <% if @term.present? %>
-        <%= empty_state "No archive matches “#{@term}”", body: "Try the host name, part of the URL or a word from the note.", icon: :search_x do %>
+      <% if @filter.any? %>
+        <%= empty_state @filter[:q] ? "No archive matches “#{@filter[:q]}”" : "No archive matches", body: "Try fewer filters, or a different search: the host name, part of the URL or a word from the note.", icon: :search_x do %>
           <%= link_to "Show all", archives_path, class: "btn btn-secondary" %>
         <% end %>
       <% else %>
@@ -64,7 +99,15 @@
                 </td>
 
                 <td><%= badge archive.kind, tone: :teal %></td>
-                <td><%= status_badge(archive.status) %></td>
+
+                <td>
+                  <%= status_badge(archive.status) %>
+
+                  <% if (problem = archive.problem) %>
+                    <span class="table-sub" title="<%= problem[:hint] %>"><%= problem[:code] %></span>
+                  <% end %>
+                </td>
+
                 <td class="text-ink-soft"><%= archive.current_captures.map(&:method_name).join(", ") %></td>
 
                 <td class="whitespace-nowrap text-ink-soft">

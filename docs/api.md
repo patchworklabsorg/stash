@@ -147,17 +147,33 @@ The codes come in that order of importance: when two captures fail, `problem` na
 
 An unknown id answers `404 {"error":"not_found"}`.
 
-## The archives of a URL
+## The archives of a URL, or by filter
 
 ```
 GET /api/v1/archives?url=https://github.com/someone/project
+GET /api/v1/archives?app=<client_id>&status=failed&from=2026-12-14
 ```
 
 ```json
-{ "archives": [ { "...the archive shape above..." } ] }
+{ "archives": [ { "...the archive shape above..." } ], "total": 1 }
 ```
 
-Newest first, at most 50. The URL is normalized before the lookup, so `?utm_source=` and a trailing slash do not matter.
+Newest first, 50 on a page. `total` counts every match, and `page` (from 1) gets the next ones. The call needs a `url` or at least one filter; a blank `url`, or neither, is `422` `{"error":"url_required"}`. All the parameters apply together, and a blank filter does not filter.
+
+| Parameter | Value |
+|---|---|
+| `url` | the URL. It is normalized before the lookup, so `?utm_source=` and a trailing slash do not matter |
+| `q` | the search term of the archive list: a part of the URL, host, note or a `reference` value |
+| `kind` | `page`, `repo`, `document`, `video`, `gallery` or `file` |
+| `status` | `queued`, `running`, `done`, `partial` or `failed` |
+| `error_code` | the `code` of the archive's `problem` (the table above) |
+| `host` | a host name. `youtube.com` and `www.youtube.com` find the same archives; other subdomains do not match |
+| `app` | the `client_id` of the patch app. An archive that a person added to a project of the app has it too |
+| `via` | what made the archive: `request` (a patch app sent it), `person` (on a Stash page) or `follow` |
+| `from`, `to` | the creation time. A date (`2026-12-14`) is a whole day in UTC, and both ends are included. An ISO 8601 time with an offset, `Z` or `±hh:mm` (`2026-12-14T08:00:00Z`), is exact |
+| `reference[project]`, `reference[patch]` | the value in the archive's `reference`, in full |
+
+The list has the archives of every app, not only the caller's: add `app` to get one app's. A value that is not valid, such as an unknown `status`, a bad date or another `reference` key, is `422` `{"error":"invalid","details":[...]}`, never a filter that is ignored. The archive list page (`/archives`) takes the same parameters, except `url`.
 
 ## Follow a URL over time
 

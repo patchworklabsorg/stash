@@ -70,6 +70,17 @@ class Archive < CentralRecord
     SQL
   }
 
+  # Archives whose #problem has the code. The same choice as #problem, in SQL: of the current
+  # captures, the first failed one in the order of Capturers::CODES. A failure without a code is
+  # "tool_failed".
+  scope :with_problem, lambda { |code|
+    rank = sanitize_sql([ "array_position(ARRAY[?], captures.error_code::text)", Capturers::CODES ])
+    problems = Capture.latest.where(status: "failed")
+      .select("DISTINCT ON (captures.archive_id) captures.archive_id, COALESCE(captures.error_code, 'tool_failed') AS code")
+      .order(Arel.sql("captures.archive_id, #{rank}, captures.position"))
+    where(id: Capture.from(problems, :problems).where("problems.code = ?", code).select("problems.archive_id"))
+  }
+
   # The submission a patch app references, when it gives one. With a client_id, it makes POST
   # /api/v1/archives idempotent (see Api::V1::ArchivesController).
   def self.submission_ref_from(reference)

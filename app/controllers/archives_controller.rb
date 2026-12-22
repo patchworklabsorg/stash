@@ -4,8 +4,9 @@ class ArchivesController < ApplicationController
   before_action :set_archive, only: %i[show rerun destroy]
 
   def index
-    @term = params[:q].to_s
-    @archives = policy_scope(Archive).recent.matching(@term).includes(:current_captures).page(params[:page])
+    @filter = ArchiveFilter.new(params)
+    @archives = @filter.apply(policy_scope(Archive)).recent.includes(:current_captures).page(params[:page])
+    @apps = policy_scope(Archive).where.not(client_id: nil).distinct.order(:client_id).pluck(:client_id)
   end
 
   def show

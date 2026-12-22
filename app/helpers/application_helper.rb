@@ -43,4 +43,26 @@ module ApplicationHelper
       end
     safe_join([ tag.code(archive.revision.first(12), class: "code-chip"), change ].compact, " ")
   end
+
+  # One labelled select of the archive list's filters. The first option, "any", is blank. A
+  # value that is not in the list (an app with no archive left) stays selected.
+  def filter_select(form, name, label, choices)
+    selected = @filter[name]
+    choices += [ selected ] if selected && choices.none? { |choice| Array(choice).last == selected }
+    tag.div(class: "field-group") do
+      form.label(name, label, class: "field-label") +
+        form.select(name, options_for_select(choices, selected), { include_blank: "any" }, class: "field")
+    end
+  end
+
+  # One labelled text or date field of the archive list's filters.
+  def filter_field(name, label, type: "text", value: @filter[name], **options)
+    # A date field cannot show a time, and would drop it from the next search.
+    type = "text" if type == "date" && value && !value.match?(ArchiveFilter::DATE)
+    id = "filter_#{name.parameterize(separator: "_")}"
+    tag.div(class: "field-group") do
+      label_tag(id, label, class: "field-label") +
+        text_field_tag(name, value, id: id, type: type, class: "field", autocomplete: "off", **options)
+    end
+  end
 end

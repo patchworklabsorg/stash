@@ -198,4 +198,63 @@ class Api::V1::ArchivesControllerTest < ActionDispatch::IntegrationTest
     assert_response :success
     assert_equal [ a.public_id ], response.parsed_body["archives"].map { |x| x["id"] }
   end
+
+  def get_archives(**params)
+    with_fake_weave do
+      stub_introspection(token: TOKEN, scope: "stash")
+      get api_v1_archives_path(params), headers: { "Authorization" => "Bearer #{TOKEN}" }
+    end
+    response.parsed_body
+  end
+
+  test "index takes filters without a URL, together" do
+    match = create_archive(url: "https://github.com/a/b", client_id: "krater", reference: { "project" => "prj_1", "patch" => "ganymede" })
+    create_archive(url: "https://github.com/a/c", client_id: "krater", reference: { "project" => "prj_2", "patch" => "ganymede" })
+    create_archive(url: "https://github.com/a/d", client_id: "other", reference: { "project" => "prj_1", "patch" => "ganymede" })
+
+    body = get_archives(app: "krater", kind: "repo", status: "queued", reference: { project: "prj_1", patch: "ganymede" })
+
+    assert_response :success
+    assert_equal [ match.public_id ], body["archives"].pluck("id")
+    assert_equal 1, body["total"]
+  end
+
+  test "index filters the archives of a URL" do
+    old = create_archive(url: "https://example.org/p", created_at: Time.utc(2026, 1, 5))
+    create_archive(url: "https://example.org/p")
+    create_archive(url: "https://example.org/other", created_at: Time.utc(2026, 1, 5))
+
+    body = get_archives(url: "https://example.org/p/", to: "2026-01-05")
+
+    assert_equal [ old.public_id ], body["archives"].pluck("id")
+  end
+
+  test "index has pages of 50 and a total" do
+    archives = Array.new(51) { |i| create_archive(url: "https://github.com/a/r#{i}", created_at: i.minutes.ago) }
+
+    body = get_archives(kind: "repo", page: 2)
+
+    assert_equal 51, body["total"]
+    assert_equal [ archives.last.public_id ], body["archives"].pluck("id")
+
+    assert_empty get_archives(kind: "repo", page: "9" * 30)["archives"]
+    assert_response :success
+  end
+
+  test "index without a URL or a filter, or with a blank URL, is 422" do
+    [ {}, { url: "" }, { url: "", status: "failed" }, { status: "" }, { page: 2 } ].each do |params|
+      body = get_archives(**params)
+
+      assert_response :unprocessable_content, params.inspect
+      assert_equal "url_required", body["error"]
+    end
+  end
+
+  test "index with a bad filter value is 422 and names the parameter" do
+    body = get_archives(status: "nope", from: "yesterday")
+
+    assert_response :unprocessable_content
+    assert_equal "invalid", body["error"]
+    assert_equal [ "status has a value that is not valid", "from has a value that is not valid" ], body["details"]
+  end
 end
