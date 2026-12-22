@@ -108,6 +108,8 @@ class ProjectsControllerTest < ActionDispatch::IntegrationTest
     assert_equal %w[person request], css_select("section[aria-labelledby=timeline] tbody td:last-child").map { |cell| cell.text.strip }
     get project_path(app: "krater", project: "prj_1", page: 9)
     assert_includes response.body, "No archives on this page."
+    get timeline_archives_path(url: SITE)
+    assert_select "td", text: "person", count: 1
   end
 
   test "a project without an app belongs to Stash, and an app without a project is ignored" do

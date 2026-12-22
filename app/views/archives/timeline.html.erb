@@ -114,7 +114,7 @@
                 <%= revision_change(archive, previous&.revision) %>
               </td>
 
-              <td class="text-ink-soft"><%= archive.follow_id ? "follow" : "request" %></td>
+              <td class="text-ink-soft"><%= archive_source(archive) %></td>
             </tr>
           <% end %>
         </tbody>

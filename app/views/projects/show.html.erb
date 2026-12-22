@@ -142,7 +142,7 @@
                 </td>
 
                 <td class="text-ink-soft">
-                  <%= archive.follow_id ? "follow" : (archive.requested_by_sub ? "person" : "request") %>
+                  <%= archive_source(archive) %>
                 </td>
               </tr>
             <% end %>

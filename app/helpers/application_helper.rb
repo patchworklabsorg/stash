@@ -22,6 +22,14 @@ module ApplicationHelper
     badge status.to_s, tone: STATUS_TONES.fetch(status.to_s, :neutral)
   end
 
+  # What made an archive: a follow, a person on a Stash page, or a patch app's request.
+  def archive_source(archive)
+    if archive.follow_id then "follow"
+    elsif archive.requested_by_sub then "person"
+    else "request"
+    end
+  end
+
   # The commit an archive holds. When the archive of the same URL before it holds another commit, a
   # GitHub repository also gets a link to the changes between the two.
   def revision_change(archive, previous_revision)
