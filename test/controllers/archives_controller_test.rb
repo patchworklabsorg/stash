@@ -433,6 +433,51 @@ class ArchivesControllerTest < ActionDispatch::IntegrationTest
     assert_equal archive.url, event.details["url"]
   end
 
+  test "a lost original shows a badge on the archive page, the list and the timeline" do
+    archive = create_archive
+    pages = [ archives_path, archive_path(archive), timeline_archives_path(url: archive.url) ]
+    sign_in_as(:viewer)
+
+    { "live" => nil, "unknown" => nil, "gone" => "original is gone", "not_public" => "original is gone or private" }.each do |state, text|
+      archive.update!(source_state: state, source_checked_at: Time.current)
+      pages.each do |path|
+        get path
+
+        assert_response :success
+        assert_equal [ text ].compact, css_select(".badge").map { |b| b.text.strip }.grep(/original/), "#{path} #{state}"
+      end
+    end
+  end
+
+  test "the delete form warns when the archive is the only copy" do
+    lost, other = Array.new(2) do
+      create_archive_with_captures({ "page" => "done" }).tap { |a| a.update!(source_state: "gone", source_checked_at: Time.current) }
+    end
+    file = { role: "original", filename: "page.mhtml", content_type: "multipart/related", sha256: "0" * 64 }
+    sign_in_as(:admin)
+
+    get archive_path(lost)
+    assert_not_includes response.body, "This is the only copy", "an archive with no files is no copy"
+
+    lost.captures.first.artifacts.create!(**file)
+    get archive_path(lost)
+    assert_includes response.body, "This is the only copy"
+    assert_select "form[data-turbo-confirm='The original is lost. Delete this copy and its files?']"
+
+    other.captures.first.artifacts.create!(**file)
+    get archive_path(lost)
+    assert_not_includes response.body, "This is the only copy"
+    # The other one can be a copy of the error page, so the warning stays.
+    assert_includes response.body, "This can be the only good copy"
+    assert_includes response.body, "1 other archive"
+    assert_select "form[data-turbo-confirm^='The original is lost.']"
+
+    lost.update!(source_state: "live")
+    get archive_path(lost)
+    assert_not_includes response.body, "1 other archive"
+    assert_select "form[data-turbo-confirm='Delete this archive and its files?']"
+  end
+
   test "an unknown id, a raw UUID and a numeric id are 404" do
     archive = create_archive
     sign_in_as(:viewer)

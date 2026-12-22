@@ -17,6 +17,8 @@ class ArchivesController < ApplicationController
     @captures = @archive.current_captures.includes(artifacts: { file_attachment: :blob })
     earlier = @archive.captures.where.not(id: @captures.map(&:id)).includes(artifacts: { file_attachment: :blob })
     @earlier_runs = earlier.group_by(&:attempt).sort_by { |attempt, _| -attempt }
+    # For the delete form: how many other archives have files, when nobody can fetch the original.
+    @other_copies = @archive.other_copies.count if @archive.original_lost? && @archive.artifacts.exists?
   end
 
   # Every archive of one URL, newest first, with the follows of the URL.

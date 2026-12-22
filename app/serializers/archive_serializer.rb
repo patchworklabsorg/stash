@@ -24,6 +24,8 @@ class ArchiveSerializer
       page_url: archive_url(a, host: default_host),
       previous_revision: a.previous_revision,
       history: a.history,
+      source_state: a.source_state,
+      source_checked_at: a.source_checked_at&.iso8601,
       problem: a.problem,
       captures: a.current_captures.map { |c| capture_json(c) }
     }

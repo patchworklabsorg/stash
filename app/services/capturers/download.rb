@@ -95,15 +95,25 @@ module Capturers
 
     # The Content-Type a HEAD request answers with, or nil when the server does not answer or
     # answers an error: an error page says nothing about the source.
-    # Some servers refuse HEAD; those get a GET for the headers only.
     def self.content_type(url)
+      response, = head(url)
+      response.is_a?(Net::HTTPSuccess) ? content_type_of(response) : nil
+    rescue StandardError
+      nil
+    end
+
+    # The answer to a HEAD request after the redirects, and the URI that gave it. Some servers
+    # refuse HEAD; those get a GET for the headers only. With `confirm_errors`, so does every other
+    # error but 429, because some servers answer HEAD with a 404 for a page that is there.
+    def self.head(url, confirm_errors: false)
       uri = URI.parse(url)
       MAX_REDIRECTS.times do
         response = start(uri) do |http|
           head = Net::HTTP::Head.new(uri)
           head["User-Agent"] = USER_AGENT
           answer = http.request(head)
-          if answer.is_a?(Net::HTTPMethodNotAllowed) || answer.is_a?(Net::HTTPNotImplemented)
+          code = answer.code.to_i
+          if [ 405, 501 ].include?(code) || (confirm_errors && code >= 400 && code != 429)
             get = Net::HTTP::Get.new(uri)
             get["User-Agent"] = USER_AGENT
             get["Range"] = "bytes=0-0"
@@ -111,15 +121,11 @@ module Capturers
           end
           answer
         end
-        if response.is_a?(Net::HTTPRedirection)
-          uri = redirect_target(uri, response)
-          next
-        end
-        return response.is_a?(Net::HTTPSuccess) ? content_type_of(response) : nil
+        return [ response, uri ] unless response.is_a?(Net::HTTPRedirection)
+
+        uri = redirect_target(uri, response)
       end
-      nil
-    rescue StandardError
-      nil
+      raise ToolFailed, "too many redirects"
     end
 
     # Opens a connection to an address NetworkGuard checked, so a DNS answer cannot change

@@ -14,6 +14,7 @@
       <p class="page-lede flex flex-wrap items-center gap-2">
         <%= status_badge(@archive.status) %>
         <%= badge @archive.kind, tone: :teal %>
+        <%= source_badge(@archive) %>
 
         <code class="code-chip"><%= @archive.public_id %></code>
         <span>archived <%= time_tag @archive.created_at, @archive.created_at.utc.strftime("%Y-%m-%d %H:%M UTC") %></span>
@@ -146,8 +147,32 @@
         </div>
       </div>
 
-      <div class="card-body">
-        <%= form_with url: archive_path(@archive), method: :delete, class: "flex flex-wrap items-end gap-2", data: { turbo_confirm: "Delete this archive and its files?" } do |form| %>
+      <div class="card-body space-y-4">
+        <% if @other_copies %>
+          <div class="callout callout-warning" role="note">
+            <%= icon(:triangle_alert, size: 18) %>
+
+            <div class="callout-body">
+              <p class="callout-title">
+                <%= @other_copies.zero? ? "This is the only copy" : "This can be the only good copy" %>
+              </p>
+
+              <p>
+                The <%= ApplicationHelper::SOURCE_LABELS.fetch(@archive.source_state) %>, so Stash cannot get the
+                content back.
+                <% if @other_copies.zero? %>
+                  Stash has no other archive of this URL with files.
+                <% else %>
+                  Stash has <%= pluralize(@other_copies, "other archive") %> of this URL with files, but an archive made
+                  after the original went away can hold only an error page. Look at the
+                  <%= link_to "timeline", timeline_archives_path(url: @archive.url), class: "link" %> first.
+                <% end %>
+              </p>
+            </div>
+          </div>
+        <% end %>
+
+        <%= form_with url: archive_path(@archive), method: :delete, class: "flex flex-wrap items-end gap-2", data: { turbo_confirm: @other_copies ? "The original is lost. Delete this copy and its files?" : "Delete this archive and its files?" } do |form| %>
           <div class="field-group flex-1 min-w-64">
             <%= form.label :reason, class: "field-label" %>
             <%= form.text_field :reason, required: true, placeholder: "Why", class: "field" %>
