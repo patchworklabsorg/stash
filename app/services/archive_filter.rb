@@ -6,6 +6,7 @@
 #   kind                 one of Archive::KINDS
 #   status               one of Archive::STATUSES
 #   error_code           the code of Archive#problem, one of Capturers::CODES
+#   failed_method        a capture method that failed, one of Capture::METHODS
 #   host                 a host name, with or without "www."
 #   app                  the client_id of a patch app
 #   via                  what made the archive: "follow", "person" or "request" (a patch app's), as
@@ -18,12 +19,13 @@
 # A value that cannot match (an unknown status, a bad date) is an error, not a filter to ignore:
 # the caller would read the whole archive as the answer. `apply` returns nothing then.
 class ArchiveFilter
-  KEYS = %w[q kind status error_code host app via from to].freeze
+  KEYS = %w[q kind status error_code failed_method host app via from to].freeze
   REFERENCE_KEYS = %w[project patch].freeze
   CHOICES = {
     "kind" => Archive::KINDS,
     "status" => Archive::STATUSES,
     "error_code" => Capturers::CODES,
+    "failed_method" => Capture::METHODS,
     "via" => %w[follow person request]
   }.freeze
   DATE = /\A\d{4}-\d{2}-\d{2}\z/
@@ -77,6 +79,7 @@ class ArchiveFilter
     scope = scope.matching(self[:q])
     scope = scope.where(@values.slice("kind", "status").compact)
     scope = scope.with_problem(self[:error_code]) if self[:error_code]
+    scope = scope.with_failed_method(self[:failed_method]) if self[:failed_method]
     scope = scope.where(host: hosts) if self[:host]
     scope = scope.where(client_id: self[:app]) if self[:app]
     scope = made_by(scope)

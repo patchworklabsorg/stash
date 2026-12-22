@@ -25,7 +25,9 @@ Rails.application.configure do
       # Each archive that a lost job left unfinished ends (Archive.stuck_after).
       stuck_archives: { cron: "*/10 * * * *", class: "StuckArchivesJob", description: "End archives whose job was lost" },
       # Each source that is due gets one look (SourcesJob, Sources::Check).
-      sources: { cron: "3-59/15 * * * *", class: "SourcesJob", description: "Look if the originals are still there" }
+      sources: { cron: "3-59/15 * * * *", class: "SourcesJob", description: "Look if the originals are still there" },
+      # The counts and the checks of the admin status page (StatusReport).
+      status_reports: { cron: "7 * * * *", class: "StatusReportsJob", description: "Count and check for the admin status page" }
     },
     preserve_job_records: true,
     cleanup_preserved_jobs_before_seconds_ago: 14.days.to_i

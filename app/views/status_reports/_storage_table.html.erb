@@ -1,0 +1,26 @@
+<%# locals: (title:, rows:, link:) -%>
+<% if rows.any? %>
+  <div class="table-wrap">
+    <table class="table">
+      <thead>
+        <tr>
+          <th><%= title %></th>
+          <th class="num">Stored</th>
+          <th class="num">Files</th>
+          <th class="num">Archives</th>
+        </tr>
+      </thead>
+
+      <tbody>
+        <% rows.each do |row| %>
+          <tr>
+            <td><%= link.call(row) %></td>
+            <td class="num whitespace-nowrap"><%= number_to_human_size(row["bytes"]) %></td>
+            <td class="num"><%= number_with_delimiter(row["files"]) %></td>
+            <td class="num"><%= number_with_delimiter(row["archives"]) %></td>
+          </tr>
+        <% end %>
+      </tbody>
+    </table>
+  </div>
+<% end %>

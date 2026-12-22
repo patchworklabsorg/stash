@@ -46,4 +46,12 @@ class WorkerConfigTest < ActiveSupport::TestCase
     assert_equal "SourcesJob", entry[:class]
     assert_equal [ 1 ], SourcesJob.good_job_concurrency_rules.map(&:total_limit)
   end
+
+  test "the worker's cron counts for the admin status page every hour" do
+    entry = Rails.application.config.good_job[:cron][:status_reports]
+
+    assert_equal "StatusReportsJob", entry[:class]
+    assert_equal "7 * * * *", entry[:cron]
+    assert_equal StatusReport::NAMES.sort, StatusReportsJob::CHECKS.keys.sort
+  end
 end

@@ -1,0 +1,63 @@
+<%# locals: (waiting:, running:, oldest:, stuck:, stuck_count:) -%>
+<section class="card" aria-labelledby="stuck-title">
+  <div class="card-header">
+    <div>
+      <h2 class="card-title" id="stuck-title">Work that waits</h2>
+      <p class="card-lede">Now</p>
+    </div>
+  </div>
+
+  <div class="card-body grid grid-cols-2 gap-4 lg:grid-cols-4">
+    <div>
+      <p class="stat-label">Capture jobs waiting</p>
+      <p class="stat-value"><%= number_with_delimiter(waiting) %></p>
+    </div>
+
+    <div>
+      <p class="stat-label">Capture jobs running</p>
+      <p class="stat-value"><%= number_with_delimiter(running) %></p>
+    </div>
+
+    <div>
+      <p class="stat-label">Oldest wait</p>
+      <p class="stat-value"><%= oldest ? time_ago_in_words(oldest.scheduled_at) : "none" %></p>
+
+      <% if oldest %>
+        <p class="stat-note"><%= oldest.job_class %>, since <%= utc_time oldest.scheduled_at %></p>
+      <% end %>
+    </div>
+
+    <div>
+      <p class="stat-label">Stuck archives</p>
+      <p class="stat-value"><%= number_with_delimiter(stuck_count) %></p>
+      <p class="stat-note">no change for <%= distance_of_time_in_words(Archive.stuck_after) %></p>
+    </div>
+  </div>
+
+  <% if stuck.any? %>
+    <div class="table-wrap">
+      <table class="table">
+        <thead>
+          <tr>
+            <th>Stuck archive</th>
+            <th>Status</th>
+            <th>Last change</th>
+          </tr>
+        </thead>
+
+        <tbody>
+          <% stuck.each do |archive| %>
+            <tr>
+              <td class="max-w-md">
+                <%= link_to archive.url, archive, class: "link-quiet font-medium block truncate", title: archive.url %>
+              </td>
+
+              <td><%= status_badge(archive.status) %></td>
+              <td class="whitespace-nowrap text-ink-soft"><%= utc_time archive.updated_at %></td>
+            </tr>
+          <% end %>
+        </tbody>
+      </table>
+    </div>
+  <% end %>
+</section>

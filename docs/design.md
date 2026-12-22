@@ -82,7 +82,7 @@ erDiagram
 
 - **Follow**: Stash archives one URL again and again until the follow ends. See "Follows".
 
-Primary keys are UUIDs. Every record has a public id from `encoded_ids` (`arc_`, `cap_`, `art_`, `fol_`, `evt_`; registered in internal-docs). URLs, the API and the pages use the public id only. Timestamps are UTC.
+Primary keys are UUIDs. Every record has a public id from `encoded_ids` (`arc_`, `cap_`, `art_`, `fol_`, `evt_`, `rpt_`; registered in internal-docs). URLs, the API and the pages use the public id only. Timestamps are UTC.
 
 An archive's status comes from its current captures (the newest attempt of each method): `done` when every capture that applies is done, `partial` when at least one is done and one failed, `failed` when none is done.
 
@@ -308,13 +308,29 @@ Sign-in is Weave OIDC, as in Quilt. The roles come from the `roles` claim:
 |---|---|
 | `viewer` | open archives, download artifacts |
 | `archivist` | also archive a URL by hand, and run an archive again (the earlier files stay) |
-| `admin` | also delete an archive (with a reason, written to `audit_events`), and open the event log at `/admin/events` |
+| `admin` | also delete an archive (with a reason, written to `audit_events`), and open the admin pages (see "Admin pages") |
 
 Patch apps use the API with a Weave `client_credentials` token with scope `stash`. `Weave::Introspection` checks it, as Quilt's patch API does. The token's `client_id` is stored on the archive.
 
 Stash stores the requester's Weave `sub` only, never a name or email (the member data rule in internal-docs). Pages fetch display names from Weave's directory on demand.
 
 Nothing in Stash is public. An archived page may hold a member's personal data, and an archive exists for review. A share link for one archive, with an expiry, is a later feature.
+
+## Admin pages
+
+`/admin` answers what Stash holds, what fails and why, and what waits. `/admin/audit` shows the `AuditEvent` rows, newest first, with a filter for the action and the actor. Both are read-only, for admins only, and have tabs to the event log (`/admin/events`) and the GoodJob dashboard (`/admin/jobs`).
+
+`StatusReportsJob` (cron, every hour) makes the numbers in the worker and keeps the last answer of each check in `status_reports`, one row for each name. The page reads those rows, so a page load never counts the whole archive, and it says when a report is old or missing. A check that fails keeps its last answer. The job runs in the worker because the cache of each process is its own, and because the web process never runs the capture tools.
+
+| Report | What it has |
+|---|---|
+| `storage` | bytes, files and archives in total, for each kind, for each app and for the ten largest follows, and what was added in 30 days and is still there. The files of every attempt count |
+| `failures` | of the archives made in the last 7 and 30 days: the rate of `failed` and `partial`, of each capture method that failed, and of each `error_code`. Each number links to the archive list with the same filters |
+| `follows` | the active follows, the ones with 90% of `FOLLOW_MAX_ARCHIVES`, and the ones whose last 3 finished archives failed |
+| `github` | whether GitHub takes `GITHUB_TOKEN`, when it expires, and what is left of the API rate limit. One call to `/rate_limit` a day, which GitHub does not count. After any answer other than "works", the next run asks again. Neither the report nor the log has the token |
+| `tools` | the versions of Chromium, yt-dlp and gallery-dl in the worker. A yt-dlp release older than 60 days gets the badge "old": the image is what updates it |
+
+The depth of the capture queue, the oldest job that waits and the archives with no change for `Archive.stuck_after` are read live. They are the rows that have not finished, which have an index.
 
 ## API
 
@@ -378,7 +394,7 @@ Stash uses `patchwork-central` (not the restricted database), schema `stash`. Ar
 
 While an archive runs, its page refreshes itself every five seconds (the `poll` Stimulus controller, rendered only on an unfinished archive) through Turbo's page refresh with morphing, so the captures fill in without a flash and scroll stays put. The first finished page carries no controller, and the polling ends with it. The refresh never cancels a visit or a form the person started, keeps what they typed and the `<details>` they opened, leaves the page alone when the server answers an error, and pauses in a hidden tab.
 
-`ArchiveJob` makes the capture rows of one attempt from the router and enqueues one `CaptureJob` per capture. `CaptureJob` runs one capturer, stores its artifacts, and updates the archive's status. `FollowsJob` (cron, the `default` queue) starts the archives of follows (see "Follows"). `SourcesJob` (cron, the `default` queue) looks at the originals (see "Is the original still there"). The capture jobs queue is `captures`, with a small concurrency (`GOOD_JOB_MAX_THREADS`, default 2), because Chromium and yt-dlp are heavy. The `events` queue has one more thread of its own (see "Events to patch apps").
+`ArchiveJob` makes the capture rows of one attempt from the router and enqueues one `CaptureJob` per capture. `CaptureJob` runs one capturer, stores its artifacts, and updates the archive's status. `FollowsJob` (cron, the `default` queue) starts the archives of follows (see "Follows"). `SourcesJob` (cron, the `default` queue) looks at the originals (see "Is the original still there"). `StatusReportsJob` (cron, the same queue) counts for the status page (see "Admin pages"). The capture jobs queue is `captures`, with a small concurrency (`GOOD_JOB_MAX_THREADS`, default 2), because Chromium and yt-dlp are heavy. The `events` queue has one more thread of its own (see "Events to patch apps").
 
 Every archive reaches a finished status, and `completed_at` is set then:
 

@@ -1,0 +1,6 @@
+<nav class="tabs" aria-label="Admin">
+  <%= link_to "Status", status_report_path, class: "tab", "aria-current": ("page" if current_page?(status_report_path)) %>
+  <%= link_to "Audit log", audit_events_path, class: "tab", "aria-current": ("page" if current_page?(audit_events_path)) %>
+  <%= link_to "Events", event_deliveries_path, class: "tab", "aria-current": ("page" if current_page?(event_deliveries_path)) %>
+  <%= link_to "Jobs", good_job_path, class: "tab" %>
+</nav>

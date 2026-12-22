@@ -12,8 +12,7 @@
         <% end %>
 
         <% if current_user.admin? %>
-          <%= nav_link "Events", event_deliveries_path, icon: :webhook %>
-          <%= nav_link "Jobs", "/admin/jobs", icon: :activity, active: false %>
+          <%= nav_link "Admin", status_report_path, icon: :shield_check %>
         <% end %>
       </nav>
     <% end %>
@@ -58,8 +57,7 @@
       <% end %>
 
       <% if current_user.admin? %>
-        <%= nav_link "Events", event_deliveries_path, icon: :webhook %>
-        <%= nav_link "Jobs", "/admin/jobs", icon: :activity, active: false %>
+        <%= nav_link "Admin", status_report_path, icon: :shield_check %>
       <% end %>
 
       <div class="px-3 py-2 text-sm text-ink-soft">

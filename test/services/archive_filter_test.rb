@@ -37,6 +37,16 @@ class ArchiveFilterTest < ActiveSupport::TestCase
     assert_filters({ status: "done" }, done)
   end
 
+  test "filters by the method that failed in the newest attempt" do
+    failed = create_archive_with_captures({ "git" => "failed", "page" => "done" }, url: "https://example.org/a")
+    rerun = create_archive_with_captures({ "git" => "failed" }, url: "https://example.org/b")
+    rerun.captures.create!(method_name: "git", status: "done", attempt: 2)
+
+    assert_filters({ failed_method: "git" }, failed)
+    assert_filters({ failed_method: "page" })
+    assert_equal [ "failed_method" ], filter({ failed_method: "nope" }).errors
+  end
+
   test "filters by the code of the problem, not by every failed capture" do
     private_repo = failed_archive("https://example.org/a", "git" => "blocked", "page" => "not_public")
     blocked = failed_archive("https://example.org/b", "git" => "blocked", "page" => "timeout")

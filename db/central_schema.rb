@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_22_133638) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_22_134834) do
   create_schema "stash"
 
   # These are extensions that must be enabled in order to support this database
@@ -281,6 +281,13 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_22_133638) do
     t.index ["queue_name"], name: "index_good_jobs_on_queue_name"
     t.index ["scheduled_at", "queue_name"], name: "index_good_jobs_on_scheduled_at_and_queue_name"
     t.index ["scheduled_at"], name: "index_good_jobs_on_scheduled_at", where: "(finished_at IS NULL)"
+  end
+
+  create_table "status_reports", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
+    t.string "name", null: false
+    t.jsonb "data", default: {}, null: false
+    t.datetime "reported_at", null: false
+    t.index ["name"], name: "index_status_reports_on_name", unique: true
   end
 
   add_foreign_key "active_storage_attachments", "active_storage_blobs", column: "blob_id"

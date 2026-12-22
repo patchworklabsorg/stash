@@ -1,0 +1,55 @@
+<% data = report.data %>
+
+<section class="card" aria-labelledby="follows-title">
+  <div class="card-header">
+    <div>
+      <h2 class="card-title" id="follows-title">Follows</h2>
+      <p class="card-lede">Counted <%= utc_time report.reported_at %></p>
+    </div>
+  </div>
+
+  <div class="card-body grid grid-cols-3 gap-4">
+    <div>
+      <p class="stat-label">Active</p>
+      <p class="stat-value"><%= number_with_delimiter(data["active"]) %></p>
+    </div>
+
+    <div>
+      <p class="stat-label">Near the limit</p>
+      <p class="stat-value"><%= number_with_delimiter(data["near_limit"]) %></p>
+      <p class="stat-note">a follow stops at <%= data["limit"] %> archives</p>
+    </div>
+
+    <div>
+      <p class="stat-label">Failing</p>
+      <p class="stat-value"><%= number_with_delimiter(data["failing"]) %></p>
+      <p class="stat-note">the last <%= Follows::Check::MAX_RETRIES %> archives failed</p>
+    </div>
+  </div>
+
+  <% { "Near the limit" => data["near_limit_list"], "Failing" => data["failing_list"] }.each do |title, rows| %>
+    <% if rows.any? %>
+      <div class="table-wrap">
+        <table class="table">
+          <thead>
+            <tr>
+              <th><%= title %></th>
+              <th>Owner</th>
+              <th class="num">Archives</th>
+            </tr>
+          </thead>
+
+          <tbody>
+            <% rows.each do |row| %>
+              <tr>
+                <td><%= link_to row["url"], timeline_archives_path(url: row["url"]), class: "link break-all" %></td>
+                <td><code class="code-chip"><%= row["owner"] %></code></td>
+                <td class="num"><%= number_with_delimiter(row["archives"]) %></td>
+              </tr>
+            <% end %>
+          </tbody>
+        </table>
+      </div>
+    <% end %>
+  <% end %>
+</section>
