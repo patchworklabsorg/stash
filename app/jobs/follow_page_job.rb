@@ -31,7 +31,8 @@ class FollowPageJob < CaptureJob
   end
 
   # After the worker died in a look. When the look had made its archive already, the files are gone,
-  # so the page is captured again for it. Both ways end in jobs that StuckArchivesJob knows.
+  # so a new attempt captures the page again for it. What the first attempt stored stays under
+  # "Earlier runs". Both ways end in jobs that StuckArchivesJob knows.
   def recover
     follow, last = arguments
     @url = follow.url
@@ -40,7 +41,12 @@ class FollowPageJob < CaptureJob
       made = follow.newest_archive
       next if made.nil? || made == last
 
-      made.captures.unfinished.where(method_name: "page", status: "running").each { |capture| CaptureJob.perform_later(capture) }
+      made.current_captures.where(method_name: "page", status: "running").each do |capture|
+        capture.update!(status: "failed", error: "the worker stopped while it stored the files", error_code: "unexpected",
+          finished_at: Time.current)
+        again = made.captures.create!(method_name: "page", attempt: capture.attempt + 1, position: capture.position)
+        CaptureJob.perform_later(again)
+      end
     end
   end
 

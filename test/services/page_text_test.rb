@@ -20,7 +20,8 @@ class PageTextTest < ActiveSupport::TestCase
   test "the fingerprint keeps what can be a real change" do
     [ [ "Costs $3.50", "Costs $3.75" ], [ "Starts 7:00 PM", "Starts 8:00 PM" ], [ "Best lap 1:02:33", "Best lap 1:01:20" ],
       [ "Due 2026-12-22", "Due 2026-12-29" ],
-      [ "Deadline: 2026-12-31 23:59:59 UTC", "Deadline: 2027-01-31 23:59:59 UTC" ], [ "March 14, 2026 Online", "March 14, 2027 Online" ],
+      [ "Deadline: 2026-12-31 23:59:59 UTC", "Deadline: 2027-01-31 23:59:59 UTC" ], [ "Deadline updated: 2026-12-31 23:59:59 UTC", "Deadline updated: 2027-01-31 23:59:59 UTC" ],
+      [ "New prices as of 2027-01-01 00:00:00", "New prices as of 2027-06-01 00:00:00" ], [ "March 14, 2026 Online", "March 14, 2027 Online" ],
       [ "Tickets: $15 online, $20 at the door", "Tickets: $25 online, $20 at the door" ], [ "We had 500 visitors", "We had 50,000 visitors" ], [ "東京は晴れ", "大阪は曇り" ], [ "3 agoras", "4 agoras" ], [ "a\nb", "b\na" ] ].each do |one, two|
       assert_not_equal PageText.fingerprint(one), PageText.fingerprint(two), "#{one} / #{two}"
     end

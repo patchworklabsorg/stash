@@ -61,6 +61,8 @@ class Archive < CentralRecord
 
   before_validation :normalize
   before_create :start_source_checks
+  # The time belongs to the comparison with this archive (FollowPageJob).
+  before_destroy { Follow.where(last_archive_id: id).update_all(last_unchanged_at: nil) }
 
   scope :recent, -> { order(created_at: :desc) }
   scope :unfinished, -> { where(status: %w[queued running]) }

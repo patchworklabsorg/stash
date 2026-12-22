@@ -128,9 +128,15 @@ class FollowPageJobTest < ActiveJob::TestCase
     archive = Follows::Check.new(@follow, Time.current, nil).start_archive(nil, enqueue: false)
     capture = archive.captures.create!(method_name: "page", status: "running")
 
-    assert_enqueued_with(job: CaptureJob, args: [ capture ]) { run_after_a_crash }
+    capture.artifacts.create!(role: "metadata", filename: "page.txt", content_type: "text/plain", byte_size: 1, sha256: "a" * 64)
+
+    run_after_a_crash
     assert_no_enqueued_jobs only: ArchiveJob
     assert_equal 2, @follow.reload.archives_count
+    assert_equal "failed", capture.reload.status
+    says("Hello again") { perform_enqueued_jobs(only: CaptureJob) }
+    assert_equal "done", archive.reload.status
+    assert_equal "Hello again", archive.page_text.file.download
   end
 
   test "a host with a private address now makes no archive and does not fail" do
@@ -151,6 +157,12 @@ class FollowPageJobTest < ActiveJob::TestCase
     assert_not_nil @follow.last_unchanged_at
     look("Hello again")
     assert_nil @follow.last_unchanged_at
+  end
+
+  test "a deleted last archive takes its last time without a change with it" do
+    look("Hello\nUpdated 1 day ago")
+    @first.destroy!
+    assert_nil @follow.reload.last_unchanged_at
   end
 
   test "a storage that does not answer keeps the copy" do

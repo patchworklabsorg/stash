@@ -44,7 +44,7 @@
 
           <span class="text-ink-soft"><%= pluralize(follow.archives_count, "archive") %></span>
 
-          <% if follow.last_unchanged_at && follow.last_archive %>
+          <% if follow.last_unchanged_at %>
             <span class="text-ink-soft">
               no change of the text on
               <%= time_tag follow.last_unchanged_at, follow.last_unchanged_at.utc.strftime("%Y-%m-%d %H:%M UTC") %>
