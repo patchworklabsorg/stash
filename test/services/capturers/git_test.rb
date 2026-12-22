@@ -82,9 +82,14 @@ class Capturers::GitTest < ActiveSupport::TestCase
   #   submodule   :by_id (fetch by commit works), :branches (only the second fetch works) or :none
   #   repos       the URLs ls-remote finds
   #   claimed_sizes  the size the zip headers give for a file, by path, when it is not the real one
+  #   ancestor    the exit status of merge-base --is-ancestor, or an error to raise
+  #   branch      the ref HEAD names
+  #   refs        whether the repository has refs
+  #   shallow     whether the clone is shallow
   def fake_git(head: COMMIT, files: { "README.md" => "# Project\n", "lib/main.rb" => "puts 1\n" },
                gitmodules: nil, submodule: :by_id, repos: [], probe_error: nil, modes: {}, sub_modes: {},
-               sub_files: { "lib.c" => "int x;\n" }, claimed_sizes: {})
+               sub_files: { "lib.c" => "int x;\n" }, claimed_sizes: {},
+               ancestor: 0, ancestor_output: "", branch: "refs/heads/main", refs: head, shallow: false)
     ok = Struct.new(:exitstatus) { def success? = exitstatus.zero? }
     lambda do |*args|
       options = args.last.is_a?(Hash) ? args.pop : {}
@@ -93,7 +98,9 @@ class Capturers::GitTest < ActiveSupport::TestCase
       output = ""
       status = 0
       case args
-      in [ "git", "clone", *, "repo.git" ] then FileUtils.mkdir_p(File.join(@workdir, "repo.git"))
+      in [ "git", "clone", *, "repo.git" ]
+        FileUtils.mkdir_p(File.join(@workdir, "repo.git"))
+        FileUtils.touch(File.join(@workdir, "repo.git/shallow")) if shallow
       in [ "git", "ls-remote", _, url, _ ]
         if repos.include?(url) then nil
         elsif probe_error then output, status = probe_error, 128
@@ -102,8 +109,12 @@ class Capturers::GitTest < ActiveSupport::TestCase
       in [ "git", "init", "--bare", _, dir ] then FileUtils.mkdir_p(File.join(@workdir, dir))
       in [ "git", "-C", _, "bundle", * ] then File.write(File.join(@workdir, "repo.bundle"), "bundle")
       in [ "git", "-C", _, "pack-refs", * ]
-        File.write(File.join(@workdir, "repo.git/packed-refs"), "# pack-refs with: peeled\n#{COMMIT} refs/heads/main\n^#{SUB_COMMIT}\n") if head
-      in [ "git", "-C", _, "symbolic-ref", * ] then output = "refs/heads/main\n"
+        File.write(File.join(@workdir, "repo.git/packed-refs"), "# pack-refs with: peeled\n#{COMMIT} refs/heads/main\n^#{SUB_COMMIT}\n") if refs
+      in [ "git", "-C", _, "symbolic-ref", * ] then output = "#{branch}\n"
+      in [ "git", "--no-replace-objects", "-C", _, "merge-base", "--is-ancestor", _, _ ]
+        raise ancestor if ancestor.is_a?(Exception)
+
+        output, status = ancestor_output, ancestor
       in [ "git", "-C", _, "rev-parse", * ] then head ? output = "#{head}\n" : status = 1
       in [ "git", "-C", _, "config", "--blob", * ] then gitmodules ? output = gitmodules : status = 1
       in [ "git", "-C", _, "ls-tree", _, "--", path ] then output = "160000 commit #{SUB_COMMIT}\t#{path}\n"
@@ -428,5 +439,102 @@ class Capturers::GitTest < ActiveSupport::TestCase
     fetches = @commands.each_index.select { |i| @commands[i][3] == "fetch" }
     assert fetches.any?
     fetches.each { |i| assert_equal({ "GIT_ALLOW_PROTOCOL" => "http:https" }, @options[i][:env]) }
+  end
+
+  # --- The history check ---
+
+  EARLIER = "fedcba9876543210fedcba9876543210fedcba98".freeze
+
+  def earlier_archive(revision: EARLIER, at: 1.day.ago, git: "done", url: "https://github.com/someone/project", finished_at: at)
+    archive = create_archive(url: url, revision: revision, created_at: at)
+    archive.captures.create!(method_name: "git", status: git, position: 0, finished_at: finished_at)
+    archive
+  end
+
+  def history
+    @capture.archive.reload.then { |archive| [ archive.previous_revision, archive.history ] }
+  end
+
+  test "an earlier commit that is an ancestor means the history continues" do
+    earlier_archive(revision: "a" * 40, at: 2.days.ago)
+    earlier_archive
+    run_git
+
+    assert_equal [ EARLIER, "continues" ], history, "the newest earlier archive counts"
+    assert_includes @commands, [ "git", "--no-replace-objects", "-C", "repo.git", "merge-base", "--is-ancestor", EARLIER, COMMIT ]
+  end
+
+  test "an earlier commit that is not an ancestor means the history was rewritten" do
+    earlier_archive
+    run_git(ancestor: 1)
+
+    assert_equal [ EARLIER, "rewritten" ], history
+    assert_includes @capture.log, "the earlier commit #{EARLIER} is not in this history"
+  end
+
+  test "an earlier commit that the clone does not have means the history was rewritten" do
+    earlier_archive
+    run_git(ancestor: 128, ancestor_output: "fatal: Not a valid commit name #{EARLIER}\n")
+
+    assert_equal [ EARLIER, "rewritten" ], history
+  end
+
+  test "a repository with no commit any more was rewritten" do
+    earlier_archive
+    run_git(head: nil)
+
+    assert_equal [ EARLIER, "rewritten" ], history
+  end
+
+  test "a HEAD that names a missing branch is no answer, because the other branches can hold the commit" do
+    earlier_archive
+    run_git(head: nil, refs: true)
+
+    assert_equal [ EARLIER, nil ], history
+    assert_includes @capture.log, "the history check gave no answer (HEAD names no commit)"
+  end
+
+  test "a shallow repository is no answer, unless the commit is an ancestor" do
+    earlier_archive
+    run_git(shallow: true, ancestor: 128, ancestor_output: "fatal: Not a valid commit name #{EARLIER}\n")
+
+    assert_equal [ EARLIER, nil ], history
+  end
+
+  test "an earlier archive that finished while this capture ran does not count" do
+    earlier_archive(finished_at: 1.minute.ago)
+    @capture.update!(started_at: 5.minutes.ago)
+    run_git(ancestor: 1)
+
+    assert_equal [ nil, nil ], history
+  end
+
+  test "no earlier archive means nothing to compare" do
+    earlier_archive(url: "https://github.com/someone/other")
+    earlier_archive(git: "failed")
+    earlier_archive(revision: nil)
+    earlier_archive(at: 1.day.from_now)
+    run_git
+
+    assert_equal [ nil, nil ], history
+    assert_not @commands.any? { |command| command.include?("merge-base") }
+  end
+
+  test "a history check with no answer is not a rewrite, and the capture still succeeds" do
+    earlier_archive
+    [ { ancestor: 128, ancestor_output: "fatal: unable to read tree\n" }, { ancestor: Capturers::Timeout.new("too slow") } ].each do |answer|
+      outputs = run_git(**answer)
+
+      assert_equal [ EARLIER, nil ], history
+      assert_includes @capture.log, "the history check gave no answer"
+      assert outputs.any? { |o| o.role == "rendition" }
+      FileUtils.rm_rf(Dir.children(@workdir).map { |name| File.join(@workdir, name) })
+    end
+  end
+
+  test "the archive keeps the name of the default branch" do
+    run_git(branch: "refs/heads/feature/x")
+
+    assert_equal "feature/x", @capture.archive.reload.default_branch
   end
 end

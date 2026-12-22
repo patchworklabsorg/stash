@@ -141,6 +141,7 @@ class ArchivesControllerTest < ActionDispatch::IntegrationTest
 
   test "an archivist runs an archive again" do
     archive = create_archive_with_captures({ "page" => "done" })
+    archive.update!(revision: "b" * 40, previous_revision: "a" * 40, history: "rewritten", default_branch: "main")
     sign_in_as(:archivist, sub: "PWLARCHIV001")
 
     assert_enqueued_with(job: ArchiveJob) { post rerun_archive_path(archive) }
@@ -148,6 +149,7 @@ class ArchivesControllerTest < ActionDispatch::IntegrationTest
     assert_redirected_to archive_path(archive)
     assert_empty archive.reload.captures
     assert_equal "queued", archive.status
+    assert_equal [ nil ] * 4, archive.values_at(:revision, :previous_revision, :history, :default_branch), "the new run sets them"
     assert_equal "archive.rerun", AuditEvent.sole.action
   end
 

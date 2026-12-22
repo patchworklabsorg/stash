@@ -40,6 +40,7 @@ module Capturers
 
       error = ToolFailed.new("#{command.first} exited with status #{result.status.exitstatus}")
       error.tool_output = result.output
+      error.tool_status = result.status.exitstatus
       raise error
     end
 

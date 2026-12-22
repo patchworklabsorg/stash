@@ -29,6 +29,9 @@ erDiagram
     jsonb reference "patch, project, submission id, free-form"
     text note
     string revision "the commit a git capture holds, or null"
+    string previous_revision "the commit of the archive before it, or null"
+    string history "continues, rewritten, or null"
+    string default_branch "the branch HEAD named, or null"
     timestamptz completed_at
   }
   Follow {
@@ -199,6 +202,10 @@ Each copy is a normal archive with `follow_id` set: the archive page, the API, t
 An archive that a follow makes drops `reference.submission`, so the idempotency key of the submission's own archive does not match it.
 
 **The timeline.** A git capture keeps the commit at HEAD in `archives.revision`. For a repository on GitHub, gitlab.com, Codeberg or gitea.com the timeline links each archive to the host's compare view against the previous archive's commit, so a reviewer sees the commits added between two copies. The timeline shows that a page changed by its archives only, not a diff of it.
+
+**A rewritten history.** A team can force-push its default branch between two archives, and then the earlier work was replaced, not built on. After the clone, the git capture takes the commit of the newest earlier archive of the same normalized URL whose git capture was `done` before this one started (`previous_revision`), and runs `git merge-base --is-ancestor` with it and the new commit. `history` is `continues` when the earlier commit is an ancestor. It is `rewritten` when it is not, when the clone does not have it, or when the repository has no commits any more. It is empty when there is no earlier commit, or when git gave no answer (a timeout, a crash, a HEAD that names a missing branch, a shallow repository): Stash does not report a rewrite that git did not confirm. The check ignores `refs/replace/*`, because the clone brings them and an owner could use one to hide a rewrite. It uses the clone, so it works for every git host.
+
+The timeline marks a rewritten row and links the archive that still holds the earlier commit. It also marks a row whose default branch (`default_branch`) has another name than in the archive before it. A changed name alone is not a rewrite, but a new default branch without the earlier commit is `rewritten` too, also when the old branch still holds that commit: the work that a reviewer sees now does not build on it. Both badges then show.
 
 **Stopping.** The owner stops a follow through the API. On the timeline page an archivist stops a follow that Stash owns; an admin can stop a patch app's follow with a reason, which writes an `AuditEvent` (`follow.stopped`). The archives stay.
 

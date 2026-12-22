@@ -33,6 +33,40 @@ class FollowsControllerTest < ActionDispatch::IntegrationTest
     end
   end
 
+  test "the timeline marks a rewritten history, and links the archive that still holds the commit" do
+    earlier = create_archive(url: URL, revision: "a" * 40, default_branch: "main", created_at: Time.utc(2026, 12, 1, 9, 30))
+    capture = earlier.captures.create!(method_name: "git", status: "done", position: 0, finished_at: 1.day.ago)
+    # A copy whose git capture failed after it read the same new commit: not what the check used.
+    create_archive(url: URL, revision: "b" * 40, default_branch: "trunk", created_at: 1.hour.ago)
+    create_archive(url: URL, revision: "b" * 40, default_branch: "trunk", previous_revision: "a" * 40, history: "rewritten")
+    sign_in_as(:viewer)
+
+    get timeline_archives_path(url: URL)
+
+    assert_select ".badge", text: "history rewritten", count: 1
+    assert_select "td p", text: /the earlier commit is not in this history\.\s+The archive of 2026-12-01 09:30 UTC still holds it\./
+    assert_select "td p a[href=?]", archive_path(earlier)
+    assert_not_includes response.body, "same as before"
+    assert_select "td p", text: /default branch changed\s+from main\s+to trunk/
+
+    capture.update!(status: "failed")
+    get timeline_archives_path(url: URL)
+
+    assert_select ".badge", text: "history rewritten", count: 1
+    assert_not_includes response.body, "still holds it"
+  end
+
+  test "a history that continues has no badge" do
+    create_archive(url: URL, revision: "a" * 40, default_branch: "main", created_at: 1.day.ago)
+    create_archive(url: URL, revision: "b" * 40, default_branch: "main", previous_revision: "a" * 40, history: "continues")
+    sign_in_as(:viewer)
+
+    get timeline_archives_path(url: URL)
+
+    assert_not_includes response.body, "history rewritten"
+    assert_not_includes response.body, "default branch changed"
+  end
+
   test "a URL with no archive has no timeline" do
     sign_in_as(:viewer)
 

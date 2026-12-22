@@ -99,7 +99,8 @@
           <% end %>
 
           <% @archives.each_with_index do |archive, index| %>
-            <% previous = @archives[(index + 1)..].find { |a| a.revision.present? } %>
+            <% older = @archives[(index + 1)..].select { |a| a.revision.present? } %>
+            <% previous = older.find { |a| a.revision == archive.previous_revision } || older.first %>
 
             <tr>
               <td class="whitespace-nowrap">
@@ -112,6 +113,28 @@
 
               <td>
                 <%= revision_change(archive, previous&.revision) %>
+
+                <% if archive.history_rewritten? %>
+                  <% holder = archive.previous_revision_holder %>
+
+                  <p class="mt-1 text-xs">
+                    <%= badge "history rewritten", tone: :danger, icon: :triangle_alert %> the earlier commit is not in
+                    this history.
+                    <% if holder %>
+                      The
+                      <%= link_to "archive of #{holder.created_at.utc.strftime("%Y-%m-%d %H:%M UTC")}", holder, class: "link" %>
+                      still holds it.
+                    <% end %>
+                  </p>
+                <% end %>
+
+                <% if archive.default_branch && previous&.default_branch && previous.default_branch != archive.default_branch %>
+                  <p class="mt-1 text-xs">
+                    <%= badge "default branch changed", tone: :warning %> from
+                    <code class="code-chip"><%= previous.default_branch %></code> to
+                    <code class="code-chip"><%= archive.default_branch %></code>
+                  </p>
+                <% end %>
               </td>
 
               <td class="text-ink-soft"><%= archive_source(archive) %></td>
