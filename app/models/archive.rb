@@ -18,7 +18,8 @@ class Archive < CentralRecord
 
   STATUSES = %w[queued running done partial failed].freeze
   # `history`: what became of `previous_revision`, the commit of the newest earlier
-  # archive whose git capture was done before this one started (Capturers::Git). Nil when there was nothing to compare, or git gave no answer.
+  # archive whose git capture was done before this one started (Capturers::Git). Nil when there
+  # was nothing to compare, or git gave no answer.
   #   continues  the earlier commit is in the history of `revision`
   #   rewritten  it is not: a force-push or a new repository replaced it, or the default branch is
   #              now a branch without it
