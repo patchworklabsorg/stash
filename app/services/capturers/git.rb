@@ -143,7 +143,7 @@ module Capturers
         output("rendition", "source.zip", content_type: "application/zip", filename: "#{@root}.zip"),
         output("metadata", "files.txt", content_type: "text/plain")
       ]
-    rescue TooLarge, Timeout => e
+    rescue TooLarge, Timeout, Zip::Error => e
       log("git: the zip of the files was left out (#{e.message}); the bundle still holds the files")
       []
     end
@@ -263,7 +263,11 @@ module Capturers
         zip.each_with_object({}) do |entry, pointers|
           next unless entry.file? && entry.size <= LFS_POINTER_MAX_BYTES
 
-          match = entry.get_input_stream(&:read).to_s.b.match(LFS_POINTER)
+          # entry.size comes from the zip header, so the read has its own limit.
+          content = entry.get_input_stream { |input| input.read(LFS_POINTER_MAX_BYTES + 1) }.to_s.b
+          next if content.bytesize > LFS_POINTER_MAX_BYTES
+
+          match = content.match(LFS_POINTER)
           pointers[entry.name] = [ match[1], match[2].to_i ] if match
         end
       end
@@ -341,7 +345,7 @@ module Capturers
 
       merge_zip(zip_name)
       "included"
-    rescue Error => e
+    rescue Error, Zip::Error => e
       "skipped, #{e.message}"
     ensure
       FileUtils.rm_rf([ path("submodule-#{index}.git"), path("submodule-#{index}.zip") ])
@@ -386,19 +390,26 @@ module Capturers
     end
 
     # Copies the files of a submodule's zip into source.zip, with their file modes. A symbolic
-    # link becomes a small file that holds its target.
+    # link becomes a small file that holds its target. rubyzip writes each file inflated to a
+    # temporary file first, so all of them together may take the disk that is left and no more,
+    # counted as they are read: the sizes in the zip headers do not bound it. Past that, source.zip
+    # stays as it was. (Zip::File.open with a block would commit the half of it that was copied.)
     def merge_zip(zip_name)
-      Zip::File.open(path("source.zip")) do |main|
-        Zip::File.open(path(zip_name)) do |part|
-          part.each do |entry|
-            next if entry.directory?
+      budget = left = disk_limit - Subprocess.dir_size(workdir)
+      main = Zip::File.open(path("source.zip"))
+      Zip::File.open(path(zip_name)) do |part|
+        part.each do |entry|
+          next if entry.directory?
 
-            main.get_output_stream(entry.name, permissions: entry.unix_perms) do |out|
-              entry.get_input_stream { |input| IO.copy_stream(input, out) }
-            end
+          main.get_output_stream(entry.name, permissions: entry.unix_perms) do |out|
+            left -= entry.get_input_stream { |input| IO.copy_stream(input, out, [ left, 0 ].max + 1) }
           end
+          raise TooLarge, "its files inflate past the #{budget} bytes left" if left.negative?
         end
       end
+      main.commit
+    ensure
+      main&.each(&:clean_up)
     end
 
     def zip_entry?(name)

@@ -55,6 +55,25 @@ class Capturers::GitTest < ActiveSupport::TestCase
     end
   end
 
+  # Overwrites the uncompressed size of an entry in its local header and in the central directory.
+  def claim_size(file, name, size)
+    data = File.binread(file)
+    { "PK\x03\x04".b => [ 22, 30 ], "PK\x01\x02".b => [ 24, 46 ] }.each do |signature, (size_at, name_at)|
+      at = -1
+      at = data.index(signature, at + 1) until data.byteslice(at + name_at, name.bytesize) == name.b && at >= 0
+      data[at + size_at, 4] = [ size ].pack("V")
+    end
+    File.binwrite(file, data)
+  end
+
+  # rubyzip checks the size in the header too. Off, only Stash's own limits are left.
+  def without_rubyzip_size_check
+    Zip.validate_entry_sizes = false
+    yield
+  ensure
+    Zip.validate_entry_sizes = true
+  end
+
   # A fake git.
   #   head        the commit rev-parse answers, or nil for an empty repository
   #   files       the files at HEAD, by path
@@ -62,8 +81,10 @@ class Capturers::GitTest < ActiveSupport::TestCase
   #   probe_error what ls-remote says for a URL not in `repos`, other than "not a repository"
   #   submodule   :by_id (fetch by commit works), :branches (only the second fetch works) or :none
   #   repos       the URLs ls-remote finds
+  #   claimed_sizes  the size the zip headers give for a file, by path, when it is not the real one
   def fake_git(head: COMMIT, files: { "README.md" => "# Project\n", "lib/main.rb" => "puts 1\n" },
-               gitmodules: nil, submodule: :by_id, repos: [], probe_error: nil, modes: {}, sub_modes: {})
+               gitmodules: nil, submodule: :by_id, repos: [], probe_error: nil, modes: {}, sub_modes: {},
+               sub_files: { "lib.c" => "int x;\n" }, claimed_sizes: {})
     ok = Struct.new(:exitstatus) { def success? = exitstatus.zero? }
     lambda do |*args|
       options = args.last.is_a?(Hash) ? args.pop : {}
@@ -92,7 +113,7 @@ class Capturers::GitTest < ActiveSupport::TestCase
         @attributes ||= {}
         @attributes[gitdir] = File.read(File.join(@workdir, gitdir, "info/attributes"))
         root = prefix.delete_prefix("--prefix=")
-        tree = gitdir == "repo.git" ? files : { "lib.c" => "int x;\n" }
+        tree = gitdir == "repo.git" ? files : sub_files
         target = File.expand_path(output_option.delete_prefix("--output="), File.join(@workdir, gitdir))
         Zip::File.open(target, create: true) do |zip|
           zip.mkdir(root.chomp("/"))
@@ -101,6 +122,7 @@ class Capturers::GitTest < ActiveSupport::TestCase
             zip.get_output_stream("#{root}#{name}", permissions: mode) { |file| file.write(content) }
           end
         end
+        claimed_sizes.each { |name, size| claim_size(target, "#{root}#{name}", size) if tree.key?(name) }
       end
       Capturers::Subprocess::Result.new(status: ok.new(status), output: output)
     end
@@ -346,6 +368,45 @@ class Capturers::GitTest < ActiveSupport::TestCase
     stub_const_entries(3) { run_git(files: { ".gitmodules" => "x" }, gitmodules: GITMODULES) }
 
     assert_includes file_list, "skipped, it would pass the limit of 3 entries"
+  end
+
+  test "the read of an LFS pointer stops at the limit when the zip header gives a small size" do
+    pointer = LFS_POINTER.sub("oid", "ext-0-x #{"a" * 100_000}\noid")
+    without_rubyzip_size_check do
+      run_git(files: { "model.bin" => pointer }, claimed_sizes: { "model.bin" => 100 })
+    end
+
+    assert_not_includes file_list, "lfs "
+  end
+
+  test "a zip that rubyzip refuses is left out, and the bundle is kept" do
+    outputs = run_git(files: { "model.bin" => "a" * 100_000 }, claimed_sizes: { "model.bin" => 100 })
+
+    assert_equal %w[original metadata], outputs.map(&:role)
+    assert_includes @capture.log, "the zip of the files was left out"
+  end
+
+  test "a submodule that inflates past the disk limit is skipped, whatever size its header gives" do
+    sub_files = { "a.c" => "int a;\n", "zeros.bin" => "\0" * 1_000_000 }
+    [ {}, { "zeros.bin" => 10 } ].each do |claimed_sizes|
+      FileUtils.rm_rf(Dir.glob(File.join(@workdir, "*")))
+      with_env("CAPTURE_MAX_BYTES" => "20000") do
+        without_rubyzip_size_check do
+          run_git(files: { ".gitmodules" => "x" }, gitmodules: GITMODULES, sub_files: sub_files, claimed_sizes: claimed_sizes)
+        end
+      end
+
+      assert_match(/skipped, its files inflate past the \d+ bytes left/, file_list)
+      assert_equal [ "#{ROOT}/.gitmodules" ], zip_files.keys, "nothing of the submodule is in the zip"
+    end
+  end
+
+  test "a submodule whose zip rubyzip refuses is skipped whole" do
+    run_git(files: { ".gitmodules" => "x" }, gitmodules: GITMODULES,
+            sub_files: { "a.c" => "int a;\n", "zeros.bin" => "\0" * 100_000 }, claimed_sizes: { "zeros.bin" => 10 })
+
+    assert_includes file_list, "skipped, Entry"
+    assert_equal [ "#{ROOT}/.gitmodules" ], zip_files.keys
   end
 
   test "with a token, git gets it as config for https://github.com/ only, never on the command line" do
