@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_22_132853) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_22_132909) do
   create_schema "stash"
 
   # These are extensions that must be enabled in order to support this database
@@ -149,6 +149,10 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_22_132853) do
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
     t.string "watch", default: "default", null: false
+    t.string "pending_fingerprint"
+    t.datetime "pending_at"
+    t.datetime "first_change_at"
+    t.datetime "fingerprint_read_at"
     t.index ["next_check_at"], name: "index_follows_due", where: "(stopped_at IS NULL)"
     t.index ["normalized_url"], name: "index_follows_on_normalized_url"
     t.index ["owner", "normalized_url", "reference_key"], name: "index_follows_identity", unique: true

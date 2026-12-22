@@ -25,6 +25,9 @@ class Follow < CentralRecord
   #   all      any branch or tag that is added, moved or removed (Capturers::Refs)
   WATCHES = %w[default all].freeze
 
+  # The values of a follow that has no change to archive (Follows::Check).
+  NO_CHANGE = { pending_fingerprint: nil, pending_at: nil, first_change_at: nil }.freeze
+
   has_many :archives, -> { order(:created_at) }, dependent: :nullify, inverse_of: :follow
   belongs_to :last_archive, class_name: "Archive", optional: true
 
@@ -44,12 +47,18 @@ class Follow < CentralRecord
 
   # Settings, read from the environment each time so tests can change them.
   #
-  # FOLLOW_CHECK_HOURS      how often Stash looks at a followed source (6)
+  # FOLLOW_LOOK_MINUTES     how often Stash looks at a followed source (15)
+  # FOLLOW_QUIET_MINUTES    how long the source must stay the same after a change before Stash
+  #                         archives it (30)
+  # FOLLOW_MAX_WAIT_HOURS   the longest wait after the first change that a look saw, and the
+  #                         shortest time between two archives of changes (6)
   # FOLLOW_UNCHECKED_HOURS  how often Stash archives a source it cannot check for a change (24)
   # FOLLOW_DEFAULT_DAYS     how long a follow lasts when the client gives no end time (90)
   # FOLLOW_MAX_DAYS         the latest end time a client can ask for, from now (365)
   # FOLLOW_MAX_ARCHIVES     the most archives one follow makes; then it stops (100)
-  def self.check_every = ENV.fetch("FOLLOW_CHECK_HOURS", 6).to_f.hours
+  def self.look_every = ENV.fetch("FOLLOW_LOOK_MINUTES", 15).to_f.minutes
+  def self.quiet_for = ENV.fetch("FOLLOW_QUIET_MINUTES", 30).to_f.minutes
+  def self.max_wait = ENV.fetch("FOLLOW_MAX_WAIT_HOURS", 6).to_f.hours
   def self.unchecked_every = ENV.fetch("FOLLOW_UNCHECKED_HOURS", 24).to_f.hours
   def self.default_length = ENV.fetch("FOLLOW_DEFAULT_DAYS", 90).to_i.days
   def self.max_length = ENV.fetch("FOLLOW_MAX_DAYS", 365).to_i.days
@@ -91,10 +100,11 @@ class Follow < CentralRecord
     if created || (follow.stopped_at && follow.stop_reason != "archive_limit")
       follow.stopped_at = nil
       follow.stop_reason = nil
+      follow.assign_attributes(NO_CHANGE)
       # The first look comes one interval after the start, not now: the patch app archived the
       # URL when it took it. That look archives the source once, because the follow has no
       # archive of its own to compare with yet.
-      follow.next_check_at = now + check_every
+      follow.next_check_at = now + look_every
     end
     follow.check_ends_at = true
     follow.save!

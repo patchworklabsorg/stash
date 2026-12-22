@@ -15,6 +15,9 @@ module Follows
   #
   # A page, a video, a repository whose host gives no answer, or one with too many refs to read
   # in one answer has none, so Follows::Check archives it on a fixed schedule.
+  #
+  # Raises Github::Budget::Low when few GitHub API requests are left: that look must wait, and it
+  # is not a host without an answer.
   module Fingerprint
     PREFIX = "git:".freeze
     REFS_PREFIX = "refs:".freeze
@@ -59,23 +62,24 @@ module Follows
       refs(git, follow, accepted: true)
     end
 
+    # One API request: the list of commits starts at the head of the default branch, unless the
+    # request names another branch. An empty repository answers 409.
     def self.github_head(owner, repo, accepted: false)
-      response = ::Github::Api.request(:get, "/repos/#{owner}/#{repo}")
+      ::Github::Budget.check!
+      response = ::Github::Api.request(:get, "/repos/#{owner}/#{repo}/commits?per_page=1")
       case response.code.to_i
       when 200
-        branch = JSON.parse(response.body)["default_branch"]
-        return nil unless branch.is_a?(String) && branch.present?
-
-        branch_response = ::Github::Api.request(:get, "/repos/#{owner}/#{repo}/branches/#{ERB::Util.url_encode(branch)}")
-        return nil unless branch_response.code.to_i == 200
-
-        sha = JSON.parse(branch_response.body).dig("commit", "sha")
+        sha = JSON.parse(response.body).dig(0, "sha")
         sha.is_a?(String) && sha.match?(/\A\h{40,64}\z/) ? sha : nil
       when 404
         # pwlbot may have an invitation that it has not accepted yet.
         return nil if accepted || !::Github::Invitations.accept(owner, repo)
 
         github_head(owner, repo, accepted: true)
+      when 403, 429
+        # A rate limit raises here. Any other refusal is a repository that gives no answer.
+        ::Github::Budget.check!
+        nil
       end
     rescue Capturers::Error, *Capturers::Download::NETWORK_ERRORS, JSON::ParserError, TypeError => e
       Rails.logger.info("Follow: no fingerprint for #{owner}/#{repo}: #{e.class}")

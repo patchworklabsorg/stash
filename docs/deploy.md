@@ -45,7 +45,7 @@ flowchart LR
 | `S3_ENDPOINT`, `S3_BUCKET`, `S3_REGION`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY` | with `s3`: the bucket | its own bucket |
 | `GITHUB_TOKEN` | a classic token of the `pwlbot` GitHub account with the `repo` scope (it reads repositories and accepts pwlbot's repository invitations). A fine-grained token reaches the repositories of one owner only, not the repositories of other accounts that invite pwlbot. The scope can write; the Read role that each owner gives pwlbot keeps it read-only. Keep pwlbot out of every organization: every Stash member can read what it archives. Optional: without it, only public repositories can be archived | the same token, or none |
 | `CAPTURE_TIMEOUT`, `CAPTURE_MAX_BYTES` | defaults 600 seconds, 2 GB | the same |
-| `FOLLOW_CHECK_HOURS`, `FOLLOW_UNCHECKED_HOURS`, `FOLLOW_DEFAULT_DAYS`, `FOLLOW_MAX_DAYS`, `FOLLOW_MAX_ARCHIVES` | defaults 6, 24, 90, 365, 100 (`design.md`, "Follows") | the same |
+| `FOLLOW_LOOK_MINUTES`, `FOLLOW_QUIET_MINUTES`, `FOLLOW_MAX_WAIT_HOURS`, `FOLLOW_UNCHECKED_HOURS`, `FOLLOW_DEFAULT_DAYS`, `FOLLOW_MAX_DAYS`, `FOLLOW_MAX_ARCHIVES` | defaults 15, 30, 6, 24, 90, 365, 100 (`design.md`, "Follows") | the same |
 | `EVENTS_CLIENTS`, `EVENTS_<NAME>_CLIENT_ID`, `EVENTS_<NAME>_URL`, `EVENTS_<NAME>_SECRET` | the patch apps that get events (see "Events to patch apps"). Optional: without them, Stash sends none | its own endpoints and secrets, of staging apps only |
 | `GOOD_JOB_MAX_THREADS` | `2`. The `events` queue has one more thread | `1`, and the same |
 

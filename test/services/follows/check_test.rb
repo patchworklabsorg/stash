@@ -6,7 +6,7 @@ class Follows::CheckTest < ActiveSupport::TestCase
   include ActiveJob::TestHelper
 
   REPO = "https://github.com/someone/project".freeze
-  REPO_API = "https://api.github.com/repos/someone/project".freeze
+  REPO_API = "https://api.github.com/repos/someone/project/commits?per_page=1".freeze
   OLD = "a" * 40
   NEW = "b" * 40
 
@@ -18,8 +18,12 @@ class Follows::CheckTest < ActiveSupport::TestCase
 
   # The head of the default branch, as GitHub answers it.
   def head(sha)
-    stub_request(:get, REPO_API).to_return(status: 200, body: JSON.generate(default_branch: "main"))
-    stub_request(:get, "#{REPO_API}/branches/main").to_return(status: 200, body: JSON.generate(commit: { sha: sha }))
+    stub_request(:get, REPO_API).to_return(status: 200, body: JSON.generate([ { sha: sha } ]))
+  end
+
+  # A look at `now` that saw the head commit `sha`.
+  def look(follow, sha, now:)
+    Follows::Check.call(follow, now: now, fingerprint: sha && "git:#{sha}")
   end
 
   def add_archive(follow, status: "done", revision: OLD, at: Time.current)
@@ -44,7 +48,7 @@ class Follows::CheckTest < ActiveSupport::TestCase
     assert_equal archive, follow.last_archive
     assert_equal 1, follow.archives_count
     assert_equal "git:#{OLD}", follow.fingerprint
-    assert_in_delta now + 6.hours, follow.next_check_at, 1
+    assert_in_delta now + 15.minutes, follow.next_check_at, 1
   end
 
   test "the same head commit gets no new archive, whatever else was pushed" do
@@ -56,24 +60,160 @@ class Follows::CheckTest < ActiveSupport::TestCase
     assert_not_nil follow.reload.last_checked_at
   end
 
-  test "a new head commit gets a new archive" do
+  test "a new head commit gets a new archive once it stayed the same for 30 minutes" do
     head(NEW)
     follow = follow_for(REPO)
-    add_archive(follow)
+    add_archive(follow, at: 1.day.ago)
+    now = Time.current
 
-    assert Follows::Check.call(follow)
-    assert_equal "git:#{NEW}", follow.reload.fingerprint
+    assert_nil Follows::Check.call(follow, now: now)
+    assert_equal "git:#{NEW}", follow.reload.pending_fingerprint
+    assert_nil Follows::Check.call(follow, now: now + 15.minutes)
+    assert Follows::Check.call(follow, now: now + 30.minutes)
+    follow.reload
+    assert_equal "git:#{NEW}", follow.fingerprint
+    assert_nil follow.pending_fingerprint
+    assert_nil follow.pending_at
+    assert_nil follow.first_change_at
+  end
+
+  test "a burst of pushes makes one archive, of the last push" do
+    follow = follow_for(REPO)
+    add_archive(follow, at: 1.day.ago)
+    now = Time.current
+
+    # Four pushes, each seen by one look, then no more.
+    shas = %w[1 2 3 4 4 4].map { |digit| digit * 40 }
+    archives = shas.each_with_index.filter_map { |sha, i| look(follow, sha, now: now + (i * 15).minutes) }
+
+    assert_equal 1, archives.size
+    assert_equal "git:#{"4" * 40}", follow.fingerprint
+  end
+
+  test "a repository that never goes quiet gets an archive at the maximum wait" do
+    follow = follow_for(REPO)
+    add_archive(follow, at: 1.day.ago)
+    now = Time.current
+
+    looks = (0..24).map { |i| look(follow, format("%040x", i + 1), now: now + (i * 15).minutes) }
+
+    assert looks.last, "6 hours after the first change"
+    assert_equal 1, looks.compact.size
+  end
+
+  test "a push that is taken back before the archive leaves nothing to archive" do
+    follow = follow_for(REPO)
+    add_archive(follow, at: 1.day.ago)
+
+    assert_nil look(follow, NEW, now: Time.current)
+    assert_nil look(follow, OLD, now: 15.minutes.from_now)
+    assert_nil follow.reload.first_change_at
+    assert_nil look(follow, NEW, now: 7.hours.from_now), "a new change starts a new wait"
+  end
+
+  test "two archives of changes are at least the maximum wait apart" do
+    follow = follow_for(REPO, pending_fingerprint: "git:#{NEW}", pending_at: 1.hour.ago, first_change_at: 1.hour.ago)
+    add_archive(follow, at: 2.hours.ago)
+
+    assert_nil look(follow, NEW, now: Time.current)
+    assert look(follow, NEW, now: 4.hours.from_now + 1.minute)
+  end
+
+  test "once half of the archives are used, the rest is spread over the time that is left" do
+    follow = follow_for(REPO, pending_fingerprint: "git:#{NEW}", pending_at: 1.day.ago, first_change_at: 1.day.ago)
+    add_archive(follow, at: 1.day.ago)
+    # 45 archives for 91 days: a little over two days each.
+    follow.update!(archives_count: 55)
+
+    assert_nil look(follow, NEW, now: Time.current)
+    assert look(follow, NEW, now: 25.hours.from_now)
+  end
+
+  test "a new push after a failed archive does not wait for the spread" do
+    follow = follow_for(REPO, fingerprint: "git:#{OLD}")
+    add_archive(follow, status: "failed", revision: nil, at: 7.hours.ago)
+    follow.update!(archives_count: 55)
+    now = Time.current
+
+    assert_nil look(follow, NEW, now: now)
+    assert look(follow, NEW, now: now + 30.minutes)
+  end
+
+  test "after two failed archives in a row a new push waits for the spread" do
+    follow = follow_for(REPO, fingerprint: "git:#{OLD}")
+    2.times { |i| add_archive(follow, status: "failed", revision: nil, at: (14 - (i * 7)).hours.ago) }
+    follow.update!(archives_count: 55)
+    now = Time.current
+
+    assert_nil look(follow, NEW, now: now)
+    assert_nil look(follow, NEW, now: now + 30.minutes)
+  end
+
+  test "the archives of a repository that never goes quiet last until the follow ends" do
+    follow = follow_for(REPO)
+    start = Time.current
+    times = []
+    with_env("FOLLOW_MAX_ARCHIVES" => "10", "FOLLOW_LOOK_MINUTES" => "60") do
+      follow.update!(ends_at: start + 10.days)
+      (0..241).each do |hour|
+        now = start + hour.hours
+        break unless follow.active?
+
+        archive = look(follow, format("%040x", hour + 1), now: now) or next
+        times << now
+        archive.update_columns(status: "done", revision: follow.fingerprint.delete_prefix("git:"), created_at: now, updated_at: now)
+      end
+    end
+
+    assert_equal 10, times.size
+    assert_operator times.last, :>=, start + 9.5.days
+  end
+
+  test "a change that waits when the follow ends is archived, then the follow stops" do
+    follow = follow_for(REPO, pending_fingerprint: "git:#{NEW}", pending_at: 5.minutes.ago, first_change_at: 5.minutes.ago)
+    add_archive(follow, at: 1.hour.ago)
+    follow.update_columns(ends_at: 1.minute.ago)
+
+    assert look(follow, nil, now: Time.current)
+    assert_equal "ended", follow.reload.state
+    assert_equal "git:#{NEW}", follow.fingerprint
+    assert_nil follow.pending_fingerprint
+  end
+
+  test "a follow ends even when its last change cannot be archived" do
+    follow = follow_for(REPO, pending_fingerprint: "git:#{NEW}", pending_at: 5.minutes.ago, first_change_at: 5.minutes.ago)
+    follow.update_columns(ends_at: 1.minute.ago)
+
+    stub_method(NetworkGuard, :private_host?, true) { assert_nil look(follow, nil, now: Time.current) }
+    assert_equal "ended", follow.reload.state
+    assert_equal 0, follow.archives_count
+  end
+
+  test "one look without an answer makes no archive; a day without one does" do
+    follow = follow_for(REPO)
+    add_archive(follow, at: 3.days.ago)
+    now = Time.current
+    look(follow, OLD, now: now)
+
+    assert_nil look(follow, nil, now: now + 15.minutes)
+    assert_in_delta now + 75.minutes, follow.next_check_at, 1
+    assert look(follow, nil, now: now + 25.hours)
+    assert_in_delta now + 26.hours, follow.next_check_at, 1
   end
 
   test "a GitLab repository with the same head gets no new archive, and with a new head it gets one" do
     follow = follow_for("https://gitlab.com/group/project")
     add_archive(follow, at: 3.days.ago)
+    now = Time.current
 
     remote = ->(sha) { Capturers::Subprocess::Result.new(status: Struct.new(:success?).new(true), output: "#{sha}\tHEAD\n") }
     stub_method(Capturers::Subprocess, :run, remote.call(OLD)) do
       assert_no_enqueued_jobs { assert_nil Follows::Check.call(follow) }
     end
-    stub_method(Capturers::Subprocess, :run, remote.call(NEW)) { assert Follows::Check.call(follow) }
+    stub_method(Capturers::Subprocess, :run, remote.call(NEW)) do
+      assert_nil Follows::Check.call(follow, now: now)
+      assert Follows::Check.call(follow, now: now + 30.minutes)
+    end
     assert_equal "git:#{NEW}", follow.reload.fingerprint
   end
 
@@ -83,12 +223,21 @@ class Follows::CheckTest < ActiveSupport::TestCase
       lines = [ "#{OLD}\tHEAD", "#{OLD}\trefs/heads/main", *tags.map { |tag| "#{OLD}\trefs/tags/#{tag}" } ]
       Capturers::Subprocess::Result.new(status: Struct.new(:success?).new(true), output: lines.join("\n") + "\n")
     end
-    look = ->(*tags) { stub_method(Capturers::Subprocess, :run, answer.call(*tags)) { Follows::Check.call(follow) } }
+    now = Time.current
+    look = lambda do |at, *tags|
+      stub_method(Capturers::Subprocess, :run, answer.call(*tags)) { Follows::Check.call(follow, now: at) }
+    end
 
-    assert look.call("v1")
+    assert look.call(now, "v1")
     follow.last_archive.update!(status: "done", revision: OLD)
-    assert_nil look.call("v1")
-    assert look.call("v1", "v2")
+    assert_nil look.call(now + 1.day, "v1")
+    assert_nil look.call(now + 2.days, "v1", "v2"), "a change waits until the refs are quiet"
+    assert_match(/\Arefs:/, follow.pending_fingerprint)
+    assert_nil look.call(now + 2.days + 15.minutes, "v1", "v2", "v3"), "another tag starts the quiet time again"
+    assert_nil look.call(now + 2.days + 30.minutes, "v1", "v2", "v3")
+    assert look.call(now + 2.days + 45.minutes, "v1", "v2", "v3")
+    assert_match(/\Arefs:/, follow.fingerprint)
+    assert_nil follow.pending_fingerprint
   end
 
   test "with watch all, a host that gave no answer once does not make the same refs look new" do
@@ -98,7 +247,9 @@ class Follows::CheckTest < ActiveSupport::TestCase
     assert Follows::Check.call(follow, fingerprint: nil), "the daily archive"
     follow.last_archive.update!(status: "done", revision: OLD)
     assert_nil Follows::Check.call(follow, fingerprint: "refs:1")
-    assert Follows::Check.call(follow, fingerprint: "refs:2")
+    assert_nil follow.pending_fingerprint
+    assert_nil Follows::Check.call(follow, fingerprint: "refs:2")
+    assert_equal "refs:2", follow.pending_fingerprint
   end
 
   test "with watch all, a deleted last archive is made again" do
@@ -106,28 +257,29 @@ class Follows::CheckTest < ActiveSupport::TestCase
     add_archive(follow, at: 2.days.ago)
     add_archive(follow, at: 1.day.ago).destroy!
 
-    assert Follows::Check.call(follow.reload, fingerprint: "refs:1")
+    follow.reload
+    with_env("FOLLOW_QUIET_MINUTES" => "0") { assert Follows::Check.call(follow, fingerprint: "refs:1") }
     follow.last_archive.update!(status: "done", revision: OLD)
     assert_nil Follows::Check.call(follow, fingerprint: "refs:1")
   end
 
   test "a follow that turns to watch all gets a new archive once" do
     follow = follow_for(REPO, fingerprint: "git:#{OLD}")
-    add_archive(follow)
+    add_archive(follow, at: 1.day.ago)
     Follow.start!(url: REPO, owner: "krater", reference: { "project" => "prj_1" }, watch: "all")
     follow.reload
 
-    assert Follows::Check.call(follow, fingerprint: "refs:1")
+    with_env("FOLLOW_QUIET_MINUTES" => "0") { assert Follows::Check.call(follow, fingerprint: "refs:1") }
     follow.last_archive.update!(status: "done", revision: OLD)
     assert_nil Follows::Check.call(follow, fingerprint: "refs:1")
   end
 
   test "a fingerprint from the caller is used as it is" do
     follow = follow_for(REPO)
-    add_archive(follow)
+    add_archive(follow, at: 1.day.ago)
 
     assert_nil Follows::Check.call(follow, fingerprint: "git:#{OLD}")
-    assert Follows::Check.call(follow, fingerprint: "git:#{NEW}")
+    with_env("FOLLOW_QUIET_MINUTES" => "0") { assert Follows::Check.call(follow, fingerprint: "git:#{NEW}") }
     assert_not_requested :get, REPO_API
   end
 
@@ -143,7 +295,9 @@ class Follows::CheckTest < ActiveSupport::TestCase
     follow.last_archive.update_columns(status: "failed", created_at: 26.hours.ago, updated_at: 26.hours.ago)
     add_archive(follow, status: "failed", revision: nil, at: 25.hours.ago)
     assert_nil Follows::Check.call(follow, fingerprint: "git:#{OLD}"), "three failures in a row"
-    assert Follows::Check.call(follow, fingerprint: "git:#{NEW}"), "the source changed"
+    with_env("FOLLOW_QUIET_MINUTES" => "0") do
+      assert Follows::Check.call(follow, fingerprint: "git:#{NEW}"), "the source changed"
+    end
   end
 
   test "an archive whose git capture failed is tried again a day later, even with the page captured" do
@@ -206,7 +360,9 @@ class Follows::CheckTest < ActiveSupport::TestCase
     follow = follow_for(REPO)
     add_archive(follow, status: "queued", revision: nil, at: Archive.stuck_after.ago - 1.minute)
 
-    assert Follows::Check.call(follow, fingerprint: "git:#{OLD}")
+    with_env("FOLLOW_QUIET_MINUTES" => "0", "FOLLOW_MAX_WAIT_HOURS" => "1") do
+      assert Follows::Check.call(follow, fingerprint: "git:#{NEW}")
+    end
   end
 
   test "when the last archive was deleted, the newest one left counts" do
@@ -232,6 +388,19 @@ class Follows::CheckTest < ActiveSupport::TestCase
     follow = follow_for(REPO)
 
     with_env("GITHUB_TOKEN" => "ghp_test") { assert_nil Follows::Fingerprint.for(follow) }
+  end
+
+  test "a look at a GitHub repository is one API request" do
+    api = head(NEW)
+
+    assert_equal "git:#{NEW}", Follows::Fingerprint.for(follow_for(REPO))
+    assert_requested api, times: 1
+  end
+
+  test "an empty repository has no fingerprint" do
+    stub_request(:get, REPO_API).to_return(status: 409, body: JSON.generate(message: "Git Repository is empty."))
+
+    assert_nil Follows::Fingerprint.for(follow_for(REPO))
   end
 
   test "a network error gives no fingerprint" do
