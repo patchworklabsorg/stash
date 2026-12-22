@@ -40,6 +40,17 @@ class CaptureJobTest < ActiveJob::TestCase
     assert_equal "done", @archive.reload.status
   end
 
+  test "a done capture of the source itself makes a lost source live; a page capture does not" do
+    @archive.update!(source_state: "gone")
+    with_capturer(FakeCapturer::Writes) { CaptureJob.perform_now(@capture) }
+    assert_equal "gone", @archive.reload.source_state
+
+    file = @archive.captures.create!(method_name: "file", attempt: 2)
+    with_capturer(FakeCapturer::Writes) { CaptureJob.perform_now(file) }
+    assert_equal "live", @archive.reload.source_state
+    assert_not_nil @archive.source_checked_at
+  end
+
   test "a Skip makes the capture skipped" do
     with_capturer(FakeCapturer::Skips) { CaptureJob.perform_now(@capture) }
 

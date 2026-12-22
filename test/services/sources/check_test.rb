@@ -75,6 +75,13 @@ class Sources::CheckTest < ActiveSupport::TestCase
     assert_equal 7.days.from_now, @archive.source_next_check_at
   end
 
+  test "a source that never answered is tried again each week, however old its archive is" do
+    @archive.update!(created_at: 1.year.ago)
+    look(nil)
+
+    assert_equal 7.days.from_now, @archive.source_next_check_at
+  end
+
   test "every archive of the URL gets the state, and their updated_at stays" do
     other = create_archive(url: "https://example.org/project/?utm_source=x")
     unrelated = create_archive(url: "https://example.org/other")

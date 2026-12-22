@@ -9,6 +9,9 @@ module Sources
   #   - source_checked_at is the last time the source gave the answer in source_state.
   #   - The next look is a week later, or 30 days later when the state is older than SETTLED_AFTER.
   #
+  # A capture that reads the source itself (git, a document, a video) and is done shows that the
+  # source is live, so CaptureJob records that without a look.
+  #
   # The updates skip updated_at: a look at the source is no change of the archive.
   class Check
     LOST_STATES = %w[gone not_public].freeze
@@ -19,6 +22,11 @@ module Sources
     # `archive` is the newest archive of the URL. Returns the answer of the look.
     def self.call(archive, now: Time.current)
       new(archive, now).call
+    end
+
+    # Records a capture that is done. A page capture proves nothing: it also keeps an error page.
+    def self.captured(capture, now: Time.current)
+      new(capture.archive.reload, now).record("live") unless capture.method_name == "page"
     end
 
     # Puts the next look a week away and changes nothing else.
@@ -32,7 +40,10 @@ module Sources
     end
 
     def call
-      answer = Look.call(@archive.url)
+      record(Look.call(@archive.url))
+    end
+
+    def record(answer)
       @archive.assign_attributes(source_pending_state: nil, **changes(answer))
       @archive.source_next_check_at = @now + wait
       Archive.where(normalized_url: @archive.normalized_url).update_all(@archive.source_attributes)
@@ -54,9 +65,10 @@ module Sources
     end
 
     def wait
-      return EVERY if @archive.source_pending_state
+      since = @archive.source_state_since
+      return EVERY if since.nil? || @archive.source_pending_state
 
-      (@archive.source_state_since || @archive.created_at) < @now - SETTLED_AFTER ? SETTLED_EVERY : EVERY
+      since < @now - SETTLED_AFTER ? SETTLED_EVERY : EVERY
     end
   end
 end

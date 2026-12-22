@@ -82,22 +82,61 @@ class Sources::LookTest < ActiveSupport::TestCase
     assert_equal "not_public", Sources::Look.call(url)
   end
 
-  test "a GitHub repository is live, gone or private, or gives no answer" do
-    { 200 => "live", 404 => "not_public", 403 => nil }.each do |status, state|
-      stub_request(:get, "https://api.github.com/repos/someone/p#{status}").to_return(status: status, body: "{}")
+  # The API answer for a GitHub repository, and the answer of its page on github.com.
+  def look_at_github(api:, page:, path: "someone/project")
+    stub_request(:get, "https://api.github.com/repos/#{path}").to_return(status: api, body: "{}")
+    stub_request(:any, "https://github.com/#{path}").to_return(status: page)
+    Rails.cache.clear
+    with_env("GITHUB_TOKEN" => nil) { Sources::Look.call("https://github.com/#{path}") }
+  end
 
-      result = with_env("GITHUB_TOKEN" => nil) { Sources::Look.call("https://github.com/someone/p#{status}") }
-      state ? assert_equal(state, result) : assert_nil(result)
-    end
+  test "a GitHub repository is live, gone or private, blocked, or gives no answer" do
+    assert_equal "live", look_at_github(api: 200, page: 200)
+    assert_equal "not_public", look_at_github(api: 404, page: 404)
+    assert_equal "not_public", look_at_github(api: 404, page: 503)
+    assert_equal "gone", look_at_github(api: 451, page: 451)
+    assert_nil look_at_github(api: 403, page: 404)
+    assert_nil look_at_github(api: 403, page: 200)
+  end
+
+  test "a page of a git host that only looks like a repository is live" do
+    assert_equal "live", look_at_github(api: 404, page: 200, path: "advisories/GHSA-1")
+
+    url = "https://gitlab.com/-/snippets/1"
+    stub_request(:head, url).to_return(status: 200)
+    assert_equal "live", look_with_git(url, 128, "fatal: repository not found")
+  end
+
+  test "a private page of a git host that is no repository is gone or private" do
+    url = "https://github.com/orgs/acme/projects/3"
+    stub_request(:any, url).to_return(status: 404)
+
+    assert_equal "not_public", Sources::Look.call(url)
   end
 
   test "a repository on another host is asked with git" do
     url = "https://codeberg.org/someone/project"
+    stub_request(:any, url).to_return(status: 404)
 
     assert_equal "live", look_with_git(url, 0, "#{"a" * 40}\tHEAD\n")
     assert_equal "not_public", look_with_git(url, 128, "fatal: could not read Username for 'https://codeberg.org': terminal prompts disabled")
     assert_equal "not_public", look_with_git(url, 128, "fatal: repository 'https://codeberg.org/someone/project/' not found")
     assert_nil look_with_git(url, 128, "fatal: unable to access: The requested URL returned error: 403")
     assert_nil look_with_git(url, 128, "fatal: unable to access: The requested URL returned error: 502")
+  end
+
+  test "a git host that sends a private repository to its sign-in page is gone or private" do
+    url = "https://gitlab.com/someone/project"
+    stub_request(:head, url).to_return(status: 302, headers: { "Location" => "https://gitlab.com/users/sign_in" })
+    stub_request(:head, "https://gitlab.com/users/sign_in").to_return(status: 200)
+
+    assert_equal "not_public", look_with_git(url, 128, "fatal: could not read Username")
+  end
+
+  test "a short link to a video says as little as the video" do
+    stub_request(:head, "https://short.example/x").to_return(status: 301, headers: { "Location" => "https://www.youtube.com/watch?v=abc" })
+    stub_request(:head, "https://www.youtube.com/watch?v=abc").to_return(status: 200)
+
+    assert_equal "unknown", Sources::Look.call("https://short.example/x")
   end
 end

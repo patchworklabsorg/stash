@@ -264,10 +264,12 @@ An archive matters most when its original is gone, and then an admin must be mos
 
 | Source | How | Answers |
 |---|---|---|
-| a GitHub repository | the API call of `Github::AccessCheck`, which also accepts a pending invitation | `live`, or `not_public` for a 404: GitHub answers the same for a private and a deleted repository |
+| a GitHub repository | the API call of `Github::AccessCheck`, which also accepts a pending invitation | `live`, or `not_public` for a 404: GitHub answers the same for a private and a deleted repository. `gone` when GitHub blocked it (451) |
 | a repository on another git host | `git ls-remote` (`Capturers::GitRemote`) through an egress proxy | `live`, or `not_public` when the host shows no repository without a sign-in |
-| anything else | a `HEAD`, and a `GET` for the headers when `HEAD` answers an error | `live` for a 2xx; `gone` for 404, 410, 451 or a host name that does not exist; `not_public` for 401, a redirect to Google's sign-in, or a 404 for a Google document |
+| anything else | a `HEAD`, and a `GET` for the headers when `HEAD` answers an error | `live` for a 2xx; `gone` for 404, 410, 451 or a host name that does not exist; `not_public` for 401, a redirect to Google's sign-in, or a 404 from a host that hides private pages (GitHub, other git hosts, Google Docs) |
 
+- When a git host has no repository at the URL, the URL gets the `HEAD` too, because it can be another page of the host (a snippet, an advisory).
+- A capture that reads the source itself (every method but `page`) and is done makes the source `live` at once. A `page` capture proves nothing: it also keeps an error page.
 - A 2xx from a video host or for a post on a gallery host is `unknown`: YouTube and others answer 200 for a deleted item.
 - A timeout, a 5xx, a 403, a 429 or a private address is no answer. It changes no state.
 - `gone` and `not_public` need two looks in a row with that answer. The first one goes to `source_pending_state`, and a look with no answer or another answer clears it. `live` and `unknown` count at once.
@@ -276,7 +278,7 @@ An archive matters most when its original is gone, and then an admin must be mos
 
 A site that answers 200 for a page it no longer has, or for its sign-in page, reads as `live`.
 
-The archive page, the list and the timeline show a badge, "original is gone" or "original is gone or private". The delete form then says when the archive is the only one of its URL that has files. The API returns `source_state` and `source_checked_at` (`api.md`).
+The archive page, the list and the timeline show a badge, "original is gone" or "original is gone or private". The delete form then warns that Stash cannot get the content back, and says if the archive is the only one of its URL with files. The warning stays when there are others, because an archive made after the loss keeps the error page. The API returns `source_state` and `source_checked_at` (`api.md`).
 
 ## Projects
 

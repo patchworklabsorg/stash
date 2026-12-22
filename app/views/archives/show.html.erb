@@ -148,29 +148,31 @@
       </div>
 
       <div class="card-body space-y-4">
-        <% if @other_copies == 0 %>
+        <% if @other_copies %>
           <div class="callout callout-warning" role="note">
             <%= icon(:triangle_alert, size: 18) %>
 
             <div class="callout-body">
-              <p class="callout-title">This is the only copy</p>
+              <p class="callout-title">
+                <%= @other_copies.zero? ? "This is the only copy" : "This can be the only good copy" %>
+              </p>
 
               <p>
-                The <%= ApplicationHelper::SOURCE_LABELS.fetch(@archive.source_state) %>, and Stash has no other archive
-                of this URL with files. Stash cannot get the content back after you delete it.
+                The <%= ApplicationHelper::SOURCE_LABELS.fetch(@archive.source_state) %>, so Stash cannot get the
+                content back.
+                <% if @other_copies.zero? %>
+                  Stash has no other archive of this URL with files.
+                <% else %>
+                  Stash has <%= pluralize(@other_copies, "other archive") %> of this URL with files, but an archive made
+                  after the original went away can hold only an error page. Look at the
+                  <%= link_to "timeline", timeline_archives_path(url: @archive.url), class: "link" %> first.
+                <% end %>
               </p>
             </div>
           </div>
-        <% elsif @other_copies %>
-          <p class="text-sm">
-            The <%= ApplicationHelper::SOURCE_LABELS.fetch(@archive.source_state) %>. Stash has
-            <%= pluralize(@other_copies, "other archive") %> of this URL with files
-            (<%= link_to "timeline", timeline_archives_path(url: @archive.url), class: "link" %>), each from its own
-            time.
-          </p>
         <% end %>
 
-        <%= form_with url: archive_path(@archive), method: :delete, class: "flex flex-wrap items-end gap-2", data: { turbo_confirm: @other_copies == 0 ? "Delete the only copy of this URL?" : "Delete this archive and its files?" } do |form| %>
+        <%= form_with url: archive_path(@archive), method: :delete, class: "flex flex-wrap items-end gap-2", data: { turbo_confirm: @other_copies ? "The original is lost. Delete this copy and its files?" : "Delete this archive and its files?" } do |form| %>
           <div class="field-group flex-1 min-w-64">
             <%= form.label :reason, class: "field-label" %>
             <%= form.text_field :reason, required: true, placeholder: "Why", class: "field" %>

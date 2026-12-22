@@ -30,6 +30,7 @@ class CaptureJob < ApplicationJob
       capture.archive.update_columns(capturer.archive_facts) if capturer.archive_facts
     end
     finish(capture, "done")
+    Sources::Check.captured(capture)
   rescue Capturers::Skip => e
     # The method worked in an earlier run, so it does apply: what it kept is gone from the URL.
     if capture.archive.captures.exists?(method_name: capture.method_name, status: "done")

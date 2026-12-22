@@ -117,13 +117,13 @@ GET /api/v1/archives/arc_4k8xJm2pN9qW
 | `rewritten` | it is not: a force-push or a new repository replaced it, or the default branch is now a branch without it. The earlier archive still holds the old commits, unless it was deleted |
 | `null` | nothing to compare: no earlier commit, not a git repository, or git gave no answer |
 
-`source_state` says if the original is still at the URL. Stash looks at each URL at most once a week, so a new archive starts with what the last look at its URL said, or with `unknown`. `source_checked_at` is the last time the source gave the answer in `source_state`, or `null` before the first answer.
+`source_state` says if the original is still at the URL. Stash looks at each URL at most once a week, so a new archive starts with what the last look at its URL said, or with `unknown`. A finished capture other than `page` makes it `live` at once. `source_checked_at` is the last time the source gave the answer in `source_state`, or `null` before the first answer.
 
 | `source_state` | Meaning |
 |---|---|
 | `live` | the source answered |
 | `gone` | two looks in a row, a week apart, found nothing at the URL (404, 410 or 451), or no such host name. Stash holds what is left |
-| `not_public` | two looks in a row were told that the source is private or gone. GitHub, other git hosts and Google answer the same for both, so read it as "gone or private" |
+| `not_public` | two looks in a row were told that the source is private or gone. GitHub, other git hosts and Google Docs answer the same for both, so read it as "gone or private" |
 | `unknown` | no look yet, no answer that says anything, or a video or post host that answers `200` for a deleted item too |
 
 A look that gets no answer (a timeout, a `5xx`, a refusal of the archiver) changes nothing.

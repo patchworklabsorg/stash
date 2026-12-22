@@ -462,16 +462,20 @@ class ArchivesControllerTest < ActionDispatch::IntegrationTest
     lost.captures.first.artifacts.create!(**file)
     get archive_path(lost)
     assert_includes response.body, "This is the only copy"
-    assert_select "form[data-turbo-confirm='Delete the only copy of this URL?']"
+    assert_select "form[data-turbo-confirm='The original is lost. Delete this copy and its files?']"
 
     other.captures.first.artifacts.create!(**file)
     get archive_path(lost)
     assert_not_includes response.body, "This is the only copy"
+    # The other one can be a copy of the error page, so the warning stays.
+    assert_includes response.body, "This can be the only good copy"
     assert_includes response.body, "1 other archive"
+    assert_select "form[data-turbo-confirm^='The original is lost.']"
 
     lost.update!(source_state: "live")
     get archive_path(lost)
     assert_not_includes response.body, "1 other archive"
+    assert_select "form[data-turbo-confirm='Delete this archive and its files?']"
   end
 
   test "an unknown id, a raw UUID and a numeric id are 404" do

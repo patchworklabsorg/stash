@@ -29,8 +29,8 @@ class Archive < CentralRecord
   #              now a branch without it
   HISTORIES = %w[continues rewritten].freeze
   KINDS = Capturers::Router::KINDS
-  # Whether the original is still at the URL (Sources::Look, Sources::Check). Every archive of one
-  # normalized URL has the same values.
+  # Whether the original is still at the URL (Sources::Look, Sources::Check). The archives of one
+  # normalized URL share the values. One that is made during a look can differ until the next look.
   SOURCE_STATES = %w[live gone not_public unknown].freeze
   SOURCE_COLUMNS = %w[source_state source_checked_at source_state_since source_pending_state source_next_check_at].freeze
 
@@ -279,8 +279,8 @@ class Archive < CentralRecord
     self.reference = {} unless reference.is_a?(Hash)
   end
 
-  # An archive of a URL that Stash has already gets what the last look said. The capture is a look
-  # of its own, so the next one is a week away.
+  # An archive of a URL that Stash has already gets what the last look said. Its captures read the
+  # source now, so its first look is a week away.
   def start_source_checks
     earlier = self.class.where(normalized_url: normalized_url).recent.first
     assign_attributes(earlier.source_attributes) if earlier
