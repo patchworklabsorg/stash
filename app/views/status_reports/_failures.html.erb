@@ -1,0 +1,102 @@
+<% windows = report.data["windows"] %>
+
+<section class="card" aria-labelledby="failures-title">
+  <div class="card-header">
+    <div>
+      <h2 class="card-title" id="failures-title">Failures</h2>
+      <p class="card-lede">Of the archives made in the last days. Counted <%= utc_time report.reported_at %></p>
+    </div>
+  </div>
+
+  <div class="table-wrap">
+    <table class="table">
+      <thead>
+        <tr>
+          <th>Archives</th>
+
+          <% windows.each do |window| %>
+            <th class="num whitespace-nowrap w-1/4"><%= window["days"] %> days</th>
+          <% end %>
+        </tr>
+      </thead>
+
+      <tbody>
+        <% %w[failed partial].each do |status| %>
+          <tr>
+            <td><%= status_badge(status) %></td>
+
+            <% windows.each do |window| %>
+              <td class="num whitespace-nowrap w-1/4">
+                <%= failure_rate(window[status], window["archives"], status: status, from: window["from"]) %>
+              </td>
+            <% end %>
+          </tr>
+        <% end %>
+      </tbody>
+    </table>
+  </div>
+
+  <% if (names = failure_names(windows, "methods", "failed")).any? %>
+    <div class="table-wrap">
+      <table class="table">
+        <thead>
+          <tr>
+            <th>Capture method</th>
+
+            <% windows.each do |window| %>
+              <th class="num whitespace-nowrap w-1/4"><%= window["days"] %> days</th>
+            <% end %>
+          </tr>
+        </thead>
+
+        <tbody>
+          <% names.each do |name| %>
+            <tr>
+              <td><%= name %></td>
+
+              <% windows.each do |window| %>
+                <% row = window["methods"].find { |method| method["name"] == name } || { "failed" => 0, "finished" => 0 } %>
+
+                <td class="num whitespace-nowrap w-1/4">
+                  <%= failure_rate(row["failed"], row["finished"], failed_method: name, from: window["from"]) %>
+                </td>
+              <% end %>
+            </tr>
+          <% end %>
+        </tbody>
+      </table>
+    </div>
+  <% end %>
+
+  <% if (names = failure_names(windows, "problems", "count")).any? %>
+    <div class="table-wrap">
+      <table class="table">
+        <thead>
+          <tr>
+            <th>Problem</th>
+
+            <% windows.each do |window| %>
+              <th class="num whitespace-nowrap w-1/4"><%= window["days"] %> days</th>
+            <% end %>
+          </tr>
+        </thead>
+
+        <tbody>
+          <% names.each do |name| %>
+            <tr>
+              <td><code class="code-chip"><%= name %></code></td>
+
+              <% windows.each do |window| %>
+                <% count = window["problems"].find { |problem| problem["name"] == name }&.fetch("count") || 0 %>
+
+                <td class="num whitespace-nowrap w-1/4">
+                  <%= failure_rate(count, window["archives"], error_code: name, from: window["from"]) %>
+                </td>
+              <% end %>
+            </tr>
+          <% end %>
+        </tbody>
+      </table>
+    </div>
+  <% end %>
+</section>

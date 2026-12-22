@@ -1,0 +1,55 @@
+<section class="card" aria-labelledby="setup-title">
+  <div class="card-header">
+    <h2 class="card-title" id="setup-title">Setup</h2>
+  </div>
+
+  <div class="card-body">
+    <dl class="dl">
+      <% if github %>
+        <% label, tone = StatusReportsHelper::GITHUB_RESULTS.fetch(github.data["result"]) %>
+
+        <%= dl_row("GITHUB_TOKEN") do %>
+          <%= badge label, tone: tone %>
+          <span class="text-ink-soft">checked <%= utc_time github.reported_at %></span>
+
+          <% case github.data["result"] %>
+          <% when "works" %>
+            <% if github.data["expires_at"] %>
+              <span class="table-sub">expires <%= github.data["expires_at"] %></span>
+            <% end %>
+          <% when "rejected" %>
+            <span class="table-sub">GitHub refuses the token. Make a new one and set it on the web and the worker.</span>
+          <% when "no_answer" %>
+            <span class="table-sub"><%= github.data["detail"] %></span>
+          <% when "not_set" %>
+            <span class="table-sub">Stash archives public repositories only.</span>
+          <% end %>
+        <% end %>
+
+        <% if github.data["limit"] %>
+          <%= dl_row("GitHub API rate limit", "#{number_with_delimiter(github.data["remaining"])} of #{number_with_delimiter(github.data["limit"])} calls left at the check") %>
+        <% end %>
+      <% end %>
+
+      <% if tools %>
+        <% tools.data["tools"].each do |tool| %>
+          <%= dl_row(tool["name"]) do %>
+            <% if tool["error"] %>
+              <%= badge "missing", tone: :danger %>
+              <span class="text-ink-soft"><%= tool["error"] %></span>
+            <% else %>
+              <%= tool["version"] %>
+
+              <% if old_tool?(tool) %>
+                <%= badge "old", tone: :warning %>
+                <span class="table-sub">Build a new image: an old version is a common cause of tool_failed.</span>
+              <% end %>
+            <% end %>
+          <% end %>
+        <% end %>
+
+        <%= dl_row("Versions read") { utc_time tools.reported_at } %>
+      <% end %>
+    </dl>
+  </div>
+</section>

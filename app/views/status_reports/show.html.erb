@@ -1,0 +1,27 @@
+<% content_for :title, "Status" %>
+
+<div class="page">
+  <%= page_header "Status", lede: "What Stash holds, what fails and what waits." %>
+  <%= render "shared/admin_tabs" %>
+
+  <% late = StatusReport::NAMES.select { |name| @reports[name].nil? || @reports[name].stale? } %>
+
+  <% if late.any? %>
+    <div class="callout callout-warning mb-6" role="status">
+      <%= icon(:triangle_alert, size: 18) %>
+
+      <div class="callout-body">
+        <p class="callout-title">Old or missing: <%= late.join(", ") %></p>
+        <p>The worker counts these every hour. If this stays, look at the worker and its log.</p>
+      </div>
+    </div>
+  <% end %>
+
+  <div class="space-y-6">
+    <%= render "stuck", waiting: @waiting, running: @running, oldest: @oldest, stuck: @stuck, stuck_count: @stuck_count %>
+    <%= render "storage", report: @reports["storage"] if @reports["storage"] %>
+    <%= render "failures", report: @reports["failures"] if @reports["failures"] %>
+    <%= render "follows", report: @reports["follows"] if @reports["follows"] %>
+    <%= render "setup", github: @reports["github"], tools: @reports["tools"] if @reports["github"] || @reports["tools"] %>
+  </div>
+</div>

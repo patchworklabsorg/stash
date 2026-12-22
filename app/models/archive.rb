@@ -90,12 +90,23 @@ class Archive < CentralRecord
   # captures, the first failed one in the order of Capturers::CODES. A failure without a code is
   # "tool_failed".
   scope :with_problem, lambda { |code|
-    rank = sanitize_sql([ "array_position(ARRAY[?], captures.error_code::text)", Capturers::CODES ])
-    problems = Capture.latest.where(status: "failed")
-      .select("DISTINCT ON (captures.archive_id) captures.archive_id, COALESCE(captures.error_code, 'tool_failed') AS code")
-      .order(Arel.sql("captures.archive_id, #{rank}, captures.position"))
     where(id: Capture.from(problems, :problems).where("problems.code = ?", code).select("problems.archive_id"))
   }
+  # Archives whose current capture with the method failed.
+  scope :with_failed_method, ->(name) { where(id: Capture.latest.where(method_name: name, status: "failed").select(:archive_id)) }
+
+  # One row for each archive with a problem: its archive_id and the code. See with_problem.
+  def self.problems
+    rank = sanitize_sql([ "array_position(ARRAY[?], captures.error_code::text)", Capturers::CODES ])
+    Capture.latest.where(status: "failed")
+      .select("DISTINCT ON (captures.archive_id) captures.archive_id, COALESCE(captures.error_code, 'tool_failed') AS code")
+      .order(Arel.sql("captures.archive_id, #{rank}, captures.position"))
+  end
+
+  # How many of these archives have each code, as { code => count }.
+  def self.problem_codes(archives)
+    Capture.from(problems.where(archive_id: archives.select(:id)), :problems).group("problems.code").count("*")
+  end
 
   # The normalized URLs whose source is due for a look, oldest first, at most `per_host` for one host.
   def self.sources_due(now = Time.current, per_host:, limit:)

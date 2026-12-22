@@ -34,6 +34,19 @@ module Follows
       new(follow, now, fingerprint).call
     end
 
+    # Whether these archives, the newest ones of a follow, are `count` failures.
+    def self.failing?(archives, fingerprint, count = MAX_RETRIES)
+      archives.size >= count && archives.all? { |archive| failed?(archive, fingerprint) }
+    end
+
+    # A partial archive whose git capture failed counts as failed too: it does not hold the commit
+    # that the follow saw, and the fingerprint shows no change until the next push. A source with
+    # no fingerprint stays on the daily schedule for its page.
+    def self.failed?(archive, fingerprint)
+      archive.status == "failed" || !archive.finished? ||
+        fingerprint.present? && archive.current_captures.any? { |capture| capture.method_name == "git" && capture.status == "failed" }
+    end
+
     def initialize(follow, now, fingerprint)
       @follow = follow
       @now = now
@@ -69,14 +82,6 @@ module Follows
       last && !last.finished? && !last.stuck?(now)
     end
 
-    # A partial archive whose git capture failed counts as failed too: it does not hold the commit
-    # that the follow saw, and the fingerprint shows no change until the next push. A source with
-    # no fingerprint stays on the daily schedule for its page.
-    def failed?(archive, fingerprint)
-      archive.status == "failed" || !archive.finished? ||
-        fingerprint.present? && archive.current_captures.any? { |capture| capture.method_name == "git" && capture.status == "failed" }
-    end
-
     def archive?(fingerprint, last)
       return true if last.nil?
 
@@ -84,7 +89,7 @@ module Follows
       return settled?(fingerprint, last) if changed
 
       forget_change if fingerprint
-      return retry?(last, fingerprint) if failed?(last, fingerprint)
+      return retry?(last, fingerprint) if self.class.failed?(last, fingerprint)
 
       !answers? && last.created_at <= now - Follow.unchecked_every
     end
@@ -113,7 +118,7 @@ module Follows
     def min_gap(last, fingerprint)
       left = Follow.max_archives - follow.archives_count
       return Follow.max_wait if left > Follow.max_archives / 2
-      return Follow.max_wait if failed?(last, fingerprint) && !failing?(2, fingerprint)
+      return Follow.max_wait if self.class.failed?(last, fingerprint) && !failing?(2, fingerprint)
 
       [ Follow.max_wait, (follow.ends_at - last.created_at) / left ].max
     end
@@ -150,7 +155,7 @@ module Follows
     # True when the last `count` archives all failed.
     def failing?(count, fingerprint)
       recent = follow.archives.reorder(created_at: :desc).limit(count).to_a
-      recent.size >= count && recent.all? { |archive| failed?(archive, fingerprint) }
+      self.class.failing?(recent, fingerprint, count)
     end
 
     def start_archive(fingerprint)

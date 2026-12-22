@@ -182,6 +182,7 @@ Newest first, 50 on a page. `total` counts every match, and `page` (from 1) gets
 | `kind` | `page`, `repo`, `document`, `video`, `gallery` or `file` |
 | `status` | `queued`, `running`, `done`, `partial` or `failed` |
 | `error_code` | the `code` of the archive's `problem` (the table above) |
+| `failed_method` | a capture method whose newest attempt failed: `page`, `git`, `github`, `document`, `video`, `gallery` or `file` |
 | `host` | a host name. `youtube.com` and `www.youtube.com` find the same archives; other subdomains do not match |
 | `app` | the `client_id` of the patch app. An archive that a person added to a project of the app has it too |
 | `via` | what made the archive: `request` (a patch app sent it), `person` (on a Stash page) or `follow` |

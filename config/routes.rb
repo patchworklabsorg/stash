@@ -56,6 +56,10 @@ Rails.application.routes.draw do
     end
   end
 
+  # Storage, failures, stuck work, follows and the setup checks (StatusReport), for admins.
+  get "admin" => "status_reports#show", as: :status_report
+  # Who deleted, ran again or stopped what, and why (AuditEvent), for admins. Read-only.
+  get "admin/audit" => "audit_events#index", as: :audit_events
   # What Stash told the patch apps, and whether it arrived (Events), for admins.
   get "admin/events" => "event_deliveries#index", as: :event_deliveries
 

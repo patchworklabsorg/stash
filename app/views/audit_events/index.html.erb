@@ -1,0 +1,82 @@
+<% content_for :title, "Audit log" %>
+
+<div class="page">
+  <%= page_header "Audit log", lede: "What people deleted, ran again or stopped, newest first." %>
+  <%= render "shared/admin_tabs" %>
+
+  <%= form_with url: audit_events_path, method: :get, class: "mb-6 flex flex-wrap items-end gap-4" do |form| %>
+    <div class="field-group">
+      <%= form.label :event, "Action", class: "field-label" %>
+      <%= form.select :event, options_for_select(AuditEvent::ACTIONS, @event), { include_blank: "any" }, class: "field" %>
+    </div>
+
+    <div class="field-group">
+      <%= form.label :actor, "Actor (Weave id)", class: "field-label" %>
+      <%= form.text_field :actor, value: @actor, class: "field", autocomplete: "off" %>
+    </div>
+
+    <%= form.button "Filter", type: :submit, name: nil, class: "btn btn-secondary" %>
+
+    <% if @event || @actor %>
+      <%= link_to "Clear", audit_events_path, class: "btn btn-quiet" %>
+    <% end %>
+  <% end %>
+
+  <% if @events.empty? %>
+    <div class="card">
+      <% if @event || @actor %>
+        <%= empty_state "No event matches", body: "The actor must be the full Weave id.", icon: :search_x %>
+      <% else %>
+        <%= empty_state "No events yet", body: "Stash writes an event when a person deletes an archive, runs one again or stops an app's follow.", icon: :scroll_text %>
+      <% end %>
+    </div>
+  <% else %>
+    <div class="card card-flush">
+      <div class="table-wrap">
+        <table class="table">
+          <thead>
+            <tr>
+              <th>Action</th>
+              <th>Subject</th>
+              <th>Reason</th>
+              <th>Actor</th>
+              <th>When</th>
+            </tr>
+          </thead>
+
+          <tbody>
+            <% @events.each do |event| %>
+              <tr>
+                <td class="font-medium whitespace-nowrap"><%= event.action %></td>
+                <td><code class="code-chip"><%= event.subject_public_id %></code></td>
+
+                <td class="max-w-md break-words">
+                  <%= event.reason %>
+
+                  <% if event.details.present? %>
+                    <details class="mt-1 text-xs text-ink-soft">
+                      <summary class="cursor-pointer">Details</summary>
+
+                      <pre class="code-block mt-1"><%= JSON.pretty_generate(event.details) %></pre>
+                    </details>
+                  <% end %>
+                </td>
+
+                <td>
+                  <%= link_to event.actor_sub, audit_events_path(event: @event, actor: event.actor_sub), class: "link" %>
+                </td>
+
+                <td class="whitespace-nowrap text-ink-soft"><%= utc_time event.created_at %></td>
+              </tr>
+            <% end %>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <nav class="mt-4 flex gap-4 text-sm" aria-label="Pages">
+      <%= link_to_previous_page @events, "Newer", class: "link" %>
+      <%= link_to_next_page @events, "Older", class: "link" %>
+    </nav>
+  <% end %>
+</div>

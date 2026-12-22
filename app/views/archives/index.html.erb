@@ -34,6 +34,7 @@
         <%= filter_select form, "kind", "Kind", Archive::KINDS %>
         <%= filter_select form, "status", "Status", Archive::STATUSES %>
         <%= filter_select form, "error_code", "Problem", Capturers::CODES %>
+        <%= filter_select form, "failed_method", "Failed capture", Capture::METHODS %>
         <%= filter_select form, "app", "App", @apps %>
         <%= filter_select form, "via", "Made by", [ [ "an app's request", "request" ], [ "a person", "person" ], [ "a follow", "follow" ] ] %>
         <%= filter_field "host", "Host", placeholder: "github.com" %>
