@@ -255,6 +255,8 @@ Each copy is a normal archive with `follow_id` set: the archive page, the API, t
 
    Two archives of changes are at least `FOLLOW_MAX_WAIT_HOURS` apart. Once half of `FOLLOW_MAX_ARCHIVES` is used, the time that is left is divided by the archives that are left, and that is the shortest time between two, so the archives last until the follow ends. After one failed archive the shortest time is `FOLLOW_MAX_WAIT_HOURS` again; after two in a row it is not.
 4. Any other source (a page, a video) has no change check, and neither has a repository whose host gave no answer (a timeout, a refusal, a sign-in) for `FOLLOW_UNCHECKED_HOURS` (24), so it gets a new archive when the last one is that old. One look without an answer changes nothing (`fingerprint_read_at` holds the last answer).
+
+   For a web page, that daily archive is a daily look (see "A page that did not change").
 5. A failed last archive, or one of a repository with a fingerprint whose git capture failed while its page capture worked, is tried again at most once per `FOLLOW_UNCHECKED_HOURS`, and after 3 failures in a row once a week or when the source changes. A repository that is too large or that pwlbot cannot read does not take the capture workers at every look.
 6. The next look is `FOLLOW_LOOK_MINUTES` (15) later, or one hour later when the source gave no fingerprint. The first look comes one interval after the start, not at once, because the patch app archived the URL when it took it. That first look archives the source once, because the follow has no archive of its own to compare with.
 
@@ -273,6 +275,20 @@ An archive that a follow makes drops `reference.submission`, so the idempotency 
 
 A new follow gets `default`, and Krater chooses for each program. An archivist chooses on the timeline page and the archive page; a follow from the "Archive a URL" form gets `default`, or keeps what it has.
 
+**A page that did not change.** Most daily copies of a page are the same, and they use up the 100 archives of the follow. So when the last archive is a done page capture with a `page.txt`, `Follows::Check` enqueues `FollowPageJob` and makes no archive. The job captures the page in full, as an archive does, and compares the text with the one of the last archive:
+
+- The same text: the follow gets `last_unchanged_at`, and no file is kept. The timeline and the API show the time.
+- Another text: the files that the job has become the new archive, so what Stash compared is what it keeps. No row exists before that.
+- A capture that fails, or a URL that serves something else now (a PDF): the follow makes a normal archive, which records the reason.
+- A worker that dies during the look: the look is not made again, because the page can be what kills the worker. The follow makes a normal archive, which `StuckArchivesJob` can end. When the look had already found a change, a new attempt captures the page again for that archive.
+- A last archive with no text to compare (a canvas, a text that was cut, an archive from before `page.txt`): the page gets a new archive each day.
+
+`PageText.fingerprint` compares the texts without blank lines and runs of spaces, and without the parts that change on each load: "3 hours ago", a line that starts with "Updated 2026-12-22 10:11:12", "rendered in 12 ms", and a line that is only a counter ("1,204 views"). The list is short on purpose. A change that it hides is lost, and a change that it misses costs one copy. A date, a deadline or a price counts as a change.
+
+**The limit of this check:** a change that is not in the visible text makes no new archive. That is a change of the pictures only, of a frame or a canvas, or of the target of a link.
+
+`page_looked_at` is when the last look started, so a look that is lost is made again a day later. A new plain fetch without a browser would be cheaper, but a page that draws itself with JavaScript gives nothing to it.
+
 **The timeline.** A git capture keeps the commit at HEAD in `archives.revision`. For a repository on GitHub, gitlab.com, Codeberg or gitea.com the timeline links each archive to the host's compare view against the previous archive's commit, so a reviewer sees the commits added between two copies. For a page, the timeline links each archive to a comparison with the archive before it (see "Comparing two archives of a page").
 
 **A rewritten history.** A team can force-push its default branch between two archives, and then the earlier work was replaced, not built on. After the clone, the git capture takes the commit of the newest earlier archive of the same normalized URL whose git capture was `done` before this one started (`previous_revision`), and runs `git merge-base --is-ancestor` with it and the new commit. `history` is `continues` when the earlier commit is an ancestor. It is `rewritten` when it is not, when the clone does not have it, or when the repository has no commits any more. It is empty when there is no earlier commit, or when git gave no answer (a timeout, a crash, a HEAD that names a missing branch, a shallow repository): Stash does not report a rewrite that git did not confirm. The check ignores `refs/replace/*`, because the clone brings them and an owner could use one to hide a rewrite. It uses the clone, so it works for every git host.
@@ -283,7 +299,7 @@ When the `refs.txt` of an archive differs from the one before it, the row also s
 
 **Stopping.** The owner stops a follow through the API. Nothing is archived after that, so a change that was not archived yet is not kept. On the timeline page an archivist stops a follow that Stash owns; an admin can stop a patch app's follow with a reason, which writes an `AuditEvent` (`follow.stopped`). The archives stay.
 
-Later: store each archive of a follow as the changes since the last one (git bundles can be incremental), a retention rule that keeps fewer old copies, and a change check for pages.
+Later: store each archive of a follow as the changes since the last one (git bundles can be incremental), and a retention rule that keeps fewer old copies.
 
 ## Is the original still there
 

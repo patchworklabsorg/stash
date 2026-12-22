@@ -230,6 +230,7 @@ The answer:
   "stop_reason": null,
   "next_check_at": "2026-12-20T18:00:00Z",
   "last_checked_at": null,
+  "last_unchanged_at": null,
   "archives_count": 0,
   "last_archive_id": null,
   "created_at": "2026-12-20T12:00:00Z",
@@ -237,9 +238,11 @@ The answer:
 }
 ```
 
+`last_unchanged_at` is for a followed page: the last time that Stash captured the page and found the same text as in the last archive, so it made no new archive. `null` when that did not happen since the last archive.
+
 | `state` | Meaning |
 |---|---|
-| `active` | Stash looks at a git repository, on any host, every 15 minutes. It makes a new archive when the head commit of the default branch (with `watch` `all`, any branch or tag) changed and then stayed the same for 30 minutes, or 6 hours after the first change when the pushes do not stop. Two such archives are at least 6 hours apart, and more once the follow has made 50 of its 100 archives. Any other source, and a repository whose host gives no answer, gets one a day. A failed archive is tried again once a day, and after 3 failures in a row once a week or when the source changes |
+| `active` | Stash looks at a git repository, on any host, every 15 minutes. It makes a new archive when the head commit of the default branch (with `watch` `all`, any branch or tag) changed and then stayed the same for 30 minutes, or 6 hours after the first change when the pushes do not stop. Two such archives are at least 6 hours apart, and more once the follow has made 50 of its 100 archives. Any other source, and a repository whose host gives no answer, gets one a day. A web page is captured once a day, and gets a new archive only when its visible text changed. A change of pictures, of a frame, of a canvas or of a link target alone makes none. A failed archive is tried again once a day, and after 3 failures in a row once a week or when the source changes |
 | `stopped` | the owner stopped it (`stop_reason` `requested`), or it made 100 archives (`archive_limit`) |
 | `ended` | its end time passed (`stop_reason` `ended`) |
 

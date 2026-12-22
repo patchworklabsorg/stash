@@ -50,7 +50,7 @@ module Capturers
         output("rendition", "page.pdf", content_type: "application/pdf")
       ]
       outputs.insert(1, output("view", "page.html", content_type: "text/html")) if ::File.exist?(path("page.html"))
-      outputs << output("metadata", "page.txt", content_type: "text/plain") if ::File.exist?(path("page.txt"))
+      outputs << output("metadata", PageText::FILENAME, content_type: "text/plain") if ::File.exist?(path(PageText::FILENAME))
       outputs
     rescue Ferrum::Error => e
       raise ToolFailed, "Chromium: #{e.class}: #{e.message.to_s.first(300)}"
@@ -242,7 +242,7 @@ module Capturers
       text = PageText.clean(page.evaluate(VISIBLE_TEXT)).first(TEXT_LIMIT + PageText::CUT_MARK.length + 1)
       return log("no text: the page shows none") if text.empty?
 
-      ::File.write(path("page.txt"), text)
+      ::File.write(path(PageText::FILENAME), text)
       log("text: #{text.length} characters#{", cut at the limit" if PageText.cut?(text)}")
     rescue Ferrum::Error => e
       log("no text: #{e.message.to_s.first(120)}")

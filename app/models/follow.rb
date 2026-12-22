@@ -138,6 +138,11 @@ class Follow < CentralRecord
     end
   end
 
+  # The follow's last archive. When an admin deleted it, the newest one left.
+  def newest_archive
+    last_archive || archives.reorder(created_at: :desc).first
+  end
+
   def state
     if stopped_at.nil? then "active"
     elsif stop_reason == "ended" then "ended"

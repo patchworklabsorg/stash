@@ -20,6 +20,7 @@ class FollowSerializer
       stop_reason: f.stop_reason,
       next_check_at: f.active? ? f.next_check_at&.iso8601 : nil,
       last_checked_at: f.last_checked_at&.iso8601,
+      last_unchanged_at: f.last_unchanged_at&.iso8601,
       archives_count: f.archives_count,
       last_archive_id: f.last_archive&.public_id,
       created_at: f.created_at&.iso8601,

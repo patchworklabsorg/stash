@@ -61,6 +61,8 @@ class Archive < CentralRecord
 
   before_validation :normalize
   before_create :start_source_checks
+  # The time belongs to the comparison with this archive (FollowPageJob).
+  before_destroy { Follow.where(last_archive_id: id).update_all(last_unchanged_at: nil) }
 
   scope :recent, -> { order(created_at: :desc) }
   scope :unfinished, -> { where(status: %w[queued running]) }
@@ -240,6 +242,14 @@ class Archive < CentralRecord
 
   def source_attributes
     attributes.slice(*SOURCE_COLUMNS)
+  end
+
+  # The page.txt of an archive that is a page and nothing else, or nil. Follows::Check compares it.
+  def page_text
+    captures = current_captures.to_a
+    return unless status == "done" && captures.map(&:method_name) == [ "page" ]
+
+    captures.first.artifacts.find { |artifact| artifact.filename == PageText::FILENAME }
   end
 
   def history_rewritten?
