@@ -190,7 +190,7 @@ class RepositoryFilesControllerTest < ActionDispatch::IntegrationTest
     sign_in_as(:viewer)
 
     { "docs/guide.md" => "Guide", "./docs/../docs/guide.md" => "Guide", "missing.md" => "missing.md",
-      "../../etc/passwd" => "../../etc/passwd", "README.md" => "README.md", "a\0b" => "binary file" }.each do |target, text|
+      "../../docs/guide.md" => "../../docs/guide.md", "/docs/guide.md" => "/docs/guide.md", "README.md" => "README.md", "a\0b" => "binary file" }.each do |target, text|
       files = { "README.md" => target, "docs/guide.md" => "# Guide" }
       get capture_readme_path(create_repository_capture(files, zip: zip_with_link(files, "README.md")))
 

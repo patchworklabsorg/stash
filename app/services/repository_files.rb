@@ -102,7 +102,9 @@ class RepositoryFiles
     return [ item, content ] if !entry.symlink? || content.bytesize > MAX_LINK_BYTES || content.include?("\0")
 
     root = item.name.partition("/").first
-    target = Pathname.new(File.join("/", content)).cleanpath.to_s.delete_prefix("/")
+    target = Pathname.new(content).cleanpath.to_s
+    return [ item, content ] if target.start_with?("/", "../")
+
     linked = entry("#{root}/#{StoredZip.printable_name(target)}")
     return [ item, content ] unless linked && !linked.symlink?
 
