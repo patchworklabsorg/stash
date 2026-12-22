@@ -26,11 +26,13 @@ module Capturers
     # How often the size watch measures the work directory, in seconds.
     WATCH_INTERVAL = 1
 
+    # `network: false` is for a tool that works on local files only: it gets no egress proxy.
+    #
     # `max_dir_bytes` stops the tool when the files under `chdir` pass that many bytes, and
     # raises TooLarge. A tool that downloads (git clone) then cannot fill the disk before the
     # size check on its output.
-    def self.run(*command, chdir:, timeout: Capturers.timeout, env: {}, max_dir_bytes: nil, &on_line)
-      new(command, chdir: chdir, timeout: timeout, env: env, max_dir_bytes: max_dir_bytes).run(&on_line)
+    def self.run(*command, chdir:, timeout: Capturers.timeout, env: {}, max_dir_bytes: nil, network: true, &on_line)
+      new(command, chdir: chdir, timeout: timeout, env: env, max_dir_bytes: max_dir_bytes, network: network).run(&on_line)
     end
 
     # Runs a tool like .run, and raises ToolFailed with its output when it exits with an error.
@@ -54,13 +56,13 @@ module Capturers
       end
     end
 
-    def initialize(command, chdir:, timeout:, env:, max_dir_bytes: nil)
+    def initialize(command, chdir:, timeout:, env:, max_dir_bytes: nil, network: true)
       @command = command.map(&:to_s)
       @chdir = chdir
       @timeout = timeout
       # Every tool reaches the network through the egress proxy, which refuses private
       # addresses (NetworkGuard). A tool's own env can still name a proxy of its own.
-      @env = BASE_ENV.merge(EgressProxy.env).merge(env)
+      @env = BASE_ENV.merge(network ? EgressProxy.env : {}).merge(env)
       @max_dir_bytes = max_dir_bytes
     end
 

@@ -1,0 +1,18 @@
+<% if row.kind == :gap %>
+  <div class="bg-panel px-3 text-ink-faint" aria-label="Equal lines left out">⋯</div>
+<% elsif row.kind == :removed %>
+  <div class="flex gap-2 bg-danger-soft px-3">
+    <span class="select-none text-danger" aria-hidden="true">-</span>
+    <del class="min-w-0 no-underline wrap-anywhere"><%= row.text %></del>
+  </div>
+<% elsif row.kind == :added %>
+  <div class="flex gap-2 bg-success-soft px-3">
+    <span class="select-none text-success" aria-hidden="true">+</span>
+    <ins class="min-w-0 no-underline wrap-anywhere"><%= row.text %></ins>
+  </div>
+<% else %>
+  <div class="flex gap-2 px-3 text-ink-soft">
+    <span class="select-none" aria-hidden="true">&nbsp;</span>
+    <span class="min-w-0 wrap-anywhere"><%= row.text %></span>
+  </div>
+<% end %>

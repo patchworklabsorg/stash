@@ -4,7 +4,7 @@ class ArchivesController < ApplicationController
   # The largest refs.txt that the timeline reads.
   MAX_REFS_BYTES = 2.megabytes
 
-  before_action :set_archive, only: %i[show refs rerun destroy]
+  before_action :set_archive, only: %i[show compare refs rerun destroy]
 
   def index
     @filter = ArchiveFilter.new(params)
@@ -25,6 +25,16 @@ class ArchivesController < ApplicationController
     @readme = readme_of(@repository)
   end
 
+  # This archive and another one of the same URL (`with`), the older copy on the left.
+  def compare
+    authorize @archive, :show?
+    other = Archive.find_by_public_param!(params[:with])
+    authorize other, :show?
+    raise ActiveRecord::RecordNotFound if other == @archive || other.normalized_url != @archive.normalized_url
+
+    @comparison = PageComparison.new(@archive, other)
+  end
+
   # Every archive of one URL, newest first, with the follows of the URL.
   def timeline
     authorize Archive, :index?
@@ -34,6 +44,7 @@ class ArchivesController < ApplicationController
     # A follow's timeline_url is known before its first archive, so a follow alone is enough.
     raise ActiveRecord::RecordNotFound if @archives.empty? && @follows.empty?
 
+    @page_before = page_before(@archives)
     @projects = (@archives + @follows).filter_map { |record| Project.of(record) }.uniq
     @refs_files = Archive.refs_files(@archives.map(&:id))
   end
@@ -133,6 +144,13 @@ class ArchivesController < ApplicationController
   rescue StandardError => e
     logger.error("readme: #{repository.capture.public_id}: #{e.class}: #{e.message}")
     nil
+  end
+
+  # For each archive with a page copy: the archive with the copy before it, by archive id.
+  def page_before(archives)
+    times = PageComparison.times(archives)
+    archives.select { |archive| times.key?(archive.id) }.sort_by { |archive| times[archive.id] }
+      .each_cons(2).to_h { |before, archive| [ archive.id, before ] }
   end
 
   def set_archive

@@ -24,6 +24,8 @@ Rails.application.routes.draw do
     post :rerun, on: :member
     # The branches and tags that moved since the archive of the URL before it. The timeline loads it.
     get :refs, on: :member
+    # Two archives of one URL side by side: /archives/<id>/compare?with=<id>.
+    get :compare, on: :member
     # Every archive of one URL in time order, with its follows: /archives/timeline?url=...
     get :timeline, on: :collection
   end

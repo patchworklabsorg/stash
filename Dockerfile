@@ -9,7 +9,7 @@
 #   docker run --env-file <file> stash bundle exec good_job start             # worker
 #
 # The worker runs the capture tools, so the image carries Chromium, git, yt-dlp, gallery-dl,
-# ffmpeg and LibreOffice. The web process never runs them.
+# ffmpeg and LibreOffice. The web process never runs them. It runs `diff` only (TextDiff).
 
 ARG RUBY_VERSION=4.0.10
 FROM docker.io/library/ruby:$RUBY_VERSION-slim AS base

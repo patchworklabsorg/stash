@@ -2,7 +2,8 @@ require "base64"
 
 module Capturers
   # A rendered web page in headless Chromium, through Ferrum: the MHTML of the page as loaded
-  # (original), a full-page PNG (screenshot) and a print PDF (rendition). One browser, one load.
+  # (original), a full-page PNG (screenshot), a print PDF (rendition) and the visible text
+  # (metadata). One browser, one load.
   #
   # The browser runs with no sandbox inside the container (Docker gives the isolation), with a
   # fixed viewport, and with JavaScript on, because most pages are empty without it. It never
@@ -49,6 +50,7 @@ module Capturers
         output("rendition", "page.pdf", content_type: "application/pdf")
       ]
       outputs.insert(1, output("view", "page.html", content_type: "text/html")) if ::File.exist?(path("page.html"))
+      outputs << output("metadata", "page.txt", content_type: "text/plain") if ::File.exist?(path("page.txt"))
       outputs
     rescue Ferrum::Error => e
       raise ToolFailed, "Chromium: #{e.class}: #{e.message.to_s.first(300)}"
@@ -63,6 +65,8 @@ module Capturers
     VIEW_MAX_MHTML_BYTES = 50.megabytes
     # The largest canvas drawing kept; a page can make toDataURL answer anything.
     VIEW_CANVAS_BYTES = 5.megabytes
+    # The most characters of visible text kept in page.txt.
+    TEXT_LIMIT = 2_000_000
     VIEW_TYPES = %r{\A(font/|image/|application/(x-)?font|application/vnd\.ms-fontobject)}
 
     private
@@ -85,6 +89,8 @@ module Capturers
       screenshot(page, height)
       log("saving the PDF (#{elapsed}s)")
       page.pdf(path: path("page.pdf"), format: :A4, print_background: true)
+      log("saving the text (#{elapsed}s)")
+      write_text(page)
       log("saving the view (#{elapsed}s)")
       write_view(page)
       log("done (#{elapsed}s)")
@@ -198,6 +204,50 @@ module Capturers
       ::File.binwrite(path("page.png"), Base64.decode64(result.fetch("data")))
     end
 
+    # The text a reader sees, after the walk. `innerText` leaves out hidden elements, and also the
+    # shadow trees of web components, so the open ones are read after it. Frames are not read.
+    VISIBLE_TEXT = <<~JS.freeze
+      (() => {
+        const parts = [];
+        let room = #{TEXT_LIMIT};
+        let cut = false;
+        const add = (text) => {
+          if (typeof text !== "string" || !text) return;
+          if (text.length > room) cut = true;
+          if (room > 0) parts.push(text.slice(0, room));
+          room -= text.length + 1;
+        };
+        const walk = (root) => {
+          for (const element of root.querySelectorAll("*")) {
+            if (!element.shadowRoot) continue;
+            if (!element.getClientRects().length && getComputedStyle(element).display !== "contents") continue;
+            for (const child of element.shadowRoot.childNodes) {
+              if (child.nodeType === Node.TEXT_NODE) add(child.data);
+              if (child.nodeType !== Node.ELEMENT_NODE || /^(style|script|template|slot)$/.test(child.localName)) continue;
+              if (getComputedStyle(child).display !== "none") add(child.innerText);
+            }
+            walk(element.shadowRoot);
+          }
+        };
+        add(document.body && document.body.innerText);
+        walk(document);
+        if (cut) parts.push(#{PageText::CUT_MARK.to_json});
+        return parts.join("\\n");
+      })()
+    JS
+
+    # A page with no text (a canvas, an image) gets no page.txt. The MHTML, PNG and PDF are written
+    # by now, so any failure, a crash too, costs this file (and the view) and nothing else.
+    def write_text(page)
+      text = PageText.clean(page.evaluate(VISIBLE_TEXT)).first(TEXT_LIMIT + PageText::CUT_MARK.length + 1)
+      return log("no text: the page shows none") if text.empty?
+
+      ::File.write(path("page.txt"), text)
+      log("text: #{text.length} characters#{", cut at the limit" if PageText.cut?(text)}")
+    rescue Ferrum::Error => e
+      log("no text: #{e.message.to_s.first(120)}")
+    end
+
     # The copy a browser can show (Capturers::Mhtml): the MHTML as one HTML file, with the
     # fonts and images Chromium's MHTML leaves out taken from the network traffic of this load,
     # and each <canvas> replaced by what was drawn on it. A view that cannot be made is logged
@@ -231,6 +281,9 @@ module Capturers
         resources[response.url] = part
         # The page names the URL it asked for; a redirect answers from another.
         resources[exchange.request.url] ||= part if exchange.request && exchange.request.url != response.url
+      rescue Ferrum::TimeoutError, Ferrum::DeadBrowserError
+        # The page is gone or hangs, and each of the other bodies would wait for the whole timeout.
+        raise
       rescue Ferrum::Error
         next
       end
