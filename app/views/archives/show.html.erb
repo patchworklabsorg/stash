@@ -9,11 +9,11 @@
 
   <header class="page-header">
     <div class="min-w-0">
-      <h1 class="page-title break-all text-xl"><%= @archive.url %></h1>
+      <h1 class="page-title text-xl"><%= @archive.url %></h1>
 
       <p class="page-lede flex flex-wrap items-center gap-2">
         <%= status_badge(@archive.status) %>
-        <%= badge @archive.kind, tone: :teal %>
+        <%= kind_badge(@archive.kind) %>
         <%= source_badge(@archive) %>
 
         <code class="code-chip"><%= @archive.public_id %></code>
@@ -42,7 +42,21 @@
       <% end %>
     </div>
 
+    <% view = @captures.flat_map(&:artifacts).find(&:view?) %>
+
     <div class="page-actions">
+      <% if @repository %>
+        <%= link_to capture_files_path(@repository.capture), class: "btn btn-primary" do %>
+          <%= icon(:folder) %>Browse the files
+        <% end %>
+      <% end %>
+
+      <% if view %>
+        <%= link_to view_artifact_path(view), class: "btn #{@repository ? "btn-secondary" : "btn-primary"}" do %>
+          <%= icon(:book_open) %>View the archived page
+        <% end %>
+      <% end %>
+
       <%= link_to @archive.url, class: "btn btn-secondary", rel: "noopener noreferrer nofollow", target: "_blank" do %>
         <%= icon(:external_link) %>Open original
       <% end %>
@@ -53,7 +67,7 @@
 
       <% if (project = Project.of(@archive)) %>
         <%= link_to project_path(app: project.app, project: project.id), class: "btn btn-secondary" do %>
-          <%= icon(:folder) %>Project
+          <%= icon(:folder_kanban) %>Project
         <% end %>
       <% end %>
 
@@ -73,7 +87,7 @@
 
   <% if (problem = @archive.problem) %>
     <div class="callout callout-danger" role="status">
-      <%= icon(:triangle_alert, size: 18) %>
+      <%= icon(:circle_x, size: 18) %>
 
       <div class="callout-body">
         <p class="callout-title"><%= problem[:hint] %></p>
@@ -113,15 +127,9 @@
       <div class="card-header">
         <h2 class="card-title break-all"><%= @readme.basename %></h2>
 
-        <div class="btn-row">
-          <%= link_to capture_file_path(@repository.capture, name: @readme.name), class: "btn btn-quiet btn-sm" do %>
-            <%= icon(:code) %>Source
-          <% end %>
-
-          <%= link_to capture_files_path(@repository.capture), class: "btn btn-secondary btn-sm" do %>
-            <%= icon(:folder) %>Browse the files
-          <% end %>
-        </div>
+        <%= link_to capture_file_path(@repository.capture, name: @readme.name), class: "btn btn-quiet btn-sm" do %>
+          <%= icon(:code) %>Source
+        <% end %>
       </div>
 
       <%# The README is hostile content: the frame has no scripts, no same-origin rights and no network (SandboxedContent). %>
@@ -148,9 +156,13 @@
 
       <% @earlier_runs.each do |attempt, captures| %>
         <details id="run-<%= attempt %>">
-          <summary class="cursor-pointer text-sm text-ink-soft">
-            Run <%= attempt %>, <%= time_label(captures.first.created_at, :datetime) %>:
-            <%= captures.map { |capture| "#{capture.method_name} #{capture.status}" }.join(", ") %>
+          <summary class="disclosure">
+            <%= icon(:chevron_right) %>
+
+            <span>
+              Run <%= attempt %>, <%= time_label(captures.first.created_at, :datetime) %>:
+              <%= captures.map { |capture| "#{capture.method_name} #{capture.status}" }.join(", ") %>
+            </span>
           </summary>
 
           <div class="mt-4 space-y-6">

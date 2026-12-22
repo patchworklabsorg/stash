@@ -1,0 +1,16 @@
+<%#
+  The links to the newer and the older page of a list. Locals: records (a page of Kaminari). A page
+  number after the end of the list has no neighbor, so it gets a link to the first page.
+%>
+
+<% if records.current_page > 1 || records.next_page %>
+  <nav class="btn-row mt-4" aria-label="Pages">
+    <% if records.out_of_range? %>
+      <%= link_to "First page", "?#{request.query_parameters.except("page").to_query}", class: "btn btn-secondary btn-sm" %>
+    <% else %>
+      <%= link_to_previous_page records, safe_join([ icon(:arrow_left), "Newer" ]), class: "btn btn-secondary btn-sm" %>
+      <span class="px-2 text-sm text-ink-soft">Page <%= records.current_page %></span>
+      <%= link_to_next_page records, safe_join([ "Older", icon(:arrow_right) ]), class: "btn btn-secondary btn-sm" %>
+    <% end %>
+  </nav>
+<% end %>

@@ -24,6 +24,15 @@ module ApplicationHelper
     badge status.to_s, tone: STATUS_TONES.fetch(status.to_s, :neutral)
   end
 
+  KIND_ICONS = {
+    "page" => :globe, "repo" => :git_branch, "document" => :file_text, "video" => :video, "gallery" => :images, "file" => :file
+  }.freeze
+
+  # A kind is a category and not a state, so it has a patch tone.
+  def kind_badge(kind)
+    badge kind, tone: :violet, icon: KIND_ICONS.fetch(kind)
+  end
+
   SOURCE_LABELS = { "gone" => "original is gone", "not_public" => "original is gone or private" }.freeze
 
   # A badge when the original of an archive cannot be read any more. Nothing for the other states.

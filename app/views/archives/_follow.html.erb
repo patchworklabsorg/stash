@@ -4,7 +4,7 @@
 
 <% if watching.any? %>
   <div class="callout callout-info">
-    <%= icon(:refresh_cw, size: 18) %>
+    <%= icon(:repeat, size: 18) %>
 
     <div class="callout-body">
       <p class="callout-title">Stash follows this URL</p>
@@ -20,7 +20,7 @@
   </div>
 <% elsif archive.kind == "repo" && policy(Follow).create? %>
   <div class="callout">
-    <%= icon(:refresh_cw, size: 18) %>
+    <%= icon(:repeat, size: 18) %>
 
     <div class="callout-body">
       <p class="callout-title">Stash does not follow this URL</p>
