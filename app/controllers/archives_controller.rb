@@ -56,13 +56,22 @@ class ArchivesController < ApplicationController
     authorize @archive
   end
 
+  # Archives the URLs of the form, one on each line (ArchiveBatch). One URL goes to its archive, or
+  # back to the form when it is bad. Any other list gets a page with the result of each line.
   def create
-    @archive = Archive.new(archive_params.merge(requested_by_sub: current_user.sub, **project_attributes(params[:archive])))
+    lines = ArchiveBatch.lines(params.require(:archive)[:url])
+    attributes = { note: archive_params[:note], requested_by_sub: current_user.sub, **project_attributes(params[:archive]) }
+    @archive = Archive.new(url: lines.join("\n"), **attributes)
     authorize @archive
-    if @archive.save
-      ArchiveJob.perform_later(@archive)
-      redirect_to @archive, notice: "Archiving #{@archive.url}."
+    return render :new, status: :unprocessable_content unless form_valid?(lines)
+
+    @batch = ArchiveBatch.new(lines, attributes: attributes, again: params[:again].present?, id: params[:batch]).call
+    return render :batch if lines.many? || @batch.recent.any?
+
+    if (made = @batch.made.first)
+      redirect_to made, notice: "Archiving #{made.url}."
     else
+      @archive = @batch.refused.first
       render :new, status: :unprocessable_content
     end
   end
@@ -110,7 +119,17 @@ class ArchivesController < ApplicationController
   end
 
   def archive_params
-    params.require(:archive).permit(:url, :note)
+    params.require(:archive).permit(:note)
+  end
+
+  # The errors that belong to the form and not to one line of its list.
+  def form_valid?(lines)
+    @archive.errors.add(:url, :blank) if lines.empty?
+    if lines.size > ArchiveBatch::LIMIT
+      @archive.errors.add(:url, "list has #{lines.size} lines. The limit is #{ArchiveBatch::LIMIT}. Nothing was archived.")
+    end
+    @archive.errors.add(:note, :too_long, count: Archive::MAX_NOTE) if @archive.note.to_s.length > Archive::MAX_NOTE
+    @archive.errors.empty?
   end
 
   # The project that the form (or a link to it) names. An archive joins a project of an app through

@@ -262,6 +262,18 @@ A project is not a record in Stash (`Project` is a value: the app and the id), s
 
 An archivist can give a project and its app on the "Archive a URL" form. The archive then has the app's `client_id`, the same as the archives the app makes, and `requested_by_sub` shows that a person made it. A project without an app belongs to `stash`.
 
+## Many URLs at once
+
+The "Archive a URL" form takes a list: one URL on each line, at most 50 (`ArchiveBatch`). The note, the project and the app go on all of them. One URL opens its archive. A longer list gets a page with the result of each line:
+
+- **New archives.** They share a `reference.batch` value (`batch-<date>-<random>`), so the search finds the whole list.
+- **Archived in the last 24 hours.** Stash makes nothing new for a URL that has an archive this recent. The page links to that archive, and the person can archive the URL again from there. This applies to one URL too.
+- **Refused.** Each line is checked alone: not http, a private address, too long, or in the list twice. The other lines still go on. The page is the only record of these lines.
+
+The jobs of a list have a lower priority (`ArchiveJob::BATCH_PRIORITY`), and each `CaptureJob` takes the priority of its `ArchiveJob`. GoodJob starts the submission of a patch app before the rest of the list. It does not stop a capture that already runs, so a submission can wait for one capture of the list to end.
+
+The API takes one URL for each call.
+
 ## Who can do what
 
 Sign-in is Weave OIDC, as in Quilt. The roles come from the `roles` claim:

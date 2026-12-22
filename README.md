@@ -1,6 +1,6 @@
 # Stash
 
-Stash is the Patchwork Labs archive. It takes a URL and keeps a durable copy of what was there: web pages, GitHub and other git repositories, presentations and documents, videos and photo posts. Patch apps call it when a member submits a project, so a reviewer can see what was submitted even after the member changes or deletes it. People with the `archivist` role can also archive a URL by hand. A follow archives a URL again on a schedule while a project runs, and the timeline page shows the copies in time order. The project page shows every URL of one project together.
+Stash is the Patchwork Labs archive. It takes a URL and keeps a durable copy of what was there: web pages, GitHub and other git repositories, presentations and documents, videos and photo posts. Patch apps call it when a member submits a project, so a reviewer can see what was submitted even after the member changes or deletes it. People with the `archivist` role can also archive a URL, or a list of URLs, by hand. A follow archives a URL again on a schedule while a project runs, and the timeline page shows the copies in time order. The project page shows every URL of one project together.
 
 - Design: [docs/design.md](docs/design.md)
 - API for patch apps: [docs/api.md](docs/api.md)

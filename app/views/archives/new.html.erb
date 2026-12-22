@@ -2,18 +2,23 @@
 
 <div class="page page-narrow">
   <%= page_header "Archive a URL",
-    lede: "Paste a link to a web page, a GitHub repository, a Google Doc or Slides deck, a PDF, a video or a photo post. Stash picks the capture methods from the URL." do %>
+    lede: "Paste one link or a list of links: web pages, GitHub repositories, Google Docs or Slides decks, PDFs, videos or photo posts. Stash picks the capture methods from each URL." do %>
     <%= link_to "Save from the browser", help_path, class: "btn btn-secondary" %>
   <% end %>
 
-  <%= form_with model: @archive, class: "space-y-6" do |form| %>
+  <%# Without Turbo: the answer to a list is a page (200), and Turbo takes only a redirect or an error. %>
+  <%= form_with model: @archive, class: "space-y-6", data: { turbo: false } do |form| %>
     <%= form_errors(@archive) %>
 
     <div class="card">
       <div class="card-body form-grid">
         <div class="field-group">
-          <%= form.label :url, "URL", class: "field-label" %>
-          <%= form.url_field :url, required: true, placeholder: "https://", class: "field", autofocus: true %>
+          <%= form.label :url, "URLs", class: "field-label" %>
+          <%= form.text_area :url, rows: 4, required: true, placeholder: "https://", class: "field", autofocus: true, autocapitalize: "off", spellcheck: false, aria: { describedby: "url_hint" } %>
+
+          <p class="field-hint" id="url_hint">
+            One URL on each line, at most <%= ArchiveBatch::LIMIT %>. The note and the project go on all of them.
+          </p>
         </div>
 
         <div class="field-group">
@@ -21,9 +26,9 @@
             Note <span class="optional">(optional)</span>
           <% end %>
 
-          <%= form.text_area :note, rows: 3, maxlength: 2000, class: "field" %>
+          <%= form.text_area :note, rows: 3, maxlength: Archive::MAX_NOTE, class: "field" %>
 
-          <p class="field-hint">Why this URL is archived, for the people who open it later.</p>
+          <p class="field-hint">Why this is archived, for the people who open it later.</p>
         </div>
 
         <div class="field-group">

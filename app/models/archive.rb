@@ -30,6 +30,9 @@ class Archive < CentralRecord
   HISTORIES = %w[continues rewritten].freeze
   KINDS = Capturers::Router::KINDS
 
+  # The longest note, in characters.
+  MAX_NOTE = 2000
+
   # The rows of index_archives_on_project. A query for a project needs this condition to use it.
   PROJECT_INDEXED = "char_length(archives.reference ->> 'project') <= 200".freeze
 
@@ -46,7 +49,7 @@ class Archive < CentralRecord
   validates :kind, inclusion: { in: KINDS }
   validates :status, inclusion: { in: STATUSES }
   validates :history, inclusion: { in: HISTORIES }, allow_nil: true
-  validates :note, length: { maximum: 2000 }
+  validates :note, length: { maximum: MAX_NOTE }
   validate :url_is_http
   # A DNS lookup, so only when the URL changes.
   validate :url_is_public, if: :will_save_change_to_url?

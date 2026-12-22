@@ -17,6 +17,7 @@ class UrlNormalizerTest < ActiveSupport::TestCase
 
   test "leaves a URL it cannot parse alone" do
     assert_equal "not a url", UrlNormalizer.call(" not a url ")
+    assert_equal "http://", UrlNormalizer.call("http://")
   end
 
   test "host" do

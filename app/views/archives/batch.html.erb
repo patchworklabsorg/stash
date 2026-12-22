@@ -1,0 +1,139 @@
+<% content_for :title, "Archived URLs" %>
+
+<div class="page space-y-6">
+  <%= page_header "Archived URLs",
+    lede: "#{@batch.made.size} archived, #{@batch.recent.size} archived before, #{@batch.refused.size} refused." do %>
+    <% if @batch.id && @batch.made.any? %>
+      <%= link_to archives_path(q: @batch.id), class: "btn btn-secondary" do %>
+        <%= icon(:search) %>Find this list
+      <% end %>
+    <% end %>
+
+    <%= link_to new_archive_path, class: "btn btn-secondary" do %>
+      <%= icon(:plus) %>Archive more
+    <% end %>
+  <% end %>
+
+  <% if @batch.refused.any? %>
+    <section class="space-y-3" aria-labelledby="refused">
+      <h2 class="card-title" id="refused">Refused</h2>
+
+      <div class="card card-flush">
+        <div class="table-wrap">
+          <table class="table">
+            <thead>
+              <tr>
+                <th>Line</th>
+                <th>Reason</th>
+              </tr>
+            </thead>
+
+            <tbody>
+              <% @batch.refused.each do |archive| %>
+                <tr>
+                  <td class="max-w-md">
+                    <span class="block truncate" title="<%= archive.url %>"><%= archive.url %></span>
+                  </td>
+
+                  <td>
+                    <%= (archive.errors[:url].presence || archive.errors.full_messages).to_sentence.upcase_first %>
+                  </td>
+                </tr>
+              <% end %>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+  <% end %>
+
+  <% if @batch.recent.any? %>
+    <section class="space-y-3" aria-labelledby="recent">
+      <h2 class="card-title" id="recent">Archived in the last 24 hours</h2>
+
+      <%= form_with url: archives_path, data: { turbo: false } do |form| %>
+        <%= hidden_field_tag :again, 1, id: nil %>
+        <%= hidden_field_tag :batch, @batch.id, id: nil if @batch.id %>
+        <%= hidden_field_tag "archive[note]", @archive.note, id: nil %>
+        <%= hidden_field_tag "archive[project]", @archive.reference["project"], id: nil %>
+        <%= hidden_field_tag "archive[app]", @archive.client_id, id: nil %>
+
+        <div class="card card-flush">
+          <div class="table-wrap">
+            <table class="table">
+              <thead>
+                <tr>
+                  <th>Archive again</th>
+                  <th>The archive that Stash has</th>
+                  <th>Status</th>
+                  <th>Archived</th>
+                </tr>
+              </thead>
+
+              <tbody>
+                <% @batch.recent.each do |recent| %>
+                  <tr>
+                    <td>
+                      <%= check_box_tag "archive[url][]", recent.url, true, id: nil, class: "checkbox", "aria-label": "Archive #{recent.url} again" %>
+                    </td>
+
+                    <td class="max-w-md">
+                      <%= link_to recent.archive.url, recent.archive, class: "link-quiet font-medium block truncate", title: recent.archive.url %>
+                    </td>
+
+                    <td><%= status_badge(recent.archive.status) %></td>
+
+                    <td class="whitespace-nowrap text-ink-soft">
+                      <%= time_tag recent.archive.created_at, recent.archive.created_at.utc.strftime("%Y-%m-%d %H:%M UTC") %>
+                    </td>
+                  </tr>
+                <% end %>
+              </tbody>
+            </table>
+          </div>
+
+          <div class="card-footer flex flex-wrap items-center justify-between gap-3">
+            <p class="text-sm text-ink-soft">Nothing new was made for these.</p>
+
+            <%= form.button type: :submit, class: "btn btn-primary" do %>
+              <%= icon(:archive) %>Archive the selected URLs again
+            <% end %>
+          </div>
+        </div>
+      <% end %>
+    </section>
+  <% end %>
+
+  <% if @batch.made.any? %>
+    <section class="space-y-3" aria-labelledby="made">
+      <h2 class="card-title" id="made">New archives</h2>
+
+      <div class="card card-flush">
+        <div class="table-wrap">
+          <table class="table">
+            <thead>
+              <tr>
+                <th>URL</th>
+                <th>Kind</th>
+                <th>Status</th>
+              </tr>
+            </thead>
+
+            <tbody>
+              <% @batch.made.each do |archive| %>
+                <tr>
+                  <td class="max-w-md">
+                    <%= link_to archive.url, archive, class: "link-quiet font-medium block truncate", title: archive.url %>
+                  </td>
+
+                  <td><%= badge archive.kind, tone: :teal %></td>
+                  <td><%= status_badge(archive.status) %></td>
+                </tr>
+              <% end %>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+  <% end %>
+</div>
