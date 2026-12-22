@@ -28,14 +28,7 @@ module Capturers
     # `max_dir_bytes` stops the tool when the work directory grows past it (Subprocess.run).
     def run!(*command, env: {}, timeout: Capturers.timeout, max_dir_bytes: nil)
       log("$ #{command.map { |part| part.to_s.include?(" ") ? part.to_s.inspect : part }.join(" ")}")
-      result = Subprocess.run(*command, chdir: workdir, timeout: timeout, env: env, max_dir_bytes: max_dir_bytes) { |line| log(line) }
-      unless result.success?
-        error = ToolFailed.new("#{command.first} exited with status #{result.status.exitstatus}")
-        error.tool_output = result.output
-        raise error
-      end
-
-      result
+      Subprocess.run!(*command, chdir: workdir, timeout: timeout, env: env, max_dir_bytes: max_dir_bytes) { |line| log(line) }
     end
 
     # Runs the block, and when a tool fails, reads the tool's own output (never the command

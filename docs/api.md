@@ -189,7 +189,7 @@ The answer:
 
 | `state` | Meaning |
 |---|---|
-| `active` | Stash looks at the source every 6 hours. A GitHub repository gets a new archive when the head commit of its default branch changes; any other source gets one a day. A failed archive is tried again once a day, and after 3 failures in a row once a week or when the source changes |
+| `active` | Stash looks at the source every 6 hours. A git repository, on any host, gets a new archive when the head commit of its default branch changes; any other source, and a repository whose host gives no answer, gets one a day. A failed archive is tried again once a day, and after 3 failures in a row once a week or when the source changes |
 | `stopped` | the owner stopped it (`stop_reason` `requested`), or it made 100 archives (`archive_limit`) |
 | `ended` | its end time passed (`stop_reason` `ended`) |
 

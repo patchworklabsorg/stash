@@ -33,6 +33,16 @@ module Capturers
       new(command, chdir: chdir, timeout: timeout, env: env, max_dir_bytes: max_dir_bytes).run(&on_line)
     end
 
+    # Runs a tool like .run, and raises ToolFailed with its output when it exits with an error.
+    def self.run!(*command, **options, &on_line)
+      result = run(*command, **options, &on_line)
+      return result if result.success?
+
+      error = ToolFailed.new("#{command.first} exited with status #{result.status.exitstatus}")
+      error.tool_output = result.output
+      raise error
+    end
+
     # The bytes of the regular files under `dir`. Links are not followed.
     def self.dir_size(dir)
       Dir.glob("**/*", ::File::FNM_DOTMATCH, base: dir).sum do |name|

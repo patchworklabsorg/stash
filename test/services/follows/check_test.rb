@@ -43,7 +43,7 @@ class Follows::CheckTest < ActiveSupport::TestCase
     follow.reload
     assert_equal archive, follow.last_archive
     assert_equal 1, follow.archives_count
-    assert_equal "github:#{OLD}", follow.fingerprint
+    assert_equal "git:#{OLD}", follow.fingerprint
     assert_in_delta now + 6.hours, follow.next_check_at, 1
   end
 
@@ -62,31 +62,43 @@ class Follows::CheckTest < ActiveSupport::TestCase
     add_archive(follow)
 
     assert Follows::Check.call(follow)
-    assert_equal "github:#{NEW}", follow.reload.fingerprint
+    assert_equal "git:#{NEW}", follow.reload.fingerprint
+  end
+
+  test "a GitLab repository with the same head gets no new archive, and with a new head it gets one" do
+    follow = follow_for("https://gitlab.com/group/project")
+    add_archive(follow, at: 3.days.ago)
+
+    remote = ->(sha) { Capturers::Subprocess::Result.new(status: Struct.new(:success?).new(true), output: "#{sha}\tHEAD\n") }
+    stub_method(Capturers::Subprocess, :run, remote.call(OLD)) do
+      assert_no_enqueued_jobs { assert_nil Follows::Check.call(follow) }
+    end
+    stub_method(Capturers::Subprocess, :run, remote.call(NEW)) { assert Follows::Check.call(follow) }
+    assert_equal "git:#{NEW}", follow.reload.fingerprint
   end
 
   test "a fingerprint from the caller is used as it is" do
     follow = follow_for(REPO)
     add_archive(follow)
 
-    assert_nil Follows::Check.call(follow, fingerprint: "github:#{OLD}")
-    assert Follows::Check.call(follow, fingerprint: "github:#{NEW}")
+    assert_nil Follows::Check.call(follow, fingerprint: "git:#{OLD}")
+    assert Follows::Check.call(follow, fingerprint: "git:#{NEW}")
     assert_not_requested :get, REPO_API
   end
 
   test "a failed archive is tried again once a day, and after three failures in a row only on a change" do
     follow = follow_for(REPO)
     add_archive(follow, status: "failed", revision: nil, at: 2.hours.ago)
-    follow.update!(fingerprint: "github:#{OLD}")
-    assert_nil Follows::Check.call(follow, fingerprint: "github:#{OLD}"), "too soon"
+    follow.update!(fingerprint: "git:#{OLD}")
+    assert_nil Follows::Check.call(follow, fingerprint: "git:#{OLD}"), "too soon"
 
     follow.last_archive.update_columns(updated_at: 25.hours.ago)
-    assert Follows::Check.call(follow, fingerprint: "github:#{OLD}"), "a day later"
+    assert Follows::Check.call(follow, fingerprint: "git:#{OLD}"), "a day later"
 
     follow.last_archive.update_columns(status: "failed", created_at: 26.hours.ago, updated_at: 26.hours.ago)
     add_archive(follow, status: "failed", revision: nil, at: 25.hours.ago)
-    assert_nil Follows::Check.call(follow, fingerprint: "github:#{OLD}"), "three failures in a row"
-    assert Follows::Check.call(follow, fingerprint: "github:#{NEW}"), "the source changed"
+    assert_nil Follows::Check.call(follow, fingerprint: "git:#{OLD}"), "three failures in a row"
+    assert Follows::Check.call(follow, fingerprint: "git:#{NEW}"), "the source changed"
   end
 
   test "a source with no change check that failed three times is tried again a week later" do
@@ -104,7 +116,7 @@ class Follows::CheckTest < ActiveSupport::TestCase
     archive = add_archive(follow, status: "queued", revision: nil, at: 10.days.ago)
     archive.touch
 
-    assert_nil Follows::Check.call(follow, fingerprint: "github:#{OLD}")
+    assert_nil Follows::Check.call(follow, fingerprint: "git:#{OLD}")
   end
 
   test "nothing new starts while the last archive runs" do
@@ -119,7 +131,7 @@ class Follows::CheckTest < ActiveSupport::TestCase
     follow = follow_for(REPO)
     add_archive(follow, status: "queued", revision: nil, at: Follows::Check.stuck_after.ago - 1.minute)
 
-    assert Follows::Check.call(follow, fingerprint: "github:#{OLD}")
+    assert Follows::Check.call(follow, fingerprint: "git:#{OLD}")
   end
 
   test "when the last archive was deleted, the newest one left counts" do
@@ -127,7 +139,7 @@ class Follows::CheckTest < ActiveSupport::TestCase
     add_archive(follow, at: 2.days.ago)
     add_archive(follow, at: 1.day.ago).destroy!
 
-    assert_nil Follows::Check.call(follow.reload, fingerprint: "github:#{OLD}")
+    assert_nil Follows::Check.call(follow.reload, fingerprint: "git:#{OLD}")
   end
 
   test "a source with no change check is archived once the last archive is a day old" do

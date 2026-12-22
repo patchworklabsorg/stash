@@ -19,6 +19,20 @@ class FollowsControllerTest < ActionDispatch::IntegrationTest
     assert_not_includes response.body, ">Stop<"
   end
 
+  test "a repository on GitLab gets commit links too, and one on an unknown host gets none" do
+    { "https://gitlab.com/group/project" => true, "https://git.example.org/group/project.git" => false }.each do |url, link|
+      create_archive(url: url, revision: "a" * 40, created_at: 2.days.ago)
+      create_archive(url: url, revision: "b" * 40)
+      sign_in_as(:viewer)
+
+      get timeline_archives_path(url: url)
+
+      assert_response :success
+      assert_equal link, response.body.include?("https://gitlab.com/group/project/-/compare/#{"a" * 40}...#{"b" * 40}")
+      assert_equal link, response.body.include?(">changes<")
+    end
+  end
+
   test "a URL with no archive has no timeline" do
     sign_in_as(:viewer)
 

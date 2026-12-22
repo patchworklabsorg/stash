@@ -31,16 +31,15 @@ module ApplicationHelper
   end
 
   # The commit an archive holds. When the archive of the same URL before it holds another commit, a
-  # GitHub repository also gets a link to the changes between the two.
+  # repository on a host that GitRemote knows also gets a link to the changes between the two.
   def revision_change(archive, previous_revision)
     return if archive.revision.blank?
 
-    repo = Capturers::Router.github_repo(archive.url)
     change =
       if previous_revision == archive.revision
         tag.span("same as before", class: "text-xs text-ink-faint")
-      elsif previous_revision && repo
-        external_link("changes", "https://github.com/#{repo.join("/")}/compare/#{previous_revision}...#{archive.revision}")
+      elsif previous_revision && (url = Capturers::GitRemote.compare_url(archive.url, previous_revision, archive.revision))
+        external_link("changes", url)
       end
     safe_join([ tag.code(archive.revision.first(12), class: "code-chip"), change ].compact, " ")
   end

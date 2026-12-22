@@ -189,16 +189,16 @@ Each copy is a normal archive with `follow_id` set: the archive page, the API, t
 
 1. A follow past its end time stops (`ended`). A follow with `FOLLOW_MAX_ARCHIVES` (100) archives stops (`archive_limit`), so a busy repository followed for months cannot fill the bucket.
 2. While the follow's last archive runs, nothing new starts. An archive that has not changed for three capture timeouts and an hour (a lost job, or every capture skipped) counts as failed, so it cannot block the follow.
-3. A GitHub repository has a fingerprint: the head commit of its default branch, from the GitHub API with pwlbot's token (`Follows::Fingerprint`). That is the commit the git capture keeps, so a push to another branch (`gh-pages`, a bot's branch) is no change. The repository gets a new archive when the fingerprint differs from the last archive's commit.
-4. Any other source (a page, a video, a repository on another host) has no change check, so it gets a new archive when the last one is `FOLLOW_UNCHECKED_HOURS` (24) old.
+3. A git repository has a fingerprint: the head commit of its default branch (`Follows::Fingerprint`), stored as `git:<commit>` for every host. For GitHub it comes from the GitHub API with pwlbot's token. For any other host it comes from `git ls-remote`, which reads the refs without a clone (`Capturers::GitRemote`, 30 seconds at most, through an egress proxy, so `NetworkGuard` applies). That is the commit the git capture keeps, so a push to another branch (`gh-pages`, a bot's branch) is no change. The repository gets a new archive when the fingerprint differs from the last archive's commit.
+4. Any other source (a page, a video) has no change check, and neither has a repository whose host gives no answer (a timeout, a refusal, a sign-in), so it gets a new archive when the last one is `FOLLOW_UNCHECKED_HOURS` (24) old.
 5. A failed last archive is tried again at most once per `FOLLOW_UNCHECKED_HOURS`, and after 3 failures in a row once a week or when the source changes. A repository that is too large or that pwlbot cannot read does not take the capture workers four times a day.
 6. The next look is `FOLLOW_CHECK_HOURS` (6) later. The first look comes one interval after the start, not at once, because the patch app archived the URL when it took it. That first look archives the source once, because the follow has no archive of its own to compare with.
 
-`FollowsJob` reads the fingerprint before it locks the follow, so a slow GitHub never holds the row while the owner stops or renews it.
+`FollowsJob` reads the fingerprint before it locks the follow, so a slow host never holds the row while the owner stops or renews it. One run starts no new look after 4 minutes. The follows that are left stay due, and the next run takes them first.
 
 An archive that a follow makes drops `reference.submission`, so the idempotency key of the submission's own archive does not match it.
 
-**The timeline.** A git capture keeps the commit at HEAD in `archives.revision`. For a GitHub repository the timeline links each archive to GitHub's compare view against the previous archive's commit, so a reviewer sees the commits added between two copies. The timeline shows that a page changed by its archives only, not a diff of it.
+**The timeline.** A git capture keeps the commit at HEAD in `archives.revision`. For a repository on GitHub, gitlab.com, Codeberg or gitea.com the timeline links each archive to the host's compare view against the previous archive's commit, so a reviewer sees the commits added between two copies. The timeline shows that a page changed by its archives only, not a diff of it.
 
 **Stopping.** The owner stops a follow through the API. On the timeline page an archivist stops a follow that Stash owns; an admin can stop a patch app's follow with a reason, which writes an `AuditEvent` (`follow.stopped`). The archives stay.
 
