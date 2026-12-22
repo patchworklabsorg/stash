@@ -39,3 +39,9 @@
 # Ignore Docker-related files
 /.dockerignore
 /Dockerfile*
+
+# Agent session files. .entire holds raw transcripts.
+/.entire
+/.codex
+/.claude
+/.worktrees

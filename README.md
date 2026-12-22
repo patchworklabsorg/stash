@@ -80,3 +80,13 @@ Patch apps use the API with a Weave `client_credentials` token with the scope `s
 Stash uses `patchwork-central`, schema `stash`. Models inherit `CentralRecord`. Migrations go in `db/central_migrate`. Stash stores a requester's Weave `sub` only, never a name or email.
 
 Every record has a public id: `arc_` archives, `cap_` captures, `art_` artifacts, `aud_` audit events. Routes hold the encoded id without the prefix; the pages and the API show the full id. Nothing exposes a database id.
+
+## Agent sessions
+
+[Entire](https://entire.com) records Claude Code and Codex sessions in this repo when its CLI is installed, and uploads them on `git push`. From a clone of this repo they go to a private repo.
+
+**If you work from a fork, they go to your fork, and a public fork makes your transcripts public.** To stop the upload, run this once in the clone before you push. It covers every worktree:
+
+```sh
+entire configure --checkpoint-push-policy manual
+```
