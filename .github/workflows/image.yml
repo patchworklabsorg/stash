@@ -1,7 +1,7 @@
 name: Image
 
 # Builds the production image (Dockerfile). A pull request only builds it, to prove that it
-# builds. A push to main also pushes it to ghcr.io as :<sha> and :main.
+# builds, and so does the merge queue. A push to main also pushes it to ghcr.io as :<sha> and :main.
 #
 # There is no deploy step. The NixOS module in patchworklabsorg/infra runs the image, and the
 # deploy step comes with that module. See docs/deploy.md.
@@ -10,6 +10,9 @@ on:
   pull_request:
   push:
     branches: [ main ]
+  # The merge queue tests each pull request on top of main. Without this
+  # trigger the required checks never report and the queue stops.
+  merge_group:
 
 concurrency:
   group: image-${{ github.ref }}
