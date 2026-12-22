@@ -16,7 +16,7 @@
 
   <% if @watch&.follows&.any? %>
     <div class="callout callout-info">
-      <%= icon(:refresh_cw, size: 18) %>
+      <%= icon(:repeat, size: 18) %>
 
       <div class="callout-body">
         <p class="callout-title">Stash follows <%= pluralize(@watch.follows.size, "repository") %> of the list</p>
@@ -56,7 +56,7 @@
             <tbody>
               <% @batch.refused.each do |archive| %>
                 <tr>
-                  <td class="max-w-md">
+                  <td class="url">
                     <span class="block truncate" title="<%= archive.url %>"><%= archive.url %></span>
                   </td>
 
@@ -102,7 +102,7 @@
                       <%= check_box_tag "archive[url][]", recent.url, true, id: nil, class: "checkbox", "aria-label": "Archive #{recent.url} again" %>
                     </td>
 
-                    <td class="max-w-md">
+                    <td class="url">
                       <%= link_to recent.archive.url, recent.archive, class: "link-quiet font-medium block truncate", title: recent.archive.url %>
                     </td>
 
@@ -139,20 +139,20 @@
             <thead>
               <tr>
                 <th>URL</th>
-                <th>Kind</th>
                 <th>Status</th>
+                <th>Kind</th>
               </tr>
             </thead>
 
             <tbody>
               <% @batch.made.each do |archive| %>
                 <tr>
-                  <td class="max-w-md">
+                  <td class="url">
                     <%= link_to archive.url, archive, class: "link-quiet font-medium block truncate", title: archive.url %>
                   </td>
 
-                  <td><%= badge archive.kind, tone: :teal %></td>
                   <td><%= status_badge(archive.status) %></td>
+                  <td><%= kind_badge(archive.kind) %></td>
                 </tr>
               <% end %>
             </tbody>

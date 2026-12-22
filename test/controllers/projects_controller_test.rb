@@ -16,6 +16,19 @@ class ProjectsControllerTest < ActionDispatch::IntegrationTest
     assert_select "img[src='#{artifact_path(old)}']", count: 0
   end
 
+  test "the pager shows only where it leads to a page" do
+    Follow.start!(url: REPO, owner: "krater", reference: { "project" => "prj_1" })
+    sign_in_as(:viewer)
+
+    get project_path(app: "krater", project: "prj_1")
+    assert_response :success
+    assert_select "nav[aria-label=Pages]", count: 0
+
+    get project_path(app: "krater", project: "prj_1", page: 9)
+    assert_select "nav[aria-label=Pages] a", count: 1, text: "First page"
+    assert_select "nav[aria-label=Pages] a[href='?app=krater&project=prj_1']"
+  end
+
   test "a viewer sees every URL of the project, its follow and one timeline" do
     create_project_archive(REPO, revision: "a" * 40, created_at: 3.days.ago)
     site = create_project_archive(SITE, created_at: 2.days.ago)

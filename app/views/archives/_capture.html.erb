@@ -31,7 +31,7 @@
           <div class="record">
             <div class="record-main">
               <div class="record-title">
-                <%= badge artifact.role, tone: :sky %>
+                <%= badge artifact.role %>
                 <%= link_to artifact.filename, artifact_path(artifact), class: "link" %>
               </div>
 
@@ -55,14 +55,14 @@
     <% view = capture.artifacts.find(&:view?) %>
 
     <% if RepositoryFiles.new(capture).available? %>
-      <%= link_to capture_files_path(capture), class: "btn btn-primary" do %>
+      <%= link_to capture_files_path(capture), class: "btn btn-secondary" do %>
         <%= icon(:folder) %>Browse the files
       <% end %>
     <% end %>
 
     <% if view %>
-      <%= link_to view_artifact_path(view), class: "btn btn-primary" do %>
-        <%= icon(:eye) %>View the archived page
+      <%= link_to view_artifact_path(view), class: "btn btn-secondary" do %>
+        <%= icon(:book_open) %>View the archived page
       <% end %>
     <% end %>
 
@@ -73,8 +73,8 @@
     <% end %>
 
     <% if capture.log.present? %>
-      <details class="text-sm">
-        <summary class="cursor-pointer text-ink-soft">Log</summary>
+      <details>
+        <summary class="disclosure"><%= icon(:chevron_right) %>Log</summary>
 
         <pre class="code-block mt-2 max-h-64 overflow-auto"><%= capture.log %></pre>
       </details>

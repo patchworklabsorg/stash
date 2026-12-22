@@ -55,11 +55,11 @@
     </div>
 
     <div class="form-actions">
+      <%= link_to "Cancel", archives_path, class: "btn btn-secondary" %>
+
       <%= form.button type: :submit, class: "btn btn-primary" do %>
         <%= icon(:archive) %>Archive
       <% end %>
-
-      <%= link_to "Cancel", archives_path, class: "btn btn-secondary" %>
     </div>
   <% end %>
 </div>

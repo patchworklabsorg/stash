@@ -27,7 +27,7 @@
       <% if @event || @actor %>
         <%= empty_state "No event matches", body: "The actor must be the full Weave id.", icon: :search_x %>
       <% else %>
-        <%= empty_state "No events yet", body: "Stash writes an event when a person deletes an archive, runs one again or stops an app's follow.", icon: :scroll_text %>
+        <%= empty_state "No events yet", body: "Stash writes an event when a person deletes an archive, runs one again or stops an app's follow.", icon: :terminal %>
       <% end %>
     </div>
   <% else %>
@@ -50,12 +50,12 @@
                 <td class="font-medium whitespace-nowrap"><%= event.action %></td>
                 <td><code class="code-chip"><%= event.subject_public_id %></code></td>
 
-                <td class="max-w-md break-words">
+                <td class="max-w-md min-w-56 break-words">
                   <%= event.reason %>
 
                   <% if event.details.present? %>
-                    <details class="mt-1 text-xs text-ink-soft">
-                      <summary class="cursor-pointer">Details</summary>
+                    <details class="mt-1">
+                      <summary class="disclosure"><%= icon(:chevron_right) %>Details</summary>
 
                       <pre class="code-block mt-1"><%= JSON.pretty_generate(event.details) %></pre>
                     </details>
@@ -74,9 +74,6 @@
       </div>
     </div>
 
-    <nav class="mt-4 flex gap-4 text-sm" aria-label="Pages">
-      <%= link_to_previous_page @events, "Newer", class: "link" %>
-      <%= link_to_next_page @events, "Older", class: "link" %>
-    </nav>
+    <%= render "shared/pages", records: @events %>
   <% end %>
 </div>

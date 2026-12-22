@@ -28,6 +28,15 @@ class RepositoryFilesControllerTest < ActionDispatch::IntegrationTest
     end
   end
 
+  test "the page of an archive has one primary button, for the files" do
+    sign_in_as(:admin)
+
+    get archive_path(@capture.archive)
+
+    assert_select ".btn-primary", count: 1
+    assert_select ".page-actions a.btn-primary[href=?]", capture_files_path(@capture)
+  end
+
   test "the page title escapes a hostile file name once" do
     sign_in_as(:viewer)
 

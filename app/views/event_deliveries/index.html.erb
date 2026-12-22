@@ -22,7 +22,7 @@
 
   <% if @deliveries.empty? %>
     <div class="card">
-      <%= empty_state "No events yet", body: "Stash sends events to the patch apps that have an endpoint in its environment.", icon: :activity %>
+      <%= empty_state "No events yet", body: "Stash sends events to the patch apps that have an endpoint in its environment.", icon: :webhook %>
     </div>
   <% else %>
     <div class="card card-flush">
@@ -72,6 +72,6 @@
       </div>
     </div>
 
-    <div class="mt-4 text-sm"><%= paginate @deliveries %></div>
+    <%= render "shared/pages", records: @deliveries %>
   <% end %>
 </div>

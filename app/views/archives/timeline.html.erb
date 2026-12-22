@@ -10,7 +10,7 @@
   <%= page_header @url, lede: safe_join([ "Every archive of this URL, newest first.", (source_badge(@archives.first) if @archives.any?) ].compact, " ") do %>
     <% @projects.each do |project| %>
       <%= link_to project_path(app: project.app, project: project.id), class: "btn btn-secondary", title: "Project #{project.id} of #{project.app}" do %>
-        <%= icon(:folder) %>Project <%= project.id.truncate(24) %>
+        <%= icon(:folder_kanban) %>Project <%= project.id.truncate(24) %>
       <% end %>
     <% end %>
   <% end %>
@@ -27,41 +27,41 @@
         </p>
       <% end %>
 
-      <% @follows.each do |follow| %>
-        <div class="flex flex-wrap items-center gap-2 text-sm">
-          <%= badge follow.state, tone: follow.active? ? :success : :neutral %>
-          <code class="code-chip"><%= follow.public_id %></code>
+      <% if @follows.any? %>
+        <div class="record-list">
+          <% @follows.each do |follow| %>
+            <div class="record">
+              <div class="record-main">
+                <p class="record-title">
+                  <%= badge follow.state, tone: follow.active? ? :success : :neutral %>
+                  <%= follow_owner(follow) %>
+                  <code class="code-chip"><%= follow.public_id %></code>
+                </p>
 
-          <span><%= follow_owner(follow) %></span>
+                <p class="record-meta mt-1">
+                  <% if follow.active? %>
+                    <%= follow_schedule(follow) %>
+                  <% else %>
+                    <%= follow.stop_reason.to_s.tr("_", " ") %> <%= time_label(follow.stopped_at) %>
+                  <% end %>
+                  · <%= pluralize(follow.archives_count, "archive") %>
+                  <% if follow.last_unchanged_at %>
+                    · no change of the text on <%= time_label(follow.last_unchanged_at, :datetime) %>
+                  <% end %>
+                  <%= "· watches every branch and tag" if follow.watch_all? %>
+                </p>
+              </div>
 
-          <span class="text-ink-soft">
-            <% if follow.active? %>
-              <%= follow_schedule(follow) %>
-            <% else %>
-              <%= follow.stop_reason.to_s.tr("_", " ") %> <%= time_label(follow.stopped_at) %>
-            <% end %>
-          </span>
+              <% if policy(follow).destroy? %>
+                <%= form_with url: follow_path(follow), method: :delete, class: "record-actions" do |form| %>
+                  <% if policy(follow).needs_reason? %>
+                    <%= form.text_field :reason, required: true, placeholder: "Reason", class: "field field-sm", aria: { label: "Reason to stop" } %>
+                  <% end %>
 
-          <span class="text-ink-soft"><%= pluralize(follow.archives_count, "archive") %></span>
-
-          <% if follow.last_unchanged_at %>
-            <span class="text-ink-soft">
-              no change of the text on <%= time_label(follow.last_unchanged_at, :datetime) %>
-            </span>
-          <% end %>
-
-          <% if follow.watch_all? %>
-            <span class="text-ink-soft">watches every branch and tag</span>
-          <% end %>
-
-          <% if policy(follow).destroy? %>
-            <%= form_with url: follow_path(follow), method: :delete, class: "inline-flex items-center gap-2" do |form| %>
-              <% if policy(follow).needs_reason? %>
-                <%= form.text_field :reason, required: true, placeholder: "Reason", class: "field", aria: { label: "Reason to stop" } %>
+                  <%= form.button "Stop", type: :submit, class: "btn btn-secondary btn-sm" %>
+                <% end %>
               <% end %>
-
-              <%= form.button "Stop", type: :submit, class: "btn btn-secondary" %>
-            <% end %>
+            </div>
           <% end %>
         </div>
       <% end %>
@@ -88,7 +88,7 @@
         <tbody>
           <% if @archives.empty? %>
             <tr>
-              <td colspan="5" class="text-ink-soft">
+              <td colspan="5" class="table-empty">
                 No archive yet. The follow makes its first one at its next look.
               </td>
             </tr>
@@ -107,7 +107,7 @@
 
               <td><%= status_badge(archive.status) %></td>
 
-              <td>
+              <td class="<%= "min-w-64" if archive.revision %>">
                 <%= revision_change(archive, previous&.revision) %>
 
                 <% if archive.history_rewritten? %>
@@ -143,7 +143,7 @@
 
               <td class="text-ink-soft"><%= archive_source(archive) %></td>
 
-              <td>
+              <td class="whitespace-nowrap">
                 <% if (before = @page_before[archive.id]) %>
                   <%= link_to "Compare with the one before", compare_archive_path(archive, with: before), class: "link" %>
                 <% end %>

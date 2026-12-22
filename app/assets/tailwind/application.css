@@ -245,7 +245,8 @@
     background-color: var(--color-panel);
     border-radius: 0 0 var(--radius-card) var(--radius-card);
   }
-  .card-flush > .table-wrap { border-radius: 0 0 var(--radius-card) var(--radius-card); }
+  .card-flush > .table-wrap:first-child { border-top-left-radius: var(--radius-card); border-top-right-radius: var(--radius-card); }
+  .card-flush > .table-wrap:last-child { border-bottom-left-radius: var(--radius-card); border-bottom-right-radius: var(--radius-card); }
 
   /* The one card of a focus page, on the shelf. */
   .patch {
@@ -280,7 +281,10 @@
     gap: 0.75rem 1.5rem;
     margin-bottom: 1.5rem;
   }
+  .page-header > :first-child { min-width: 0; }
+  /* A title can be a URL or an id, so it breaks anywhere. */
   .page-title {
+    overflow-wrap: anywhere;
     font-size: 1.5rem;
     font-weight: 600;
     line-height: 1.2;
@@ -424,6 +428,8 @@
     line-height: 1.4;
     transition: border-color var(--duration-fast) var(--ease-out), box-shadow var(--duration-fast) var(--ease-out);
   }
+  /* Below 16px, a phone zooms in on the field that gets the focus. */
+  @media (max-width: 47.99rem) { .field { font-size: 1rem; } }
   .field::placeholder { color: var(--color-ink-faint); }
   .field:hover { border-color: var(--color-ink-faint); }
   .field:focus { outline: none; border-color: var(--color-lead); box-shadow: var(--focus-ring); }
@@ -544,6 +550,12 @@
   .badge-solid   { background-color: var(--color-lead); color: var(--color-on-lead); }
   .badge-outline { background-color: transparent; border-color: var(--color-seam); color: var(--color-ink-soft); }
 
+  /* The summary of a <details> that is not a card, with a chevron that turns */
+  .disclosure { display: inline-flex; align-items: center; gap: 0.25rem; font-size: 0.875rem; color: var(--color-ink-soft); }
+  .disclosure:hover { color: var(--color-ink); }
+  .disclosure > svg { flex: none; transition: transform var(--duration-fast) var(--ease-out); }
+  details[open] > .disclosure > svg { transform: rotate(90deg); }
+
   /* A keyboard key, for shortcuts in menus and the command bar */
   .kbd {
     display: inline-flex;
@@ -624,6 +636,11 @@
   .table .actions { text-align: right; white-space: nowrap; }
   .table .actions form { display: inline-block; }
   .table .actions > * + * { margin-left: 0.25rem; }
+  /* The URL of a row, on one line. On a phone the next column stays in view. */
+  .table .url { width: 40%; min-width: 14rem; max-width: 14rem; }
+  @media (min-width: 40rem) { .table .url { max-width: 28rem; } }
+  /* A chip never makes its column narrower than the chip. */
+  .table .code-chip { overflow-wrap: break-word; }
   .table-sub { display: block; margin-top: 0.125rem; font-size: 0.75rem; color: var(--color-ink-faint); }
   .table-empty { padding: 2.5rem 1rem; text-align: center; color: var(--color-ink-faint); font-size: 0.875rem; }
 
