@@ -178,11 +178,41 @@ class RepositoryFilesControllerTest < ActionDispatch::IntegrationTest
   test "a README that nests too deep or is too long to render is shown as text" do
     sign_in_as(:viewer)
 
-    [ "<div>" * 1000, ">" * 100_000, "a *b* " * 60_000 ].each do |readme|
+    [ ">" * 100_000, "a *b* " * 60_000 ].each do |readme|
       get capture_readme_path(create_repository_capture({ "README.md" => readme }))
 
       assert_response :success
       assert_equal readme.strip, css_select("pre.plain").text.strip
+    end
+  end
+
+  test "a README that is a symbolic link shows the file it points to" do
+    sign_in_as(:viewer)
+
+    { "docs/guide.md" => "Guide", "./docs/../docs/guide.md" => "Guide", "missing.md" => "missing.md",
+      "../../etc/passwd" => "../../etc/passwd", "README.md" => "README.md", "a\0b" => "binary file" }.each do |target, text|
+      files = { "README.md" => target, "docs/guide.md" => "# Guide" }
+      zip = Zip::File.open_buffer(StringIO.new(zip_of(files)))
+      zip.find_entry("#{ROOT}/README.md").instance_variable_set(:@ftype, :symlink)
+      zip.comment = "a change, so that the directory is written again"
+      get capture_readme_path(create_repository_capture(files, zip: zip.write_buffer.string))
+
+      assert_response :success, target
+      assert_includes css_select("body").text, text
+    end
+  end
+
+  test "a file that is not in storage says so on every page" do
+    %w[files.txt zip].each do |lost|
+      capture = create_repository_capture({ "README.md" => "# Hello" })
+      blob = capture.artifacts.find { |artifact| artifact.filename.end_with?(lost) }.file.blob
+      blob.service.delete(blob.key)
+      sign_in_as(:viewer)
+
+      get lost == "zip" ? capture_file_path(capture, name: "#{ROOT}/README.md") : capture_files_path(capture)
+      assert_response :unprocessable_content
+      get capture_readme_path(capture)
+      assert_response :unprocessable_content
     end
   end
 
@@ -254,7 +284,7 @@ class RepositoryFilesControllerTest < ActionDispatch::IntegrationTest
     get capture_file_path(capture, name: "#{ROOT}/a.txt")
 
     assert_response :unprocessable_content
-    assert_includes response.body, "cannot read this file"
+    assert_includes response.body, "cannot read the files"
   end
 
   private

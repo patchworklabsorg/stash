@@ -161,10 +161,10 @@ flowchart LR
 
 The content is hostile, as an archived page is:
 
-- A file is known by its name in `files.txt`, in a query parameter. The name is only compared with the names in the zip. It never becomes a path on the host, so `../` finds nothing.
+- A file is known by its name in `files.txt`, in a query parameter. The name is only compared with the names in the zip. It never becomes a path on the host, so `../` finds nothing. When two files in the zip have one name (`a\b` and `a/b`), Stash shows neither, so no file hides another.
 - A read counts the bytes that come out of the zip and stops at its limit: 1 MB for a text on a page, 20 MB for an image or a download. The size in the zip header is only a claim. A larger file comes with the zip of the repository.
 - Text is escaped, token by token (`SourceHighlighter`). The file name picks the language. A text over 512 KB, or one that takes more than 2 seconds, has no colors.
-- The README is rendered, sanitized with a list of tags, and served in a frame with the policy of `ArtifactsController#frame` (`SandboxedContent`). An image becomes its alt text, because the frame has no network. An absolute web link opens in a new tab, and a relative link becomes plain text. A README over 256 KB is shown as text.
+- Raw HTML in the README keeps its text and loses its tags, because a few kilobytes of tags that are not closed can cost an HTML parser gigabytes. The rendered README is sanitized with a list of tags and served in a frame with the policy of `ArtifactsController#frame` (`SandboxedContent`). An image becomes its alt text, because the frame has no network. An absolute web link opens in a new tab, and a relative link becomes plain text. A README over 256 KB, or one that makes more than 512 KB of HTML, is shown as text. A README that is a symbolic link shows the file it points to.
 - Raw bytes carry the same policy. Only an image is served inline, by its extension. An SVG is shown with `<img>`, which runs no script and loads nothing.
 
 A directory page shows at most 1,000 directories and 1,000 files, and reads at most 32 MB of `files.txt`.

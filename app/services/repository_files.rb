@@ -90,6 +90,22 @@ class RepositoryFiles
     name && Item.new(name:, path: self.class.path_of(name), size:)
   end
 
+  # The README and its bytes. When it is a symbolic link, the zip holds the path it points to, so
+  # this follows it, once, to a file in the repository. Nil without a README.
+  def readme_document(limit:)
+    item = readme or return
+    entry = entry(item.name) or return
+    content = read(entry, limit:)
+    return [ item, content ] if !entry.symlink? || content.include?("\0")
+
+    root = item.name.partition("/").first
+    target = Pathname.new(File.join("/", content)).cleanpath.to_s.delete_prefix("/")
+    linked = entry("#{root}/#{StoredZip.printable_name(target)}")
+    return [ item, content ] unless linked && !linked.symlink?
+
+    [ Item.new(name: linked.name, path: self.class.path_of(linked.name), size: linked.size), read(linked, limit:) ]
+  end
+
   # The entry of one file (StoredZip::Entry), or nil.
   def entry(name)
     zip.find(name) unless name.empty? || name.end_with?("/")
@@ -127,7 +143,7 @@ class RepositoryFiles
       size, name = line.match(/\A *(\d+)  (.+)\z/n)&.captures
       next unless name
 
-      name = name.dup.force_encoding(Encoding::UTF_8).scrub
+      name = StoredZip.printable_name(name)
       yield Item.new(name:, path: self.class.path_of(name), size: size.to_i)
     end
   end

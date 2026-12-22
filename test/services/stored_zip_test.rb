@@ -44,7 +44,16 @@ class StoredZipTest < ActiveSupport::TestCase
 
     assert_equal "escaped", zip.read(zip.find("\"#{ROOT}/new\\nline.txt\""), limit: 100)
     assert_equal "utf-8", read_entry(zip, "caf\u00e9.txt")
-    assert_equal "bytes", read_entry(zip, "bad\uFFFD.txt")
+    assert_equal "bytes", zip.read(zip.find("\"#{ROOT}/bad\\xFF.txt\""), limit: 100)
+  end
+
+  test "two names that are not UTF-8 stay different, and two entries with one name are refused" do
+    zip = stored_zip("a\xFE.js".b => "one", "a\xFF.js".b => "two", "a\\b" => "three", "a/b" => "four")
+
+    assert_equal "one", zip.read(zip.find("\"#{ROOT}/a\\xFE.js\""), limit: 100)
+    assert_equal "two", zip.read(zip.find("\"#{ROOT}/a\\xFF.js\""), limit: 100)
+    error = assert_raises(StoredZip::Unreadable) { zip.find("#{ROOT}/a/b") }
+    assert_match(/Two files/, error.message)
   end
 
   test "refuses an entry past the limit" do

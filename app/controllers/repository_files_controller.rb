@@ -22,6 +22,8 @@ class RepositoryFilesController < ApplicationController
 
   rescue_from StoredZip::TooLarge, with: :render_too_large
   rescue_from StoredZip::Unreadable, with: :render_unreadable
+  # files.txt is gone. StoredZip says so for the zip.
+  rescue_from ActiveStorage::FileNotFoundError, with: -> { render_unreadable("The list of files is not in storage.") }
 
   # One directory: ?path=app/models, or the root without it.
   def index
@@ -51,9 +53,10 @@ class RepositoryFilesController < ApplicationController
 
   # The document inside the frame on the archive page.
   def readme
-    item = @files.readme or raise ActiveRecord::RecordNotFound
-    entry = @files.entry(item.name) or raise ActiveRecord::RecordNotFound
-    @text = text_from(@files.read(entry, limit: MAX_TEXT_BYTES)).to_s
+    item, content = @files.readme_document(limit: MAX_TEXT_BYTES)
+    raise ActiveRecord::RecordNotFound unless item
+
+    @text = text_from(content) || "This README is a binary file."
     @html = RepositoryMarkdown.call(@text) if item.markdown?
     sandbox_response
     render layout: false
@@ -92,7 +95,8 @@ class RepositoryFilesController < ApplicationController
     render plain: "This file is too large to open here. Download the zip of the repository.", status: :content_too_large
   end
 
-  def render_unreadable(error)
-    render plain: "Stash cannot read this file from the zip. #{error.message}", status: :unprocessable_content
+  def render_unreadable(reason)
+    message = reason.is_a?(Exception) ? reason.message : reason
+    render plain: "Stash cannot read the files of this repository. #{message}", status: :unprocessable_content
   end
 end

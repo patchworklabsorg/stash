@@ -13,7 +13,9 @@ class StoredZip
   # The entry is past the limit of the read.
   class TooLarge < StandardError; end
 
-  Entry = Data.define(:name, :size, :compressed_size, :compression, :crc, :offset)
+  Entry = Data.define(:name, :size, :compressed_size, :compression, :crc, :offset, :symlink) do
+    alias_method :symlink?, :symlink
+  end
 
   END_RECORD = "PK\x05\x06".b.freeze
   END_RECORD_BYTES = 22
@@ -41,15 +43,18 @@ class StoredZip
     @blob = blob
   end
 
-  # The entry that files.txt lists as `name`, or nil.
+  # The entry that files.txt lists as `name`, or nil. Two entries can have one name (a\b and a/b).
+  # Showing the first would hide the second, so that is Unreadable.
   def find(name)
     wanted = name.b
+    found = nil
     each_directory_entry do |raw_name, header, extra|
       next unless self.class.listed_name(raw_name).b == wanted
+      raise Unreadable, "Two files in the zip have this name." if found
 
-      return entry_from(name, header, extra)
+      found = entry_from(name, header, extra)
     end
-    nil
+    found
   end
 
   # The bytes of an entry. Raises TooLarge past `limit` bytes.
@@ -70,12 +75,18 @@ class StoredZip
   end
 
   # The name of an entry as files.txt lists it (Capturers::Git#write_file_list): rubyzip turns a
-  # backslash into a slash, and a name with a control character is escaped. The result is valid
-  # UTF-8, so it can go in a page and in a URL.
+  # backslash into a slash, and a name with a control character is escaped.
   def self.listed_name(raw)
     raw = raw.b
     raw = Capturers::Git.one_line(raw.tr("\\", "/")) if raw.match?(/[[:cntrl:]\\]/n)
-    raw.dup.force_encoding(Encoding::UTF_8).scrub
+    printable_name(raw)
+  end
+
+  # A name in files.txt as valid UTF-8, so it can go in a page and in a URL. files.txt has the bytes
+  # of a name that is not UTF-8. They are escaped, not replaced, so two such names stay different.
+  def self.printable_name(raw)
+    name = raw.dup.force_encoding(Encoding::UTF_8)
+    name.valid_encoding? ? name : raw.b.dump.force_encoding(Encoding::UTF_8)
   end
 
   private
@@ -139,6 +150,8 @@ class StoredZip
     flags, compression = header.unpack("vv", offset: 8)
     crc, compressed_size, size = header.unpack("VVV", offset: 16)
     offset = header.unpack1("V", offset: 42)
+    # Made on Unix (3), with the type bits of a symbolic link in the mode.
+    symlink = header.getbyte(5) == 3 && header.unpack1("V", offset: 38) >> 28 == 0o12
     raise Unreadable, "The file is encrypted." if flags.anybits?(1)
     raise Unreadable, "The file is compressed in a way Stash cannot read." unless [ STORED, DEFLATED ].include?(compression)
 
@@ -147,7 +160,7 @@ class StoredZip
       values = zip64_values(extra)
       size, compressed_size, offset = [ size, compressed_size, offset ].map { |value| value == IN_ZIP64 ? values.shift || value : value }
     end
-    Entry.new(name:, size:, compressed_size:, compression:, crc:, offset:)
+    Entry.new(name:, size:, compressed_size:, compression:, crc:, offset:, symlink:)
   end
 
   def zip64_values(extra)
@@ -197,5 +210,7 @@ class StoredZip
     raise Unreadable, "The zip in storage is cut short." unless data && data.bytesize == size
 
     data.b
+  rescue ActiveStorage::FileNotFoundError
+    raise Unreadable, "The zip is not in storage."
   end
 end
