@@ -37,7 +37,11 @@ class Capturers::GitTest < ActiveSupport::TestCase
       wanted.keys.to_h { |oid| [ oid, File.join(workdir, "lfs", oid).tap { |file| File.write(file, LFS_CONTENT) } ] }
     end
     stub_method(Capturers::GitLfs, :new, lfs_client) do
-      stub_method(Capturers::Subprocess, :run, fake_git(**options)) { Capturers::Git.new(capture, @workdir).call }
+      stub_method(Capturers::Subprocess, :run, fake_git(**options)) do
+        git = Capturers::Git.new(capture, @workdir)
+        # As CaptureJob does after it stores the files.
+        git.call.tap { capture.archive.update_columns(git.archive_facts) }
+      end
     end
   end
 

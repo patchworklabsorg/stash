@@ -94,6 +94,28 @@ class Api::V1::ArchivesControllerTest < ActionDispatch::IntegrationTest
     assert_equal "invalid", response.parsed_body["error"]
   end
 
+  test "after a rerun, show and index give the newest attempt of each method" do
+    archive = create_archive_with_captures({ "git" => "failed", "page" => "done" })
+    newest = archive.captures.create!(method_name: "git", status: "done", attempt: 2)
+    archive.refresh_status!
+
+    body, list = nil
+    with_fake_weave do
+      stub_introspection(token: TOKEN, scope: "stash")
+      get api_v1_archive_path(archive.public_id), headers: { "Authorization" => "Bearer #{TOKEN}" }
+      body = response.parsed_body
+      get api_v1_archives_path(url: archive.url), headers: { "Authorization" => "Bearer #{TOKEN}" }
+      list = response.parsed_body["archives"]
+    end
+
+    assert_equal "done", body["status"]
+    assert_nil body["problem"]
+    assert_equal %w[git page], body["captures"].pluck("method").sort
+    assert_includes body["captures"].pluck("id"), newest.public_id
+    assert_equal %w[artifacts error error_code finished_at id method started_at status], body["captures"].first.keys.sort
+    assert_equal body["captures"], list.sole["captures"]
+  end
+
   test "show returns the archive with captures and artifacts" do
     archive = create_archive_with_captures({ "page" => "done" })
     artifact = archive.captures.first.artifacts.create!(role: "original", filename: "page.mhtml",

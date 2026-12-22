@@ -93,7 +93,8 @@ module Capturers
       URI.join(uri, location)
     end
 
-    # The Content-Type a HEAD request answers with, or nil when the server does not answer.
+    # The Content-Type a HEAD request answers with, or nil when the server does not answer or
+    # answers an error: an error page says nothing about the source.
     # Some servers refuse HEAD; those get a GET for the headers only.
     def self.content_type(url)
       uri = URI.parse(url)
@@ -114,7 +115,7 @@ module Capturers
           uri = redirect_target(uri, response)
           next
         end
-        return content_type_of(response)
+        return response.is_a?(Net::HTTPSuccess) ? content_type_of(response) : nil
       end
       nil
     rescue StandardError

@@ -15,12 +15,12 @@ module Api
         url = params[:url].to_s
         return render json: { error: "url_required" }, status: :unprocessable_content if url.blank?
 
-        archives = Archive.for_url(url).recent.includes(captures: { artifacts: { file_attachment: :blob } }).limit(50)
+        archives = Archive.for_url(url).recent.includes(current_captures: { artifacts: { file_attachment: :blob } }).limit(50)
         render json: { archives: archives.map { |a| ArchiveSerializer.new(a).as_json } }
       end
 
       def show
-        archive = Archive.includes(captures: { artifacts: { file_attachment: :blob } }).find_by_public_param!(params[:id])
+        archive = Archive.includes(current_captures: { artifacts: { file_attachment: :blob } }).find_by_public_param!(params[:id])
         render json: ArchiveSerializer.new(archive).as_json
       end
 

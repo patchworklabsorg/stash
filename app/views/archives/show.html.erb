@@ -57,8 +57,14 @@
       <% end %>
 
       <% if policy(@archive).rerun? && @archive.finished? %>
-        <%= button_to rerun_archive_path(@archive), class: "btn btn-secondary", form: { data: { turbo_confirm: "Run every capture again? The old files are replaced." } } do %>
-          <%= icon(:refresh_cw) %>Run again
+        <% if @archive.status == "partial" %>
+          <%= button_to rerun_archive_path(@archive), class: "btn btn-secondary", form: { data: { turbo_confirm: "Run the failed captures again? The files stored so far stay." } } do %>
+            <%= icon(:refresh_cw) %>Run failed again
+          <% end %>
+        <% end %>
+
+        <%= button_to rerun_archive_path(@archive), params: { captures: "all" }, class: @archive.status == "partial" ? "btn btn-quiet" : "btn btn-secondary", form: { data: { turbo_confirm: "Run every capture again? The files stored so far stay, under Earlier runs." } } do %>
+          <%= icon(:refresh_cw) %><%= @archive.status == "partial" ? "Run all again" : "Run again" %>
         <% end %>
       <% end %>
     </div>
@@ -100,86 +106,31 @@
   <% end %>
 
   <% @captures.each do |capture| %>
-    <section class="card">
-      <div class="card-header">
-        <div class="flex flex-wrap items-center gap-2">
-          <h2 class="card-title"><%= capture.method_name %></h2>
-          <%= status_badge(capture.status) %>
+    <%= render "capture", capture: capture %>
+  <% end %>
 
-          <% if capture.error_code.present? %>
-            <%= badge capture.error_code.tr("_", " "), tone: :outline %>
-          <% end %>
-
-          <% if capture.duration %>
-            <span class="text-xs text-ink-faint"><%= capture.duration.round(1) %> s</span>
-          <% end %>
-        </div>
-
-        <code class="code-chip"><%= capture.public_id %></code>
+  <% if @earlier_runs.any? %>
+    <section class="space-y-4">
+      <div>
+        <h2 class="card-title">Earlier runs</h2>
+        <p class="card-lede">Captures that a later run replaced. Their files stay stored.</p>
       </div>
 
-      <div class="card-body space-y-4">
-        <% if capture.error.present? %>
-          <div class="callout callout-danger">
-            <%= icon(:circle_x, size: 18) %>
+      <% @earlier_runs.each do |attempt, captures| %>
+        <details id="run-<%= attempt %>">
+          <summary class="cursor-pointer text-sm text-ink-soft">
+            Run <%= attempt %>,
+            <%= time_tag captures.first.created_at, captures.first.created_at.utc.strftime("%Y-%m-%d %H:%M UTC") %>:
+            <%= captures.map { |capture| "#{capture.method_name} #{capture.status}" }.join(", ") %>
+          </summary>
 
-            <div class="callout-body break-words"><%= capture.error %></div>
-          </div>
-        <% end %>
-
-        <% if capture.artifacts.any? %>
-          <div class="record-list">
-            <% capture.artifacts.each do |artifact| %>
-              <div class="record">
-                <div class="record-main">
-                  <div class="record-title">
-                    <%= badge artifact.role, tone: :sky %>
-                    <%= link_to artifact.filename, artifact_path(artifact), class: "link" %>
-                  </div>
-
-                  <div class="record-meta">
-                    <%= artifact.content_type %> · <%= number_to_human_size(artifact.byte_size) %> ·
-                    <code class="mono" title="<%= artifact.sha256 %>">sha256 <%= artifact.sha256.first(12) %></code>
-                  </div>
-                </div>
-
-                <div class="record-actions">
-                  <%= link_to artifact_path(artifact), class: "btn btn-quiet btn-sm" do %>
-                    <%= icon(:download) %>Download
-                  <% end %>
-                </div>
-              </div>
+          <div class="mt-4 space-y-6">
+            <% captures.each do |capture| %>
+              <%= render "capture", capture: capture %>
             <% end %>
           </div>
-        <% end %>
-
-        <% screenshot = capture.artifacts.find { |a| a.role == "screenshot" } %>
-        <% view = capture.artifacts.find(&:view?) %>
-
-        <% if view %>
-          <%= link_to view_artifact_path(view), class: "btn btn-primary" do %>
-            <%= icon(:eye) %>View the archived page
-          <% end %>
-        <% end %>
-
-        <% if screenshot %>
-          <%= link_to (view ? view_artifact_path(view) : artifact_path(screenshot)), class: "block" do %>
-            <%= image_tag artifact_path(screenshot), alt: "Screenshot of #{@archive.url}", class: "max-h-96 w-full rounded-[var(--radius-control)] border border-hairline object-cover object-top", loading: "lazy" %>
-          <% end %>
-        <% end %>
-
-        <% if capture.log.present? %>
-          <details class="text-sm">
-            <summary class="cursor-pointer text-ink-soft">Log</summary>
-
-            <pre class="code-block mt-2 max-h-64 overflow-auto"><%= capture.log %></pre>
-          </details>
-        <% end %>
-
-        <% if capture.error.blank? && capture.artifacts.empty? && capture.log.blank? %>
-          <p class="text-sm text-ink-faint">Nothing stored yet.</p>
-        <% end %>
-      </div>
+        </details>
+      <% end %>
     </section>
   <% end %>
 

@@ -110,7 +110,8 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_22_132323) do
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
     t.string "error_code"
-    t.index ["archive_id", "method_name"], name: "index_captures_on_archive_id_and_method_name", unique: true
+    t.integer "attempt", default: 1, null: false
+    t.index ["archive_id", "method_name", "attempt"], name: "index_captures_on_archive_id_and_method_name_and_attempt", unique: true
     t.index ["status"], name: "index_captures_on_status"
   end
 

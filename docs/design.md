@@ -51,6 +51,7 @@ erDiagram
     uuid id PK
     string public_id "cap_..."
     string method "page, git, github, document, video, gallery, file"
+    int attempt "1, and one more for each rerun"
     string status "queued, running, done, failed, skipped"
     text log
     text error
@@ -76,7 +77,19 @@ erDiagram
 
 Primary keys are UUIDs. Every record has a public id from `encoded_ids` (`arc_`, `cap_`, `art_`, `fol_`; registered in internal-docs). URLs, the API and the pages use the public id only. Timestamps are UTC.
 
-An archive's status comes from its captures: `done` when every capture that applies is done, `partial` when at least one is done and one failed, `failed` when none is done.
+An archive's status comes from its current captures (the newest attempt of each method): `done` when every capture that applies is done, `partial` when at least one is done and one failed, `failed` when none is done.
+
+### Running an archive again
+
+The source can change or go away after the first run, so a rerun never deletes a stored file. Only an admin's delete (with a reason and an `AuditEvent`) does.
+
+- A rerun keeps the archive and its id, because a patch app holds that id. It adds captures with the next `attempt` number. The earlier captures stay, with their artifacts.
+- The newest attempt of each method is the current one (`Capture.latest`, `Archive#current_captures`). The status, the `problem`, the API and the archive page read the current captures. The page lists the others under "Earlier runs".
+- On a `partial` archive the default is to run the failed captures only. "Run all again" runs every method.
+- A full rerun asks the router again. A failed method that no longer applies gets a `skipped` capture in the new attempt, so its old failure does not count for the status. A done method that the URL no longer asks for stays current, because the source may be gone (a 404 page where a PDF was). An error answer to `HEAD` drops nothing.
+- A method that skips in a rerun, but is done in an earlier run, fails as `not_found`: what it kept is no longer at the URL.
+- `archives.revision`, `previous_revision`, `history` and `default_branch` change only when a git capture of the new attempt succeeds and its files are stored.
+- An archive that is still running does not start another run.
 
 ## Capturers
 
@@ -226,7 +239,7 @@ Sign-in is Weave OIDC, as in Quilt. The roles come from the `roles` claim:
 | Role | Can |
 |---|---|
 | `viewer` | open archives, download artifacts |
-| `archivist` | also archive a URL by hand, and run an archive again |
+| `archivist` | also archive a URL by hand, and run an archive again (the earlier files stay) |
 | `admin` | also delete an archive (with a reason, written to `audit_events`) |
 
 Patch apps use the API with a Weave `client_credentials` token with scope `stash`. `Weave::Introspection` checks it, as Quilt's patch API does. The token's `client_id` is stored on the archive.
@@ -268,7 +281,7 @@ Stash uses `patchwork-central` (not the restricted database), schema `stash`. Ar
 
 While an archive runs, its page refreshes itself every five seconds (the `poll` Stimulus controller, rendered only on an unfinished archive) through Turbo's page refresh with morphing, so the captures fill in without a flash and scroll stays put. The first finished page carries no controller, and the polling ends with it. The refresh never cancels a visit or a form the person started, keeps what they typed and the `<details>` they opened, leaves the page alone when the server answers an error, and pauses in a hidden tab.
 
-`ArchiveJob` makes the capture rows from the router and enqueues one `CaptureJob` per capture. `CaptureJob` runs one capturer, stores its artifacts, and updates the archive's status. `FollowsJob` (cron, the `default` queue) starts the archives of follows (see "Follows"). The capture jobs queue is `captures`, with a small concurrency (`GOOD_JOB_MAX_THREADS`, default 2), because Chromium and yt-dlp are heavy.
+`ArchiveJob` makes the capture rows of one attempt from the router and enqueues one `CaptureJob` per capture. `CaptureJob` runs one capturer, stores its artifacts, and updates the archive's status. `FollowsJob` (cron, the `default` queue) starts the archives of follows (see "Follows"). The capture jobs queue is `captures`, with a small concurrency (`GOOD_JOB_MAX_THREADS`, default 2), because Chromium and yt-dlp are heavy.
 
 ## Environments
 

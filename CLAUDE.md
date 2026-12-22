@@ -14,6 +14,7 @@ Stash is the Patchwork Labs archive: a URL in, durable copies out. Rails 8.1, Ru
 - **Authorization is in `ArchivePolicy`** (Pundit). Controllers call `authorize` and `policy_scope`; no inline role checks for archives.
 - **The API checks tokens with `Weave::Introspection`** (scope `stash`), caches by a SHA-256 of the token, never the raw token. Never log a token. The contract is `docs/api.md`: change it there too.
 - **Capture rules live in `Capturers::Router`**, with the table at the top. One class per method in `app/services/capturers/`. A capturer writes into its work directory and returns `Capturers::Output`s; `CaptureJob` stores them. Change the router table, the design doc and `docs/api.md` together.
+- **A rerun never deletes a capture or a file.** It adds captures with the next `attempt`. Read `Archive#current_captures` (the newest attempt of each method), not `captures`, for what the archive reports.
 - **External tools run through `Capturers::Subprocess`**: arguments as a list, a clean environment, a timeout, an output cap. Never build a shell string from a URL. Never run code from archived content.
 - **Limits:** `CAPTURE_TIMEOUT` and `CAPTURE_MAX_BYTES` (`Capturers.timeout`, `Capturers.max_bytes`). A capture past a limit fails with the reason in `error`; the other captures of the archive still run.
 - **Nothing is public.** Every page and every artifact needs a signed-in person. Artifacts download through a short-lived signed storage URL.

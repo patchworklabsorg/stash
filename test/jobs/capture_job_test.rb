@@ -98,6 +98,60 @@ class CaptureJobTest < ActiveJob::TestCase
     assert_equal "unexpected", @capture.error_code
   end
 
+  # The case that Stash exists for: the source is gone when somebody runs the archive again.
+  test "a rerun that fails keeps the files of the first run, and they still download" do
+    with_capturer(FakeCapturer::Page) { CaptureJob.perform_now(@capture) }
+    @archive.reload.update_column(:revision, "a" * 40)
+    files = @capture.reload.artifacts.to_h { |a| [ a.filename, a.file.download ] }
+    assert_equal %w[page.mhtml page.pdf page.png], files.keys.sort
+
+    run = @archive.start_rerun!
+    assert_equal 3, @archive.artifacts.count
+    stub_method(Capturers::Download, :content_type, nil) { ArchiveJob.perform_now(@archive, **run) }
+    second = @archive.current_captures.reload.sole
+    with_capturer(FakeCapturer::Fails) { CaptureJob.perform_now(second) }
+
+    assert_equal "failed", second.reload.status
+    assert_equal "failed", @archive.reload.status
+    assert_equal "a" * 40, @archive.revision
+    assert_equal files, @capture.reload.artifacts.to_h { |a| [ a.filename, a.file.download ] }
+    assert_equal 3, @archive.artifacts.count
+
+    with_capturer(FakeCapturer::Page) do
+      run = @archive.start_rerun!
+      stub_method(Capturers::Download, :content_type, nil) { ArchiveJob.perform_now(@archive, **run) }
+      CaptureJob.perform_now(@archive.current_captures.reload.sole)
+    end
+    assert_equal "done", @archive.reload.status
+    assert_equal 6, @archive.artifacts.count
+  end
+
+  test "the archive gets the commit only after the files are stored" do
+    @archive.update_column(:revision, "a" * 40)
+    second = @archive.captures.create!(method_name: "page", attempt: 2)
+
+    with_capturer(FakeCapturer::Commit) do
+      stub_method(Digest::SHA256, :file, ->(*) { raise IOError, "the storage is down" }) do
+        assert_raises(IOError) { CaptureJob.perform_now(@capture) }
+      end
+      assert_equal [ "failed", "a" * 40 ], [ @capture.reload.status, @archive.reload.revision ]
+
+      CaptureJob.perform_now(second.reload)
+    end
+    assert_equal [ "b" * 40, "continues" ], @archive.reload.values_at(:revision, :history)
+  end
+
+  test "a rerun that the method skips fails as not_found when an earlier run is done" do
+    @capture.update!(status: "done")
+    second = @archive.captures.create!(method_name: "page", attempt: 2)
+
+    with_capturer(FakeCapturer::Skips) { CaptureJob.perform_now(second) }
+
+    assert_equal [ "failed", "not_found" ], [ second.reload.status, second.error_code ]
+    assert_equal "failed", @archive.reload.status
+    assert @archive.finished?
+  end
+
   test "a finished capture is not run again" do
     @capture.update!(status: "done")
 

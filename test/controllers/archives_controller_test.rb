@@ -144,13 +144,71 @@ class ArchivesControllerTest < ActionDispatch::IntegrationTest
     archive.update!(revision: "b" * 40, previous_revision: "a" * 40, history: "rewritten", default_branch: "main")
     sign_in_as(:archivist, sub: "PWLARCHIV001")
 
-    assert_enqueued_with(job: ArchiveJob) { post rerun_archive_path(archive) }
+    assert_enqueued_with(job: ArchiveJob, args: [ archive, { attempt: 2 } ]) { post rerun_archive_path(archive) }
 
     assert_redirected_to archive_path(archive)
-    assert_empty archive.reload.captures
+    assert_equal 1, archive.reload.captures.count
     assert_equal "queued", archive.status
-    assert_equal [ nil ] * 4, archive.values_at(:revision, :previous_revision, :history, :default_branch), "the new run sets them"
+    assert_nil archive.completed_at
+    assert_equal [ "b" * 40, "a" * 40, "rewritten", "main" ], archive.values_at(:revision, :previous_revision, :history, :default_branch),
+                 "they describe the stored copy until a new git capture is done"
     assert_equal "archive.rerun", AuditEvent.sole.action
+    assert_equal({ "attempt" => 2 }, AuditEvent.sole.details)
+  end
+
+  test "a viewer cannot run an archive again" do
+    archive = create_archive_with_captures({ "page" => "done" })
+    sign_in_as(:viewer)
+
+    assert_no_enqueued_jobs { post rerun_archive_path(archive) }
+
+    assert_response :forbidden
+    assert_equal "done", archive.reload.status
+  end
+
+  test "a partial archive runs only its failed captures again, or all of them when the form says so" do
+    archive = create_archive_with_captures({ "github" => "done", "git" => "failed", "page" => "failed" })
+    sign_in_as(:archivist)
+
+    get archive_path(archive)
+    assert_select "button", text: "Run failed again"
+    assert_select "form input[name=captures][value=all]", count: 1
+
+    assert_enqueued_with(job: ArchiveJob, args: [ archive, { attempt: 2, methods: %w[git page] } ]) do
+      post rerun_archive_path(archive)
+    end
+
+    archive.reload.refresh_status!
+    assert_enqueued_with(job: ArchiveJob, args: [ archive, { attempt: 2 } ]) do
+      post rerun_archive_path(archive), params: { captures: "all" }
+    end
+  end
+
+  test "an archive that is still running does not start another run" do
+    archive = create_archive_with_captures({ "page" => "running" })
+    sign_in_as(:archivist)
+
+    assert_no_enqueued_jobs { post rerun_archive_path(archive) }
+
+    assert_redirected_to archive_path(archive)
+    assert_equal "running", archive.reload.status
+    assert_equal 0, AuditEvent.count
+  end
+
+  test "the page shows the newest run first and the earlier ones under Earlier runs" do
+    archive = create_archive_with_captures({ "page" => "done", "git" => "done" })
+    old = archive.captures.find_by(method_name: "page")
+    new = archive.captures.create!(method_name: "page", status: "failed", attempt: 2)
+    archive.refresh_status!
+    sign_in_as(:viewer)
+
+    get archive_path(archive)
+
+    assert_select "details#run-1", count: 1
+    assert_select "details#run-1 code", text: old.public_id
+    assert_select "details#run-1 code", text: new.public_id, count: 0
+    assert_select "details#run-1 code", text: archive.captures.find_by(method_name: "git").public_id, count: 0
+    assert_operator response.body.index(new.public_id), :<, response.body.index("Earlier runs")
   end
 
   test "only an admin deletes, and only with a reason" do

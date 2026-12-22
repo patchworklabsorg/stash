@@ -3,7 +3,8 @@ require "digest"
 # Runs one capture: makes a work directory, runs the capturer, stores its outputs as artifacts,
 # and updates the capture and the archive. The work directory is always deleted.
 #
-# A capture that raises Capturers::Skip becomes skipped. Any other Capturers::Error becomes
+# A capture that raises Capturers::Skip becomes skipped, or failed when an earlier run of the method
+# is done (the source is gone). Any other Capturers::Error becomes
 # failed with the message in `error`. An unexpected exception also fails the capture, and is
 # raised again so GoodJob records it.
 class CaptureJob < ApplicationJob
@@ -18,12 +19,20 @@ class CaptureJob < ApplicationJob
       raise Capturers::PrivateAddress, "#{capture.archive.host} resolves to a private or internal address"
     end
     Dir.mktmpdir("stash-#{capture.method_name}-") do |workdir|
-      outputs = with_egress_proxy(capture) { capture.capturer.new(capture, workdir).call }
+      capturer = capture.capturer.new(capture, workdir)
+      outputs = with_egress_proxy(capture) { capturer.call }
       store(capture, outputs)
+      # Only now: a capture that fails in a rerun leaves the facts of the copy that is stored.
+      capture.archive.update_columns(capturer.archive_facts) if capturer.archive_facts
     end
     finish(capture, "done")
   rescue Capturers::Skip => e
-    finish(capture, "skipped", error: e.message)
+    # The method worked in an earlier run, so it does apply: what it kept is gone from the URL.
+    if capture.archive.captures.exists?(method_name: capture.method_name, status: "done")
+      finish(capture, "failed", error: "NotFound: #{e.message}", error_code: "not_found")
+    else
+      finish(capture, "skipped", error: e.message)
+    end
   rescue Capturers::Error => e
     finish(capture, "failed", error: "#{e.class.name.demodulize}: #{e.message}", error_code: e.code)
   rescue StandardError => e

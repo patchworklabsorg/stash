@@ -7,7 +7,8 @@
 #   partial  at least one capture is done and at least one failed
 #   failed   no capture is done
 #
-# The status is derived from the captures (see #refresh_status!). Nobody sets it by hand.
+# The status is derived from the current captures (see #refresh_status!). Only a rerun sets it by
+# hand, to queued (see #start_rerun!).
 #
 # Stash stores the requester's Weave sub only, never a name or email (member data rule).
 class Archive < CentralRecord
@@ -29,7 +30,10 @@ class Archive < CentralRecord
   # The rows of index_archives_on_project. A query for a project needs this condition to use it.
   PROJECT_INDEXED = "char_length(archives.reference ->> 'project') <= 200".freeze
 
+  # Every capture of every attempt. `current_captures` has the newest attempt of each method: the
+  # status, the problem, the API and the archive page read those.
   has_many :captures, -> { order(:position) }, dependent: :destroy, inverse_of: :archive
+  has_many :current_captures, -> { latest.order(:position, :method_name) }, class_name: "Capture", inverse_of: :archive
   has_many :artifacts, through: :captures
   # The follow that made this archive, when one did (Follow).
   belongs_to :follow, optional: true
@@ -73,9 +77,9 @@ class Archive < CentralRecord
     value.is_a?(String) && value.present? ? value.first(200) : nil
   end
 
-  # Sets the status from the captures. Call it after a capture changes.
+  # Sets the status from the current captures. Call it after a capture changes.
   def refresh_status!
-    states = captures.where.not(status: "skipped").pluck(:status)
+    states = current_captures.where.not(status: "skipped").pluck(:status)
     self.status =
       if states.empty? || states.all?("queued") then "queued"
       elsif states.all?("done") then "done"
@@ -88,6 +92,20 @@ class Archive < CentralRecord
     save!
   end
 
+  # Puts a finished archive back to queued and returns the arguments for the ArchiveJob of its next
+  # attempt, or nil when the archive is not finished. Deletes nothing: the captures so far, their
+  # artifacts and the revision stay. With `failed_only`, the next attempt has the failed methods only.
+  def start_rerun!(failed_only: false)
+    with_lock do
+      next unless finished?
+
+      methods = failed_only ? current_captures.where(status: "failed").pluck(:method_name) : nil
+      attempt = captures.maximum(:attempt).to_i + 1
+      update!(status: "queued", completed_at: nil)
+      { attempt: attempt, methods: methods }.compact
+    end
+  end
+
   def finished?
     %w[done partial failed].include?(status)
   end
@@ -96,7 +114,7 @@ class Archive < CentralRecord
   # most to the person who submitted the URL (Capturers::CODES order), as a hash with the code,
   # the method, the message and a hint for a person. Nil while nothing has failed.
   def problem
-    failed = captures.select { |c| c.status == "failed" }
+    failed = current_captures.select { |c| c.status == "failed" }
     return nil if failed.empty?
 
     capture = failed.min_by { |c| [ Capturers::CODES.index(c.error_code) || Capturers::CODES.size, c.position ] }

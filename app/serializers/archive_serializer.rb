@@ -1,5 +1,6 @@
 # The JSON shape of an archive in the API and on the page. Public ids only; no database ids,
-# no requester sub (the requester is the caller's concern, not another app's).
+# no requester sub (the requester is the caller's concern, not another app's). After a rerun,
+# `captures` has the newest attempt of each method.
 class ArchiveSerializer
   include Rails.application.routes.url_helpers
 
@@ -24,7 +25,7 @@ class ArchiveSerializer
       previous_revision: a.previous_revision,
       history: a.history,
       problem: a.problem,
-      captures: a.captures.map { |c| capture_json(c) }
+      captures: a.current_captures.map { |c| capture_json(c) }
     }
   end
 

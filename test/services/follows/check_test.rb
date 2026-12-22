@@ -112,6 +112,15 @@ class Follows::CheckTest < ActiveSupport::TestCase
     assert Follows::Check.call(follow, fingerprint: "git:#{OLD}"), "a day later"
   end
 
+  test "a git capture that a rerun fixed no longer counts as failed" do
+    follow = follow_for("https://gitlab.com/group/project", fingerprint: "git:#{OLD}")
+    archive = add_archive(follow, status: "done", at: 25.hours.ago)
+    archive.captures.create!(method_name: "git", status: "failed")
+    archive.captures.create!(method_name: "git", status: "done", attempt: 2)
+
+    assert_nil Follows::Check.call(follow, fingerprint: "git:#{OLD}")
+  end
+
   test "a host that gives no answer keeps the daily schedule when only the git capture fails" do
     follow = follow_for("https://gitlab.com/explore/projects")
     3.times do |i|
