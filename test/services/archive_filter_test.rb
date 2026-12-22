@@ -49,6 +49,16 @@ class ArchiveFilterTest < ActiveSupport::TestCase
     assert_filters({ error_code: "tool_failed" }, no_code)
   end
 
+  test "a problem that a rerun fixed or changed does not match its old code" do
+    fixed = failed_archive("https://example.org/a", "git" => "blocked")
+    fixed.captures.create!(method_name: "git", status: "done", attempt: 2)
+    changed = failed_archive("https://example.org/b", "git" => "blocked")
+    changed.captures.create!(method_name: "git", status: "failed", error_code: "timeout", attempt: 2)
+
+    assert_filters({ error_code: "blocked" })
+    assert_filters({ error_code: "timeout" }, changed)
+  end
+
   test "the SQL of with_problem agrees with Archive#problem for every pair of codes" do
     codes = [ nil, *Capturers::CODES ]
     codes.product(codes).each_with_index do |(first, second), i|
