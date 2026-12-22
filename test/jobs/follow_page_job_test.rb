@@ -107,6 +107,57 @@ class FollowPageJobTest < ActiveJob::TestCase
     assert_equal "failed", @follow.reload.last_archive.status
   end
 
+  # Runs the job as GoodJob does after the worker of its first run died.
+  def run_after_a_crash(text = "Hello again")
+    GoodJob::CurrentThread.execution_interrupted = Time.current
+    says(text) { FollowPageJob.perform_now(@follow, @first) }
+  ensure
+    GoodJob::CurrentThread.execution_interrupted = nil
+  end
+
+  test "a look whose worker died does not start again and makes a normal archive" do
+    assert_enqueued_with(job: ArchiveJob) { run_after_a_crash }
+
+    archive = @follow.reload.last_archive
+    assert_not_equal @first, archive
+    assert_empty archive.captures, "the look did not run again"
+    assert_equal 2, @follow.archives_count
+  end
+
+  test "a worker that died while it stored a change captures the page again for that archive" do
+    archive = Follows::Check.new(@follow, Time.current, nil).start_archive(nil, enqueue: false)
+    capture = archive.captures.create!(method_name: "page", status: "running")
+
+    assert_enqueued_with(job: CaptureJob, args: [ capture ]) { run_after_a_crash }
+    assert_no_enqueued_jobs only: ArchiveJob
+    assert_equal 2, @follow.reload.archives_count
+  end
+
+  test "a host with a private address now makes no archive and does not fail" do
+    stub_method(NetworkGuard, :private_host?, true) { look("Hello again") }
+    assert_equal 1, @follow.archives_count
+  end
+
+  test "a follow that got another URL during the capture gets no archive of the old one" do
+    follow = @follow
+    capturer = Class.new(FakeCapturer::PageSays) { define_method(:call) { Follow.where(id: follow.id).update_all(url: "#{URL}#b") && super() } }
+    capturer.text = "Hello again"
+    says(nil, capturer: capturer) { FollowPageJob.perform_now(@follow, @first) }
+    assert_equal 1, @follow.reload.archives_count
+  end
+
+  test "a new archive clears the last time without a change" do
+    look("Hello\nUpdated 1 day ago")
+    assert_not_nil @follow.last_unchanged_at
+    look("Hello again")
+    assert_nil @follow.last_unchanged_at
+  end
+
+  test "a storage that does not answer keeps the copy" do
+    stub_method(PageText, :fingerprint, ->(_text) { raise Errno::ECONNRESET }) { look("Hello\nUpdated 3 minutes ago") }
+    assert_equal 2, @follow.archives_count
+  end
+
   test "a last archive whose text file is gone is a change" do
     @first.page_text.file.blob.then { |blob| blob.service.delete(blob.key) }
     look("Hello\nUpdated 3 minutes ago")

@@ -143,11 +143,6 @@ class Follow < CentralRecord
     last_archive || archives.reorder(created_at: :desc).first
   end
 
-  # When a look last found the text of the last archive, or nil (FollowPageJob).
-  def unchanged_since_archive_at
-    last_unchanged_at if last_unchanged_at && last_unchanged_at > (newest_archive&.created_at || last_unchanged_at)
-  end
-
   def state
     if stopped_at.nil? then "active"
     elsif stop_reason == "ended" then "ended"

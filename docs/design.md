@@ -280,9 +280,12 @@ A new follow gets `default`, and Krater chooses for each program. An archivist c
 - The same text: the follow gets `last_unchanged_at`, and no file is kept. The timeline and the API show the time.
 - Another text: the files that the job has become the new archive, so what Stash compared is what it keeps. No row exists before that.
 - A capture that fails, or a URL that serves something else now (a PDF): the follow makes a normal archive, which records the reason.
+- A worker that dies during the look: the look is not made again, because the page can be what kills the worker. The follow makes a normal archive, which `StuckArchivesJob` can end. When the look had already found a change, a `CaptureJob` captures the page again for that archive.
 - A last archive with no text to compare (a canvas, a text that was cut, an archive from before `page.txt`): the page gets a new archive each day.
 
-`PageText.fingerprint` compares the texts without blank lines and runs of spaces, and without the parts that change on each load: "3 hours ago", a date with a time to the second, "rendered in 12 ms", and counters such as "1,204 views". The list is short on purpose. A change that it hides is lost, and a change that it misses costs one copy. A plain date or a price counts as a change. A change of the pictures only, with the same text, does not make a new archive.
+`PageText.fingerprint` compares the texts without blank lines and runs of spaces, and without the parts that change on each load: "3 hours ago", "updated 2026-12-22 10:11:12", "rendered in 12 ms", and a line that is only a counter ("1,204 views"). The list is short on purpose. A change that it hides is lost, and a change that it misses costs one copy. A date, a deadline or a price counts as a change.
+
+**The limit of this check:** a change that is not in the visible text makes no new archive. That is a change of the pictures only, of a frame or a canvas, or of the target of a link.
 
 `page_looked_at` is when the last look started, so a look that is lost is made again a day later. A new plain fetch without a browser would be cheaper, but a page that draws itself with JavaScript gives nothing to it.
 

@@ -3,15 +3,16 @@
 module PageText
   FILENAME = "page.txt".freeze
 
-  # What changes on each load of a page and says nothing about it: how long ago something was, the
-  # time of the load to the second, how long the server took, and visitor counters. The list is
-  # short on purpose: a change that it hides is not archived, and one that it misses costs a copy.
+  # What changes on each load of a page and says nothing about it: how long ago something was, when
+  # the page was made (only after a word that says so: a deadline is not noise), how long that took,
+  # and a visitor counter on a line of its own. The list is short on purpose: a change that it hides
+  # is not archived, and one that it misses costs a copy.
   NOISE = Regexp.union(
     /\b(?:\d{1,4}|an?|a few) ?(?:s|secs?|seconds?|m|mins?|minutes?|h|hrs?|hours?|d|days?|w|weeks?|mos?|months?|y|years?) ago\b/i,
     /\bjust now\b/i,
-    /\b\d{4}-\d\d-\d\d[T ]\d\d:\d\d:\d\d(?:\.\d{1,9})?(?: ?(?:Z|UTC|GMT|[+-]\d\d:?\d\d)\b)?/,
+    /\b(?:generated|rendered|loaded|served|updated|refreshed|as of):? ?(?:at |on )?\d{4}-\d\d-\d\d[T ]\d\d:\d\d:\d\d(?:\.\d{1,9})?(?: ?(?:Z|UTC|GMT|[+-]\d\d:?\d\d)\b)?/i,
     /\b(?:generated|rendered|loaded|served) in \d{1,6}(?:\.\d{1,9})? ?(?:ms|milliseconds?|s|seconds?)\b/i,
-    /\b\d[\d,.]{0,15}[KM]? (?:views?|visits?|visitors?|viewers?|online)\b/i
+    /^[ \t]*\d[\d,.]{0,15}[KM]? (?:views?|visits?|visitors?|viewers?|online)[ \t]*$/i
   )
   # A sentence of a line: it ends at a full stop with a space after it, so "$3.50" and
   # "example.org" stay whole. A piece with no end is cut at 1,000 characters.

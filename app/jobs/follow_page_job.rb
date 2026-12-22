@@ -6,17 +6,22 @@
 #   no answer      makes a normal archive, which records the failure and is tried again as usual.
 #                  The same for a URL that is not only a page any more.
 #
-# No row exists until the text changed. A job that is lost costs one day: the next look is a day
-# after this one.
+# No row exists until the text changed.
 class FollowPageJob < CaptureJob
+  include GoodJob::ActiveJobExtensions::InterruptErrors
+
+  # GoodJob starts a job again when its worker died, without a limit, and a look has no row that
+  # StuckArchivesJob could end. The page can be what killed the worker, so a look never starts twice.
+  discard_on(GoodJob::InterruptError) { |job, _error| job.recover }
   # An admin deleted the last archive: the next look compares with the one before it.
   discard_on ActiveJob::DeserializationError
 
   def perform(follow, last)
+    @url = follow.url
     return unless current?(follow, last)
 
     Dir.mktmpdir("stash-follow-page-") do |workdir|
-      trial = Capture.new(method_name: "page", started_at: Time.current, archive: Archive.new(url: follow.url))
+      trial = Capture.new(method_name: "page", started_at: Time.current, archive: Archive.new(url: @url))
       outputs = capture_page(trial, workdir)
       if outputs.nil? then archive_as_usual(follow, last)
       elsif same_text?(outputs, last) then record_no_change(follow, last)
@@ -25,25 +30,40 @@ class FollowPageJob < CaptureJob
     end
   end
 
+  # After the worker died in a look. When the look had made its archive already, the files are gone,
+  # so the page is captured again for it. Both ways end in jobs that StuckArchivesJob knows.
+  def recover
+    follow, last = arguments
+    @url = follow.url
+    archive_as_usual(follow, last)
+    follow.with_lock do
+      made = follow.newest_archive
+      next if made.nil? || made == last
+
+      made.captures.unfinished.where(method_name: "page", status: "running").each { |capture| CaptureJob.perform_later(capture) }
+    end
+  end
+
   private
 
   # The outputs of the page capturer, or nil when a normal archive must find out what is wrong.
   def capture_page(trial, workdir)
-    url = trial.archive.url
-    return if NetworkGuard.private_host?(url)
-    return if Capturers::Router.methods_for(url, content_type: Capturers::Download.content_type(url)) != [ "page" ]
+    return if NetworkGuard.private_host?(@url)
+    return if Capturers::Router.methods_for(@url, content_type: Capturers::Download.content_type(@url)) != [ "page" ]
 
     with_egress_proxy(trial) { trial.capturer.new(trial, workdir).call }
   rescue StandardError => e
-    Rails.logger.warn("Follow page #{url}: #{e.class}: #{e.message.to_s.first(300)}")
+    Rails.logger.warn("Follow page: #{e.class}: #{e.message.to_s.first(300)}")
     nil
   end
 
+  # False when the texts cannot be compared: a copy too many is better than a change that is lost.
   def same_text?(outputs, last)
     text = outputs.find { |output| output.filename == PageText::FILENAME }
     fingerprint = text && PageText.fingerprint(File.read(text.path))
     fingerprint.present? && fingerprint == PageText.fingerprint(last.page_text&.file&.download)
-  rescue ActiveStorage::FileNotFoundError
+  rescue StandardError => e
+    Rails.logger.warn("Follow page: no text of #{last.public_id}: #{e.class}: #{e.message.to_s.first(300)}")
     false
   end
 
@@ -53,6 +73,9 @@ class FollowPageJob < CaptureJob
 
   def archive_as_usual(follow, last)
     with_current(follow, last) { Follows::Check.new(follow, Time.current, nil).start_archive(nil) }
+  rescue ActiveRecord::RecordInvalid => e
+    # The URL cannot be archived any more (the host has a private address now).
+    Rails.logger.error("Follow #{follow.public_id}: #{e.message}")
   end
 
   def keep(follow, last, trial, outputs)
@@ -73,14 +96,14 @@ class FollowPageJob < CaptureJob
     end
   end
 
-  # Runs the block on the locked follow. The capture took a while: when the follow stopped, or has
-  # another archive by now, the look counts for nothing.
+  # Runs the block on the locked follow. The capture took a while: when the follow stopped, has
+  # another archive or another URL by now, the look counts for nothing.
   def with_current(follow, last)
     follow.with_lock { yield if current?(follow, last) }
   end
 
   def current?(follow, last)
-    follow.active? && follow.ends_at.future? && follow.newest_archive == last &&
+    follow.active? && follow.ends_at.future? && follow.url == @url && follow.newest_archive == last &&
       follow.archives_count < Follow.max_archives && last.reload.finished?
   end
 end

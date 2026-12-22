@@ -82,7 +82,7 @@ module Follows
       # A host that gave no answer once must not make the same refs look new at the next look.
       fingerprint ||= follow.fingerprint if follow.watch_all?
       forget_change
-      follow.update!(last_archive: archive, fingerprint: fingerprint, archives_count: follow.archives_count + 1)
+      follow.update!(last_archive: archive, fingerprint: fingerprint, archives_count: follow.archives_count + 1, last_unchanged_at: nil)
       ArchiveJob.perform_later(archive) if enqueue
       Events.follow_archived(follow, archive)
       archive
