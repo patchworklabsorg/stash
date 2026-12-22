@@ -22,6 +22,7 @@
 
 <%# Sets data-theme before first paint; the stylesheet keys everything off it. %>
 <%= render "shared/theme" %>
+<%= render "shared/time_zone" %>
 <%= stylesheet_link_tag "tailwind", "data-turbo-track": "reload" %>
 <%= javascript_include_tag "application", "data-turbo-track": "reload", type: "module" %>
 <%= yield :head %>

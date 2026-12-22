@@ -1,0 +1,13 @@
+<%#
+  Sends the time zone of the browser to the server in a cookie, for TimeHelper. The sign-in page sets
+  it before a person sees a time. Without the cookie the pages show UTC and say so.
+%>
+
+<script nonce="<%= content_security_policy_nonce %>">
+  (() => {
+    const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+    if (!zone) return;
+    const secure = location.protocol === "https:" ? "; secure" : "";
+    document.cookie = `tz=${encodeURIComponent(zone)}; path=/; max-age=31536000; samesite=lax${secure}`;
+  })();
+</script>

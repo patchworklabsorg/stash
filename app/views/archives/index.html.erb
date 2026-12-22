@@ -118,7 +118,7 @@
                 <td class="text-ink-soft"><%= archive.current_captures.map(&:method_name).join(", ") %></td>
 
                 <td class="whitespace-nowrap text-ink-soft">
-                  <%= time_tag archive.created_at, archive.created_at.utc.strftime("%Y-%m-%d %H:%M UTC") %>
+                  <%= time_label(archive.created_at, :datetime) %>
                 </td>
               </tr>
             <% end %>

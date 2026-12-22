@@ -44,7 +44,7 @@ class FollowsControllerTest < ActionDispatch::IntegrationTest
     get timeline_archives_path(url: URL)
 
     assert_select ".badge", text: "history rewritten", count: 1
-    assert_select "td p", text: /the earlier commit is not in this history\.\s+The archive of 2026-12-01 09:30 UTC still holds it\./
+    assert_select "td p", text: /the earlier commit is not in this history\.\s+The archive of Dec 1, 2026, 9:30 AM UTC still holds it\./
     assert_select "td p a[href=?]", archive_path(earlier)
     assert_not_includes response.body, "same as before"
     assert_select "td p", text: /default branch changed\s+from main\s+to trunk/

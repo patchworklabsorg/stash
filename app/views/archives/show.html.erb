@@ -17,7 +17,7 @@
         <%= source_badge(@archive) %>
 
         <code class="code-chip"><%= @archive.public_id %></code>
-        <span>archived <%= time_tag @archive.created_at, @archive.created_at.utc.strftime("%Y-%m-%d %H:%M UTC") %></span>
+        <span>archived <%= time_label(@archive.created_at, :datetime) %></span>
 
         <% if @archive.requested_by_sub.present? %>
           <span>by <code class="code-chip"><%= @archive.requested_by_sub %></code></span>
@@ -149,8 +149,7 @@
       <% @earlier_runs.each do |attempt, captures| %>
         <details id="run-<%= attempt %>">
           <summary class="cursor-pointer text-sm text-ink-soft">
-            Run <%= attempt %>,
-            <%= time_tag captures.first.created_at, captures.first.created_at.utc.strftime("%Y-%m-%d %H:%M UTC") %>:
+            Run <%= attempt %>, <%= time_label(captures.first.created_at, :datetime) %>:
             <%= captures.map { |capture| "#{capture.method_name} #{capture.status}" }.join(", ") %>
           </summary>
 

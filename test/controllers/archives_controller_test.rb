@@ -398,7 +398,7 @@ class ArchivesControllerTest < ActionDispatch::IntegrationTest
     sign_in_as(:archivist)
 
     get archive_path(archive)
-    assert_select ".callout", text: /Stash follows this URL.*krater.*until #{follow.ends_at.utc.strftime("%Y-%m-%d")}, next look/m
+    assert_select ".callout", text: /Stash follows this URL.*krater.*until #{follow.ends_at.utc.strftime("%b %-d, %Y")}, next look/m
     assert_select "form[action='#{follows_path}']", count: 0
 
     follow.stop!("requested")

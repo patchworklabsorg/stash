@@ -10,12 +10,12 @@
 
         <%= dl_row("GITHUB_TOKEN") do %>
           <%= badge label, tone: tone %>
-          <span class="text-ink-soft">checked <%= utc_time github.reported_at %></span>
+          <span class="text-ink-soft">checked <%= time_label(github.reported_at, :datetime) %></span>
 
           <% case github.data["result"] %>
           <% when "works" %>
             <% if github.data["expires_at"] %>
-              <span class="table-sub">expires <%= github.data["expires_at"] %></span>
+              <span class="table-sub">expires <%= token_expiry(github.data["expires_at"]) %></span>
             <% end %>
           <% when "rejected" %>
             <span class="table-sub">GitHub refuses the token. Make a new one and set it on the web and the worker.</span>
@@ -48,7 +48,7 @@
           <% end %>
         <% end %>
 
-        <%= dl_row("Versions read") { utc_time tools.reported_at } %>
+        <%= dl_row("Versions read") { time_label(tools.reported_at, :datetime) } %>
       <% end %>
     </dl>
   </div>

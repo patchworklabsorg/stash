@@ -57,14 +57,13 @@
 
                   <% if delivery.next_attempt_at %>
                     <span class="table-sub whitespace-nowrap">
-                      next
-                      <%= time_tag delivery.next_attempt_at, delivery.next_attempt_at.utc.strftime("%Y-%m-%d %H:%M UTC") %>
+                      next <%= time_label(delivery.next_attempt_at, :datetime) %>
                     </span>
                   <% end %>
                 </td>
 
                 <td class="whitespace-nowrap text-ink-soft">
-                  <%= time_tag delivery.created_at, delivery.created_at.utc.strftime("%Y-%m-%d %H:%M UTC") %>
+                  <%= time_label(delivery.created_at, :datetime) %>
                 </td>
               </tr>
             <% end %>
