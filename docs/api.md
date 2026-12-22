@@ -49,13 +49,13 @@ Content-Type: application/json
 {
   "url": "https://github.com/someone/project",
   "note": "Ganymede submission by PWL5A1B2C3D4",
-  "reference": { "patch": "ganymede", "submission": "<the patch app's own submission id>" }
+  "reference": { "patch": "ganymede", "project": "<the patch app's own project id>", "submission": "<the patch app's own submission id>" }
 }
 ```
 
 - `url` is required: an `http` or `https` URL, at most 2048 characters.
 - `note` is optional, at most 2000 characters. It shows on the archive page.
-- `reference` is optional, a flat JSON object of strings. Stash stores it as given and shows it on the page. The search box on the archive list matches its values (not its keys), so a person can find every archive of one project or member by typing an id. `reference.submission` makes the call idempotent: a second `POST` from the same app with the same `submission` and the same URL (after normalization) returns the first archive with `200`.
+- `reference` is optional, a flat JSON object of strings. Stash stores it as given and shows it on the page. The search box on the archive list matches its values (not its keys), so a person can find every archive of one project or member by typing an id. Send `reference.project` (the project id in your app, at most 200 characters) with every archive and follow: Stash groups them by your `client_id` and that id on one project page, `/projects?app=<client_id>&project=<id>`. An archive without it is not on that page. `reference.submission` makes the call idempotent: a second `POST` from the same app with the same `submission` and the same URL (after normalization) returns the first archive with `200`.
 
 Answers:
 
@@ -80,7 +80,7 @@ GET /api/v1/archives/arc_4k8xJm2pN9qW
   "normalized_url": "https://github.com/someone/project",
   "host": "github.com",
   "kind": "repo",
-  "reference": { "patch": "ganymede", "submission": "krater-submission-123" },
+  "reference": { "patch": "ganymede", "project": "prj_123", "submission": "krater-submission-123" },
   "note": "Ganymede submission by PWL5A1B2C3D4",
   "created_at": "2026-11-08T05:00:00Z",
   "completed_at": "2026-11-08T05:01:12Z",

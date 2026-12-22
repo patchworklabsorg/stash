@@ -19,6 +19,9 @@ class Archive < CentralRecord
   STATUSES = %w[queued running done partial failed].freeze
   KINDS = Capturers::Router::KINDS
 
+  # The rows of index_archives_on_project. A query for a project needs this condition to use it.
+  PROJECT_INDEXED = "char_length(archives.reference ->> 'project') <= 200".freeze
+
   has_many :captures, -> { order(:position) }, dependent: :destroy, inverse_of: :archive
   has_many :artifacts, through: :captures
   # The follow that made this archive, when one did (Follow).

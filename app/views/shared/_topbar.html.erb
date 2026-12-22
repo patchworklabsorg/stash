@@ -5,7 +5,7 @@
 
     <% if signed_in? %>
       <nav class="topbar-nav" aria-label="Main">
-        <%= nav_link "Archives", archives_path, icon: :archive, active: controller_name == "archives" && action_name != "new" %>
+        <%= nav_link "Archives", archives_path, icon: :archive, active: %w[archives projects].include?(controller_name) && action_name != "new" %>
 
         <% if policy(Archive).create? %>
           <%= nav_link "Archive a URL", new_archive_path, icon: :plus, exact: true %>
@@ -50,7 +50,7 @@
 
   <% if signed_in? %>
     <nav class="topbar-sheet" data-drawer-target="panel" aria-label="Main menu">
-      <%= nav_link "Archives", archives_path, icon: :archive, active: controller_name == "archives" && action_name != "new" %>
+      <%= nav_link "Archives", archives_path, icon: :archive, active: %w[archives projects].include?(controller_name) && action_name != "new" %>
 
       <% if policy(Archive).create? %>
         <%= nav_link "Archive a URL", new_archive_path, icon: :plus, exact: true %>

@@ -1,0 +1,156 @@
+<% content_for :title, "Project #{@project.id}" %>
+
+<div class="page space-y-6">
+  <p class="text-sm">
+    <%= link_to archives_path, class: "link-quiet inline-flex items-center gap-1" do %>
+      <%= icon(:arrow_left) %>All archives
+    <% end %>
+  </p>
+
+  <header class="page-header">
+    <div class="min-w-0">
+      <h1 class="page-title break-all"><%= @project.id %></h1>
+
+      <p class="page-lede">
+        Every archive and follow of this project
+        <% if @project.app == Follow::STASH_OWNER %>
+          that people made in Stash.
+        <% else %>
+          of the app <code class="code-chip"><%= @project.app %></code>.
+        <% end %>
+      </p>
+    </div>
+
+    <% if policy(Archive).create? %>
+      <div class="page-actions">
+        <%= link_to new_archive_path(app: @project.app, project: @project.id), class: "btn btn-secondary" do %>
+          <%= icon(:plus) %>Add a URL
+        <% end %>
+      </div>
+    <% end %>
+  </header>
+
+  <section class="space-y-3" aria-labelledby="urls">
+    <h2 class="card-title" id="urls">URLs</h2>
+
+    <div class="card card-flush">
+      <div class="table-wrap">
+        <table class="table">
+          <thead>
+            <tr>
+              <th>URL</th>
+              <th>Kind</th>
+              <th>Newest archive</th>
+              <th>Follow</th>
+              <th><span class="sr-only">Timeline</span></th>
+            </tr>
+          </thead>
+
+          <tbody>
+            <% (@newest.keys | @follows.keys).sort.each do |normalized_url| %>
+              <% archive = @newest[normalized_url] %>
+              <% follow = @follows[normalized_url] %>
+              <% url = (archive || follow).url %>
+
+              <tr>
+                <td class="max-w-md">
+                  <%= link_to_if archive, url, archive, class: "link-quiet font-medium block truncate", title: url %>
+                </td>
+
+                <td><%= badge archive&.kind || Capturers::Router.kind_for(url), tone: :teal %></td>
+
+                <td class="whitespace-nowrap">
+                  <% if archive %>
+                    <%= status_badge(archive.status) %>
+                    <span class="text-ink-soft"><%= time_tag archive.created_at, archive.created_at.utc.strftime("%Y-%m-%d") %></span>
+                  <% else %>
+                    <span class="text-ink-soft">none yet</span>
+                  <% end %>
+                </td>
+
+                <td class="whitespace-nowrap">
+                  <% if follow %>
+                    <%= badge follow.state, tone: follow.active? ? :success : :neutral %>
+                    <% if follow.active? %>
+                      <span class="text-ink-soft">until <%= time_tag follow.ends_at, follow.ends_at.utc.strftime("%Y-%m-%d") %></span>
+                    <% end %>
+                  <% else %>
+                    <span class="text-ink-soft">not followed</span>
+                  <% end %>
+                </td>
+
+                <td class="whitespace-nowrap">
+                  <%= link_to timeline_archives_path(url: url), class: "link inline-flex items-center gap-1", "aria-label": "Timeline of #{url}" do %>
+                    <%= icon(:history) %>Timeline
+                  <% end %>
+                </td>
+              </tr>
+            <% end %>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <section class="space-y-3" aria-labelledby="timeline">
+    <h2 class="card-title" id="timeline">All archives, newest first</h2>
+
+    <div class="card card-flush">
+      <div class="table-wrap">
+        <table class="table">
+          <thead>
+            <tr>
+              <th>Archived</th>
+              <th>URL</th>
+              <th>Status</th>
+              <th>Copy</th>
+              <th>From</th>
+            </tr>
+          </thead>
+
+          <tbody>
+            <% if @archives.empty? %>
+              <tr>
+                <td colspan="5" class="text-ink-soft">
+                  <%= @newest.empty? ? "No archive yet." : "No archives on this page." %>
+                </td>
+              </tr>
+            <% end %>
+
+            <% @archives.each do |archive| %>
+              <tr>
+                <td class="whitespace-nowrap">
+                  <%= link_to archive, class: "link-quiet font-medium" do %>
+                    <%= time_tag archive.created_at, archive.created_at.utc.strftime("%Y-%m-%d %H:%M UTC") %>
+                  <% end %>
+                </td>
+
+                <td class="max-w-md">
+                  <span class="block truncate" title="<%= archive.url %>"><%= archive.url %></span>
+                </td>
+
+                <td><%= status_badge(archive.status) %></td>
+
+                <td>
+                  <% if archive.kind == "repo" %>
+                    <%= revision_change(archive, @previous_revisions[archive.id]) %>
+                  <% elsif (screenshot = @screenshots[archive.id]) %>
+                    <%= link_to archive, class: "block" do %>
+                      <%= image_tag artifact_path(screenshot), alt: "Screenshot of #{archive.url}", class: "h-20 w-36 rounded-[var(--radius-control)] border border-hairline object-cover object-top", loading: "lazy" %>
+                    <% end %>
+                  <% end %>
+                </td>
+
+                <td class="text-ink-soft">
+                  <%= archive_source(archive) %>
+                </td>
+              </tr>
+            <% end %>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="text-sm"><%= paginate @archives %></div>
+  </section>
+</div>

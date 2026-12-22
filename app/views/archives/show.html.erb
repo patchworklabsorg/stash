@@ -50,6 +50,12 @@
         <%= icon(:history) %>Timeline
       <% end %>
 
+      <% if (project = Project.of(@archive)) %>
+        <%= link_to project_path(app: project.app, project: project.id), class: "btn btn-secondary" do %>
+          <%= icon(:folder) %>Project
+        <% end %>
+      <% end %>
+
       <% if policy(@archive).rerun? && @archive.finished? %>
         <%= button_to rerun_archive_path(@archive), class: "btn btn-secondary", form: { data: { turbo_confirm: "Run every capture again? The old files are replaced." } } do %>
           <%= icon(:refresh_cw) %>Run again

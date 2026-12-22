@@ -25,6 +25,25 @@
 
           <p class="field-hint">Why this URL is archived, for the people who open it later.</p>
         </div>
+
+        <div class="field-group">
+          <%= form.label :project, class: "field-label" do %>
+            Project <span class="optional">(optional)</span>
+          <% end %>
+
+          <%= form.text_field :project, value: @archive.reference["project"], maxlength: Project::MAX_ID, class: "field", autocomplete: "off", aria: { describedby: "project_hint" } %>
+
+          <p class="field-hint" id="project_hint">
+            The project id, as the app writes it. The archive then shows on the page of that project.
+          </p>
+        </div>
+
+        <div class="field-group">
+          <%= form.label :app, "App of the project", class: "field-label" %>
+          <%= form.select :app, options_for_select(Project.apps, @archive.client_id), { include_blank: "No app" }, class: "field", aria: { describedby: "app_hint" } %>
+
+          <p class="field-hint" id="app_hint">Two apps can use the same project id, so pick the app that owns it.</p>
+        </div>
       </div>
     </div>
 

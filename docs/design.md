@@ -25,8 +25,8 @@ erDiagram
     string kind "page, repo, document, video, gallery, file"
     string status "queued, running, done, partial, failed"
     string requested_by_sub "Weave sub, or null"
-    string client_id "Weave client_id of the patch app, or null"
-    jsonb reference "patch, submission id, free-form"
+    string client_id "Weave client_id of the patch app that made it or owns its project, or null"
+    jsonb reference "patch, project, submission id, free-form"
     text note
     string revision "the commit a git capture holds, or null"
     timestamptz completed_at
@@ -203,6 +203,14 @@ An archive that a follow makes drops `reference.submission`, so the idempotency 
 **Stopping.** The owner stops a follow through the API. On the timeline page an archivist stops a follow that Stash owns; an admin can stop a patch app's follow with a reason, which writes an `AuditEvent` (`follow.stopped`). The archives stay.
 
 Later: store each archive of a follow as the changes since the last one (git bundles can be incremental), a retention rule that keeps fewer old copies, and a change check for pages.
+
+## Projects
+
+A project is more than one URL: a repository, a demo video, a slide deck, a site. The project page (`/projects?app=<client_id>&project=<id>`) shows every archive and follow whose `reference.project` has the value, for one app, because a project id is unique for one app only. The top lists the URLs, each with its kind, its newest status, its follow and its timeline. Below is one list of all the archives, newest first, with the commit and the changes for a repository, and the screenshot or poster for the rest. The archive page and the timeline page link to it.
+
+A project is not a record in Stash (`Project` is a value: the app and the id), so the route holds the app's own id. An index on `(client_id, reference ->> 'project')` finds the archives. A project id longer than 200 characters has no page, because the index leaves it out.
+
+An archivist can give a project and its app on the "Archive a URL" form. The archive then has the app's `client_id`, the same as the archives the app makes, and `requested_by_sub` shows that a person made it. A project without an app belongs to `stash`.
 
 ## Who can do what
 
