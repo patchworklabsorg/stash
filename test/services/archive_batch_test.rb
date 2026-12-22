@@ -10,7 +10,7 @@ class ArchiveBatchTest < ActiveJob::TestCase
 
     assert_equal %w[https://example.org/1 https://example.org/2], batch.made.map(&:url)
     assert_equal 2, Archive.count
-    assert_equal [ [ long, [ "could not be saved" ] ] ], batch.refused.map { |archive| [ archive.url, archive.errors[:url] ] }
+    assert_equal [ [ long, [ "is too long to store" ] ] ], batch.refused.map { |archive| [ archive.url, archive.errors[:url] ] }
     assert_enqueued_jobs 2, only: ArchiveJob
   end
 

@@ -80,12 +80,14 @@ class ArchiveBatch
   end
 
   # Saves without another validation, which would ask DNS again, one URL after the other. The
-  # database can still refuse a row (a long query grows when it is normalized, past the limit of the
-  # index). The savepoint keeps the other rows.
+  # database can still refuse a long URL: its query grows when it is normalized, past the limit of
+  # the index. The savepoint keeps the other rows. Any other database error stops the list.
   def save(archive)
     Archive.transaction(requires_new: true) { archive.save!(validate: false) }
-  rescue ActiveRecord::StatementInvalid
-    archive.errors.add(:url, "could not be saved")
+  rescue ActiveRecord::StatementInvalid => e
+    raise unless e.cause.is_a?(PG::ProgramLimitExceeded)
+
+    archive.errors.add(:url, "is too long to store")
     false
   end
 
