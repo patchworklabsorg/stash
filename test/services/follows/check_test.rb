@@ -101,6 +101,17 @@ class Follows::CheckTest < ActiveSupport::TestCase
     assert Follows::Check.call(follow, fingerprint: "git:#{NEW}"), "the source changed"
   end
 
+  test "an archive whose git capture failed is tried again a day later, even with the page captured" do
+    follow = follow_for("https://gitlab.com/group/project", fingerprint: "git:#{OLD}")
+    archive = add_archive(follow, status: "partial", revision: nil, at: 2.hours.ago)
+    archive.captures.create!(method_name: "git", status: "failed", position: 0)
+    archive.captures.create!(method_name: "page", status: "done", position: 1)
+    assert_nil Follows::Check.call(follow, fingerprint: "git:#{OLD}"), "too soon"
+
+    archive.update_columns(updated_at: 25.hours.ago)
+    assert Follows::Check.call(follow, fingerprint: "git:#{OLD}"), "a day later"
+  end
+
   test "a source with no change check that failed three times is tried again a week later" do
     follow = follow_for("https://example.org/demo")
     3.times { |i| add_archive(follow, status: "failed", revision: nil, at: (2 + i).days.ago) }

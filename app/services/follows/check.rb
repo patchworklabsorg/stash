@@ -66,8 +66,11 @@ module Follows
       last && !last.finished? && last.updated_at > now - self.class.stuck_after
     end
 
+    # A partial archive whose git capture failed counts as failed too: it does not hold the commit
+    # that the follow saw, and the fingerprint shows no change until the next push.
     def failed?(archive)
-      archive.status == "failed" || !archive.finished?
+      archive.status == "failed" || !archive.finished? ||
+        archive.captures.any? { |capture| capture.method_name == "git" && capture.status == "failed" }
     end
 
     def archive?(fingerprint, last)

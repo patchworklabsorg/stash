@@ -10,8 +10,9 @@
 class FollowsJob < ApplicationJob
   queue_as :default
   BATCH = 50
-  # Under the five minutes between two runs, with room for the last look.
-  RUN_BUDGET = 4.minutes
+  # Under the five minutes between two runs, so slow hosts leave the worker thread free for
+  # captures at least half of the time.
+  RUN_BUDGET = 2.minutes
 
   def perform(now: Time.current)
     deadline = RUN_BUDGET.from_now
