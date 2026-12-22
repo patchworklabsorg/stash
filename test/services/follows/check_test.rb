@@ -112,6 +112,16 @@ class Follows::CheckTest < ActiveSupport::TestCase
     assert Follows::Check.call(follow, fingerprint: "git:#{OLD}"), "a day later"
   end
 
+  test "a host that gives no answer keeps the daily schedule when only the git capture fails" do
+    follow = follow_for("https://gitlab.com/explore/projects")
+    3.times do |i|
+      archive = add_archive(follow, status: "partial", revision: nil, at: (3 - i).days.ago - 1.hour)
+      archive.captures.create!(method_name: "git", status: "failed", position: 0)
+    end
+
+    assert Follows::Check.call(follow, fingerprint: nil)
+  end
+
   test "a source with no change check that failed three times is tried again a week later" do
     follow = follow_for("https://example.org/demo")
     3.times { |i| add_archive(follow, status: "failed", revision: nil, at: (2 + i).days.ago) }
