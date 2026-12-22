@@ -105,6 +105,8 @@ GET /api/v1/archives/arc_4k8xJm2pN9qW
 
 `status` is one of `queued`, `running`, `done`, `partial` (some captures failed), `failed`. Poll until `completed_at` is set, or wait for the `archive.finished` event (see "Events"). A capture's `status` is `queued`, `running`, `done`, `failed` or `skipped`.
 
+`completed_at` is always set in the end, so a client can poll without a limit of its own. When Stash loses a job, the archive finishes as `failed` or `partial` once it has gone without progress for three capture timeouts and an hour (an hour and a half with the default `CAPTURE_TIMEOUT`), with the code `unexpected`. Time that a job waits for a worker comes on top: such an archive is late, not lost. When no method applies to the URL, Stash adds a `page` capture, so the list of captures can grow while the archive runs.
+
 `previous_revision` and `history` are for a git repository that Stash archived before. `previous_revision` is the commit of the newest earlier archive of the URL whose git capture was done before this one started, or `null` when there is none. The git capture sets both, so read them when `completed_at` is set.
 
 | `history` | Meaning |

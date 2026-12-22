@@ -31,4 +31,12 @@ class WorkerConfigTest < ActiveSupport::TestCase
     assert_equal "*/5 * * * *", entry[:cron]
     assert_nothing_raised { entry[:class].constantize }
   end
+
+  test "the worker's cron looks for stuck archives every ten minutes" do
+    entry = Rails.application.config.good_job[:cron][:stuck_archives]
+
+    assert_equal "StuckArchivesJob", entry[:class]
+    assert_equal "*/10 * * * *", entry[:cron]
+    assert_nothing_raised { entry[:class].constantize }
+  end
 end

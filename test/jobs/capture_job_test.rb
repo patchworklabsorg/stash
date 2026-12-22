@@ -159,4 +159,52 @@ class CaptureJobTest < ActiveJob::TestCase
 
     assert_empty @capture.reload.artifacts
   end
+
+  test "when every capture is skipped, a page capture runs in their place" do
+    @capture.update!(method_name: "document")
+
+    assert_enqueued_jobs 1, only: CaptureJob do
+      with_capturer(FakeCapturer::Skips) { CaptureJob.perform_now(@capture) }
+    end
+    assert_equal %w[document page], @archive.reload.captures.map(&:method_name)
+    assert_not @archive.finished?
+
+    with_capturer(FakeCapturer::Writes) { perform_enqueued_jobs(only: CaptureJob) }
+    assert_equal "done", @archive.reload.status
+    assert_not_nil @archive.completed_at
+  end
+
+  test "a page capture that the rerun dropped runs after all when the other captures are skipped" do
+    @capture.update!(status: "failed", started_at: 1.day.ago)
+    @archive.captures.create!(method_name: "page", attempt: 2, status: "skipped", position: 1)
+    document = @archive.captures.create!(method_name: "document", attempt: 2)
+
+    with_capturer(FakeCapturer::Skips) { CaptureJob.perform_now(document) }
+
+    page = @archive.reload.current_captures.find_by(method_name: "page")
+    assert_equal [ 3, "queued" ], [ page.attempt, page.status ]
+    assert_not @archive.finished?
+  end
+
+  test "a skipped capture next to another one adds no page capture" do
+    @capture.update!(method_name: "document")
+    @archive.captures.create!(method_name: "git", position: 1)
+
+    assert_no_enqueued_jobs { with_capturer(FakeCapturer::Skips) { CaptureJob.perform_now(@capture) } }
+    assert_equal %w[document git], @archive.reload.captures.map(&:method_name)
+  end
+
+  test "a capture that finishes after it was declared lost keeps no trace of that" do
+    late = Class.new(FakeCapturer::Writes) do
+      define_method(:call) do
+        Archive.find(capture.archive_id).fail_unfinished!(StuckArchivesJob::LOST)
+        super()
+      end
+    end
+
+    with_capturer(late) { CaptureJob.perform_now(@capture) }
+
+    assert_equal [ "done", nil, nil ], @capture.reload.values_at(:status, :error, :error_code)
+    assert_equal "done", @archive.reload.status
+  end
 end

@@ -4,7 +4,7 @@ module Follows
   #   1. A follow past its end time stops (ended). A follow with FOLLOW_MAX_ARCHIVES archives
   #      stops (archive_limit), so a busy repository cannot fill the bucket.
   #   2. While the last archive still runs, nothing new starts. An archive that has not finished
-  #      after STUCK_AFTER (a lost job, every capture skipped) counts as failed.
+  #      after Archive.stuck_after (a lost job) counts as failed.
   #   3. A source with a fingerprint (Follows::Fingerprint) is archived when the fingerprint
   #      changed. A source without one is archived when the last archive is
   #      FOLLOW_UNCHECKED_HOURS old.
@@ -24,11 +24,6 @@ module Follows
 
     def self.call(follow, now: Time.current, fingerprint: NOT_READ)
       new(follow, now, fingerprint).call
-    end
-
-    # How long an archive can run before a follow stops waiting for it.
-    def self.stuck_after
-      (3 * Capturers.timeout) + 1.hour
     end
 
     def initialize(follow, now, fingerprint)
@@ -60,10 +55,8 @@ module Follows
       follow.last_archive || follow.archives.reorder(created_at: :desc).first
     end
 
-    # An archive changes (updated_at) as its captures finish, and a rerun resets it, so a long
-    # quiet spell means a lost job.
     def running?(last)
-      last && !last.finished? && last.updated_at > now - self.class.stuck_after
+      last && !last.finished? && !last.stuck?(now)
     end
 
     # A partial archive whose git capture failed counts as failed too: it does not hold the commit
