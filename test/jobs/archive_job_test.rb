@@ -163,7 +163,7 @@ class ArchiveJobTest < ActiveJob::TestCase
     archive = create_archive
 
     stub_method(Capturers::Download, :content_type, nil) do
-      stub_method(CaptureJob, :perform_later, ->(*) { raise "no queue" }) { ArchiveJob.perform_now(archive) }
+      stub_method(CaptureJob, :set, ->(*) { raise "no queue" }) { ArchiveJob.perform_now(archive) }
     end
 
     assert_empty archive.reload.captures
@@ -174,7 +174,7 @@ class ArchiveJobTest < ActiveJob::TestCase
     archive = create_archive(url: "https://example.org/download")
 
     stub_method(Capturers::Download, :content_type, "application/pdf") do
-      stub_method(CaptureJob, :perform_later, ->(*) { raise "no queue" }) do
+      stub_method(CaptureJob, :set, ->(*) { raise "no queue" }) do
         ArchiveJob.perform_later(archive)
         4.times { perform_enqueued_jobs }
         assert_raises(RuntimeError) { perform_enqueued_jobs }
