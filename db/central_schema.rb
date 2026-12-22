@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_22_132909) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_22_133638) do
   create_schema "stash"
 
   # These are extensions that must be enabled in order to support this database
@@ -64,12 +64,18 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_22_132909) do
     t.string "previous_revision"
     t.string "history"
     t.string "default_branch"
+    t.string "source_state", default: "unknown", null: false
+    t.datetime "source_checked_at"
+    t.datetime "source_state_since"
+    t.string "source_pending_state"
+    t.datetime "source_next_check_at"
     t.index "client_id, ((reference ->> 'project'::text))", name: "index_archives_on_project", where: "(char_length((reference ->> 'project'::text)) <= 200)"
     t.index ["client_id", "submission_ref", "normalized_url"], name: "index_archives_idempotency", unique: true, where: "((client_id IS NOT NULL) AND (submission_ref IS NOT NULL))"
     t.index ["created_at"], name: "index_archives_on_created_at"
     t.index ["follow_id"], name: "index_archives_on_follow_id"
     t.index ["normalized_url"], name: "index_archives_on_normalized_url"
     t.index ["requested_by_sub"], name: "index_archives_on_requested_by_sub"
+    t.index ["source_next_check_at"], name: "index_archives_on_source_next_check_at"
     t.index ["status"], name: "index_archives_on_status"
   end
 

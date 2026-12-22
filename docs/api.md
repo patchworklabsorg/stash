@@ -87,6 +87,8 @@ GET /api/v1/archives/arc_4k8xJm2pN9qW
   "page_url": "https://stash.patchworklabs.org/archives/arc_4k8xJm2pN9qW",
   "previous_revision": "0123456789abcdef0123456789abcdef01234567",
   "history": "continues",
+  "source_state": "live",
+  "source_checked_at": "2026-11-15T05:03:00Z",
   "problem": null,
   "captures": [
     {
@@ -114,6 +116,17 @@ GET /api/v1/archives/arc_4k8xJm2pN9qW
 | `continues` | the earlier commit is in the history of this archive's default branch |
 | `rewritten` | it is not: a force-push or a new repository replaced it, or the default branch is now a branch without it. The earlier archive still holds the old commits, unless it was deleted |
 | `null` | nothing to compare: no earlier commit, not a git repository, or git gave no answer |
+
+`source_state` says if the original is still at the URL. Stash looks at each URL at most once a week, so a new archive starts with what the last look at its URL said, or with `unknown`. `source_checked_at` is the last time the source gave the answer in `source_state`, or `null` before the first answer.
+
+| `source_state` | Meaning |
+|---|---|
+| `live` | the source answered |
+| `gone` | two looks in a row, a week apart, found nothing at the URL (404, 410 or 451), or no such host name. Stash holds what is left |
+| `not_public` | two looks in a row were told that the source is private or gone. GitHub, other git hosts and Google answer the same for both, so read it as "gone or private" |
+| `unknown` | no look yet, no answer that says anything, or a video or post host that answers `200` for a deleted item too |
+
+A look that gets no answer (a timeout, a `5xx`, a refusal of the archiver) changes nothing.
 
 A person can run an archive again from its page. The archive keeps its `id`, and the answer keeps its shape: `captures` has one entry for each method, the newest run of it, with a new `cap_...` id. `status`, `problem` and `completed_at` follow those captures: `status` goes back to `queued` and `completed_at` to `null` until the new run finishes. Until the new captures exist (a few seconds), `captures` and `problem` still show the earlier run. `previous_revision` and `history` change only when a new git capture is done. The files of an earlier run stay stored: a `download_url` that you kept still works, and the archive page lists them under "Earlier runs".
 

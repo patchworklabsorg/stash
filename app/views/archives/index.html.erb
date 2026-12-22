@@ -96,6 +96,8 @@
                   <% if archive.note.present? %>
                     <span class="table-sub truncate"><%= archive.note %></span>
                   <% end %>
+
+                  <%= source_badge(archive) %>
                 </td>
 
                 <td><%= badge archive.kind, tone: :teal %></td>

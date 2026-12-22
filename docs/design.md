@@ -32,6 +32,8 @@ erDiagram
     string previous_revision "the commit of the archive before it, or null"
     string history "continues, rewritten, or null"
     string default_branch "the branch HEAD named, or null"
+    string source_state "live, gone, not_public, unknown"
+    timestamptz source_checked_at "when the source last gave that answer, or null"
     timestamptz completed_at
   }
   Follow {
@@ -254,6 +256,28 @@ When the `refs.txt` of an archive differs from the one before it, the row also s
 
 Later: store each archive of a follow as the changes since the last one (git bundles can be incremental), a retention rule that keeps fewer old copies, and a change check for pages.
 
+## Is the original still there
+
+An archive matters most when its original is gone, and then an admin must be most careful with a delete. `SourcesJob` (cron, every 15 minutes) looks at the source of each distinct normalized URL, and `Sources::Check` stores the answer on every archive of the URL.
+
+`Sources::Look` asks the source, always through `NetworkGuard`:
+
+| Source | How | Answers |
+|---|---|---|
+| a GitHub repository | the API call of `Github::AccessCheck`, which also accepts a pending invitation | `live`, or `not_public` for a 404: GitHub answers the same for a private and a deleted repository |
+| a repository on another git host | `git ls-remote` (`Capturers::GitRemote`) through an egress proxy | `live`, or `not_public` when the host shows no repository without a sign-in |
+| anything else | a `HEAD`, and a `GET` for the headers when `HEAD` answers an error | `live` for a 2xx; `gone` for 404, 410, 451 or a host name that does not exist; `not_public` for 401, a redirect to Google's sign-in, or a 404 for a Google document |
+
+- A 2xx from a video host or for a post on a gallery host is `unknown`: YouTube and others answer 200 for a deleted item.
+- A timeout, a 5xx, a 403, a 429 or a private address is no answer. It changes no state.
+- `gone` and `not_public` need two looks in a row with that answer. The first one goes to `source_pending_state`, and a look with no answer or another answer clears it. `live` and `unknown` count at once.
+- A look comes at most once a week, and once in 30 days when the state is older than 90 days. A new archive takes the state of the archive before it, and its first look comes a week later.
+- One run looks at 4 sources of one host at most, so one site gets at most 16 looks an hour. It starts no new look after 2 minutes, and only one run is active at a time. The sources that are left stay due.
+
+A site that answers 200 for a page it no longer has, or for its sign-in page, reads as `live`.
+
+The archive page, the list and the timeline show a badge, "original is gone" or "original is gone or private". The delete form then says when the archive is the only one of its URL that has files. The API returns `source_state` and `source_checked_at` (`api.md`).
+
 ## Projects
 
 A project is more than one URL: a repository, a demo video, a slide deck, a site. The project page (`/projects?app=<client_id>&project=<id>`) shows every archive and follow whose `reference.project` has the value, for one app, because a project id is unique for one app only. The top lists the URLs, each with its kind, its newest status, its follow and its timeline. Below is one list of all the archives, newest first, with the commit and the changes for a repository, and the screenshot or poster for the rest. The archive page and the timeline page link to it.
@@ -352,7 +376,7 @@ Stash uses `patchwork-central` (not the restricted database), schema `stash`. Ar
 
 While an archive runs, its page refreshes itself every five seconds (the `poll` Stimulus controller, rendered only on an unfinished archive) through Turbo's page refresh with morphing, so the captures fill in without a flash and scroll stays put. The first finished page carries no controller, and the polling ends with it. The refresh never cancels a visit or a form the person started, keeps what they typed and the `<details>` they opened, leaves the page alone when the server answers an error, and pauses in a hidden tab.
 
-`ArchiveJob` makes the capture rows of one attempt from the router and enqueues one `CaptureJob` per capture. `CaptureJob` runs one capturer, stores its artifacts, and updates the archive's status. `FollowsJob` (cron, the `default` queue) starts the archives of follows (see "Follows"). The capture jobs queue is `captures`, with a small concurrency (`GOOD_JOB_MAX_THREADS`, default 2), because Chromium and yt-dlp are heavy. The `events` queue has one more thread of its own (see "Events to patch apps").
+`ArchiveJob` makes the capture rows of one attempt from the router and enqueues one `CaptureJob` per capture. `CaptureJob` runs one capturer, stores its artifacts, and updates the archive's status. `FollowsJob` (cron, the `default` queue) starts the archives of follows (see "Follows"). `SourcesJob` (cron, the `default` queue) looks at the originals (see "Is the original still there"). The capture jobs queue is `captures`, with a small concurrency (`GOOD_JOB_MAX_THREADS`, default 2), because Chromium and yt-dlp are heavy. The `events` queue has one more thread of its own (see "Events to patch apps").
 
 Every archive reaches a finished status, and `completed_at` is set then:
 

@@ -151,6 +151,17 @@ class Api::V1::ArchivesControllerTest < ActionDispatch::IntegrationTest
     assert_equal "rewritten", response.parsed_body["history"]
   end
 
+  test "show says if the original is still there" do
+    archive = create_archive(source_state: "gone", source_checked_at: Time.utc(2026, 12, 1))
+
+    with_fake_weave do
+      stub_introspection(token: TOKEN, scope: "stash")
+      get api_v1_archive_path(archive.public_id), headers: { "Authorization" => "Bearer #{TOKEN}" }
+    end
+
+    assert_equal [ "gone", "2026-12-01T00:00:00Z" ], response.parsed_body.values_at("source_state", "source_checked_at")
+  end
+
   test "show carries the problem of a failed archive, so the patch app can say what to fix" do
     archive = create_archive_with_captures({ "document" => "failed", "page" => "done" })
     archive.captures.find_by(method_name: "document").update!(

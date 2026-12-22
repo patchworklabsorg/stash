@@ -24,6 +24,16 @@ module ApplicationHelper
     badge status.to_s, tone: STATUS_TONES.fetch(status.to_s, :neutral)
   end
 
+  SOURCE_LABELS = { "gone" => "original is gone", "not_public" => "original is gone or private" }.freeze
+
+  # A badge when the original of an archive cannot be read any more. Nothing for the other states.
+  def source_badge(archive)
+    return unless archive.original_lost?
+
+    badge SOURCE_LABELS.fetch(archive.source_state), tone: :warning, icon: :unlink,
+      title: "Last checked #{archive.source_checked_at&.utc&.strftime("%Y-%m-%d %H:%M UTC")}"
+  end
+
   # What made an archive: a follow, a person on a Stash page, or a patch app's request.
   def archive_source(archive)
     if archive.follow_id then "follow"

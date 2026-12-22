@@ -39,4 +39,11 @@ class WorkerConfigTest < ActiveSupport::TestCase
     assert_equal "*/10 * * * *", entry[:cron]
     assert_nothing_raised { entry[:class].constantize }
   end
+
+  test "the worker's cron looks at the sources, one run at a time" do
+    entry = Rails.application.config.good_job[:cron][:sources]
+
+    assert_equal "SourcesJob", entry[:class]
+    assert_equal [ 1 ], SourcesJob.good_job_concurrency_rules.map(&:total_limit)
+  end
 end

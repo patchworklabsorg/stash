@@ -7,7 +7,7 @@
     <% end %>
   </p>
 
-  <%= page_header @url, lede: "Every archive of this URL, newest first." do %>
+  <%= page_header @url, lede: safe_join([ "Every archive of this URL, newest first.", (source_badge(@archives.first) if @archives.any?) ].compact, " ") do %>
     <% @projects.each do |project| %>
       <%= link_to project_path(app: project.app, project: project.id), class: "btn btn-secondary", title: "Project #{project.id} of #{project.app}" do %>
         <%= icon(:folder) %>Project <%= project.id.truncate(24) %>

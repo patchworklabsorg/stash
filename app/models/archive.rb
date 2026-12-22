@@ -29,6 +29,10 @@ class Archive < CentralRecord
   #              now a branch without it
   HISTORIES = %w[continues rewritten].freeze
   KINDS = Capturers::Router::KINDS
+  # Whether the original is still at the URL (Sources::Look, Sources::Check). Every archive of one
+  # normalized URL has the same values.
+  SOURCE_STATES = %w[live gone not_public unknown].freeze
+  SOURCE_COLUMNS = %w[source_state source_checked_at source_state_since source_pending_state source_next_check_at].freeze
 
   # The longest note, in characters.
   MAX_NOTE = 2000
@@ -49,12 +53,14 @@ class Archive < CentralRecord
   validates :kind, inclusion: { in: KINDS }
   validates :status, inclusion: { in: STATUSES }
   validates :history, inclusion: { in: HISTORIES }, allow_nil: true
+  validates :source_state, inclusion: { in: SOURCE_STATES }
   validates :note, length: { maximum: MAX_NOTE }
   validate :url_is_http
   # A DNS lookup, so only when the URL changes.
   validate :url_is_public, if: :will_save_change_to_url?
 
   before_validation :normalize
+  before_create :start_source_checks
 
   scope :recent, -> { order(created_at: :desc) }
   scope :unfinished, -> { where(status: %w[queued running]) }
@@ -90,6 +96,14 @@ class Archive < CentralRecord
       .order(Arel.sql("captures.archive_id, #{rank}, captures.position"))
     where(id: Capture.from(problems, :problems).where("problems.code = ?", code).select("problems.archive_id"))
   }
+
+  # The normalized URLs whose source is due for a look, oldest first, at most `per_host` for one host.
+  def self.sources_due(now = Time.current, per_host:, limit:)
+    due_at = "MIN(COALESCE(source_next_check_at, '-infinity'))"
+    urls = where(source_next_check_at: [ nil, ..now ]).group(:normalized_url, :host)
+      .select(:normalized_url, "#{due_at} AS due_at", "ROW_NUMBER() OVER (PARTITION BY host ORDER BY #{due_at}, normalized_url) AS place")
+    unscoped.from(urls, :urls).where("place <= ?", per_host).order("due_at", "normalized_url").limit(limit).pluck("normalized_url")
+  end
 
   # The submission a patch app references, when it gives one. With a client_id, it makes POST
   # /api/v1/archives idempotent (see Api::V1::ArchivesController).
@@ -203,6 +217,20 @@ class Archive < CentralRecord
       .where(id: Capture.where(method_name: "git", status: "done", finished_at: ..finished_by).select(:archive_id)).recent
   end
 
+  # True when the original cannot be read any more: it is gone, or it is gone or private.
+  def original_lost?
+    Sources::Check::LOST_STATES.include?(source_state)
+  end
+
+  # The other archives of the URL that hold a file.
+  def other_copies
+    self.class.where(normalized_url: normalized_url).where.not(id: id).where(id: Capture.joins(:artifacts).select(:archive_id))
+  end
+
+  def source_attributes
+    attributes.slice(*SOURCE_COLUMNS)
+  end
+
   def history_rewritten?
     history == "rewritten"
   end
@@ -249,6 +277,14 @@ class Archive < CentralRecord
     self.kind ||= Capturers::Router.kind_for(url) if url.present?
     self.submission_ref = self.class.submission_ref_from(reference)
     self.reference = {} unless reference.is_a?(Hash)
+  end
+
+  # An archive of a URL that Stash has already gets what the last look said. The capture is a look
+  # of its own, so the next one is a week away.
+  def start_source_checks
+    earlier = self.class.where(normalized_url: normalized_url).recent.first
+    assign_attributes(earlier.source_attributes) if earlier
+    self.source_next_check_at = Time.current + Sources::Check::EVERY
   end
 
   def url_is_public
