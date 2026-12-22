@@ -3,6 +3,8 @@
 #
 #   archive.finished  an archive has all its captures: done, partial or failed
 #   follow.archived   a follow started a new archive
+#   follow.history_rewritten  an archive of a follow finished, and the default branch no longer
+#                     has the commit of the archive before it (Archive::HISTORIES)
 #   follow.stopped    a follow stopped, or its end time passed
 #
 # The events of an archive or a follow go to the patch app that owns it (the client_id), and only
@@ -23,6 +25,11 @@ module Events
 
   def follow_archived(follow, archive)
     record(follow.owner, "follow.archived") { { follow: follow.public_id, archive: archive.public_id } }
+  end
+
+  def follow_history_rewritten(archive)
+    follow = archive.follow
+    record(follow.owner, "follow.history_rewritten") { { follow: follow.public_id, archive: archive.public_id } }
   end
 
   def follow_stopped(follow)

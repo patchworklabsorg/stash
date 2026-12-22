@@ -88,6 +88,36 @@ class EventsTest < ActiveSupport::TestCase
     end
   end
 
+  test "a follow tells its owner once that the history was rewritten, when the archive finishes" do
+    with_event_endpoint do
+      follow, = Follow.start!(url: URL, owner: "krater")
+      archive = running_archive(follow: follow)
+      archive.update!(history: "rewritten", previous_revision: "a" * 40)
+      archive.refresh_status!
+      assert_equal 0, EventDelivery.count
+
+      fail_capture(archive)
+      2.times { archive.refresh_status! }
+
+      assert_equal %w[archive.finished follow.history_rewritten], EventDelivery.pluck(:event).sort
+      assert_equal({ "follow" => follow.public_id, "archive" => archive.public_id },
+        EventDelivery.find_by!(event: "follow.history_rewritten").data)
+    end
+  end
+
+  test "a history that continues, and a rewrite outside a follow, send no rewrite event" do
+    with_event_endpoint do
+      follow, = Follow.start!(url: URL, owner: "krater")
+      [ { follow: follow, history: "continues" }, { history: "rewritten" } ].each do |attributes|
+        archive = running_archive(**attributes)
+        fail_capture(archive)
+        archive.refresh_status!
+      end
+
+      assert_equal %w[archive.finished], EventDelivery.distinct.pluck(:event)
+    end
+  end
+
   test "a follow whose end time passed says ended" do
     with_event_endpoint do
       follow, = Follow.start!(url: URL, owner: "krater")

@@ -13,7 +13,7 @@ class EventDelivery < CentralRecord
   include EncodedIds::UuidIdentifiable
   set_public_id_prefix "evt"
 
-  EVENTS = %w[archive.finished follow.archived follow.stopped].freeze
+  EVENTS = %w[archive.finished follow.archived follow.history_rewritten follow.stopped].freeze
   STATES = %w[pending delivered failed].freeze
   # The wait after each failed try: 9 tries in about 23 hours.
   WAITS = [ 1.minute, 5.minutes, 15.minutes, 1.hour, 2.hours, 4.hours, 8.hours, 8.hours ].freeze

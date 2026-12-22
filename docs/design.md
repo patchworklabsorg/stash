@@ -279,7 +279,7 @@ Every write to the API is idempotent on `(client_id, reference.submission, norma
 
 ## Events to patch apps
 
-Without events, a patch app polls each archive, and it does not learn about a new archive of a follow. `Events` sends `archive.finished`, `follow.archived` and `follow.stopped` to the patch app that owns the archive or the follow (`api.md`, "Events").
+Without events, a patch app polls each archive, and it does not learn about a new archive of a follow. `Events` sends `archive.finished`, `follow.archived`, `follow.history_rewritten` and `follow.stopped` to the patch app that owns the archive or the follow (`api.md`, "Events").
 
 ```mermaid
 sequenceDiagram

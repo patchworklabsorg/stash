@@ -98,7 +98,7 @@ class EventDeliveryJobTest < ActiveJob::TestCase
     job = EventDeliveryJob.new(create_delivery)
     data = job.serialize
 
-    stub_method(GlobalID::Locator, :locate, ->(*) { raise ActiveRecord::ConnectionFailed }) do
+    stub_method(EventDelivery, :find, ->(*) { raise ActiveRecord::ConnectionFailed }) do
       assert_enqueued_jobs(1, only: EventDeliveryJob) { ActiveJob::Base.execute(data) }
     end
   end

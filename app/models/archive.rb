@@ -97,7 +97,7 @@ class Archive < CentralRecord
       self.status = status_from_captures
       self.completed_at = finished? ? Time.current : nil
       save!
-      Events.archive_finished(self) if finished? && !was_finished
+      tell_patch_app if finished? && !was_finished
     end
   rescue ActiveRecord::RecordNotFound
     nil # An admin deleted the archive while a capture ran.
@@ -153,6 +153,12 @@ class Archive < CentralRecord
   end
 
   private
+
+  # The git capture sets `history`, so it is complete when the archive is.
+  def tell_patch_app
+    Events.archive_finished(self)
+    Events.follow_history_rewritten(self) if follow && history_rewritten?
+  end
 
   def status_from_captures
     states = current_captures.where.not(status: "skipped").pluck(:status)
