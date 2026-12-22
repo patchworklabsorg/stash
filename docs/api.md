@@ -314,7 +314,7 @@ Answer with a `2xx` status in less than 10 seconds, and do the slow work after t
 
 | Method | What it keeps |
 |---|---|
-| `page` | the rendered page as MHTML, the same page as one HTML file (`view`, shown in Stash's viewer), a full-page PNG, a print PDF |
+| `page` | the rendered page as MHTML, the same page as one HTML file (`view`, shown in Stash's viewer), a full-page PNG, a print PDF, the visible text (`page.txt`, role `metadata`; left out when the page shows no text) |
 | `github` | the repository record, README, releases, last 100 commits and contributors, from the GitHub API |
 | `git` | a mirror clone as a git bundle, the list of refs, a zip of the files at HEAD (with Git LFS files and submodules filled in) and the list of those files |
 | `document` | the document as served (`.pptx`, `.docx`, `.pdf`, a Google export) and a PDF rendition |

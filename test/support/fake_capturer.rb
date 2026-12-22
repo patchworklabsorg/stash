@@ -19,6 +19,14 @@ module FakeCapturer
     end
   end
 
+  # A page capture that also has the visible text.
+  class PageWithText < Page
+    def call
+      ::File.write(path("page.txt"), "The text of #{url}")
+      super << output("metadata", "page.txt", content_type: "text/plain")
+    end
+  end
+
   # A git capture: one file, and the commit that it holds.
   class Commit < Writes
     def archive_facts = { revision: "b" * 40, history: "continues" }

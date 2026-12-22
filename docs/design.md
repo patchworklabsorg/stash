@@ -104,7 +104,7 @@ Each capturer is one class in `app/services/capturers/`, with one public method 
 
 | Method | Tool | Applies to | Artifacts |
 |---|---|---|---|
-| `page` | headless Chromium (Ferrum), one load | every `http(s)` URL that serves HTML | `original`: MHTML of the rendered page, `view`: the same page as one HTML file for the viewer, `screenshot`: full-page PNG, `rendition`: print PDF |
+| `page` | headless Chromium (Ferrum), one load | every `http(s)` URL that serves HTML | `original`: MHTML of the rendered page, `view`: the same page as one HTML file for the viewer, `screenshot`: full-page PNG, `rendition`: print PDF, `metadata`: the visible text (`page.txt`) |
 | `git` | `git clone --mirror`, `git bundle`, `git archive`, the LFS batch API | GitHub, GitLab, Codeberg, Bitbucket, sr.ht, any `.git` URL | `original`: `.bundle`, `rendition`: `.zip` of the files at HEAD with LFS files and submodules filled in (left out past `CAPTURE_MAX_BYTES` or 200,000 entries, or for an empty repository, which has no bundle either), `metadata`: refs and HEAD, the file list with a line per submodule and for LFS |
 | `github` | GitHub REST API | `github.com/<owner>/<repo>` | `metadata`: repo JSON, releases, last 100 commits, contributors; README as served |
 | `document` | HTTP download, Google export URLs, LibreOffice | Google Docs, Slides, Sheets, Drawings; direct `.pdf`, `.pptx`, `.docx`, `.xlsx`, `.odp`, `.odt`, `.key` and others | `original`: the file as served; `rendition`: PDF |
@@ -273,7 +273,7 @@ An archive that a follow makes drops `reference.submission`, so the idempotency 
 
 A new follow gets `default`, and Krater chooses for each program. An archivist chooses on the timeline page and the archive page; a follow from the "Archive a URL" form gets `default`, or keeps what it has.
 
-**The timeline.** A git capture keeps the commit at HEAD in `archives.revision`. For a repository on GitHub, gitlab.com, Codeberg or gitea.com the timeline links each archive to the host's compare view against the previous archive's commit, so a reviewer sees the commits added between two copies. The timeline shows that a page changed by its archives only, not a diff of it.
+**The timeline.** A git capture keeps the commit at HEAD in `archives.revision`. For a repository on GitHub, gitlab.com, Codeberg or gitea.com the timeline links each archive to the host's compare view against the previous archive's commit, so a reviewer sees the commits added between two copies. For a page, the timeline links each archive to a comparison with the archive before it (see "Comparing two archives of a page").
 
 **A rewritten history.** A team can force-push its default branch between two archives, and then the earlier work was replaced, not built on. After the clone, the git capture takes the commit of the newest earlier archive of the same normalized URL whose git capture was `done` before this one started (`previous_revision`), and runs `git merge-base --is-ancestor` with it and the new commit. `history` is `continues` when the earlier commit is an ancestor. It is `rewritten` when it is not, when the clone does not have it, or when the repository has no commits any more. It is empty when there is no earlier commit, or when git gave no answer (a timeout, a crash, a HEAD that names a missing branch, a shallow repository): Stash does not report a rewrite that git did not confirm. The check ignores `refs/replace/*`, because the clone brings them and an owner could use one to hide a rewrite. It uses the clone, so it works for every git host.
 
@@ -445,6 +445,16 @@ A browser does not render an MHTML served over HTTP, so the `page` capturer also
 The archive page offers "View the archived page", which shows that file in an iframe served from Stash (`ArtifactsController#frame`) with a policy that runs nothing (`SandboxedContent`): `default-src 'none'`, inline styles and data URLs allowed, no network at all, `sandbox` without `allow-same-origin`, so the archived page never touches Stash's origin or cookies, and the site under review never learns that someone opened the copy. Every Stash page carries `frame-src 'self'` (not only the page around the frame, because Turbo keeps the policy of the first page), so the frame cannot navigate away from Stash whatever the rewrite missed. A font or an image the capture did not keep falls back; the screenshot shows the page as it looked. A page that draws itself with JavaScript shows the DOM as captured. There is no view for an MHTML over 50 MB; the MHTML, PNG and PDF stand on their own, and a view that cannot be made is logged and skipped. The MHTML, PNG and PDF stay as the simple copies that need no software.
 
 The next step is replay the way the Internet Archive does it: capture into WACZ with Browsertrix Crawler (in the image, or a sidecar container on hank), store the WACZ as an artifact served with range requests, and embed ReplayWeb.page with its service worker on the Stash origin, so the captured page runs its own JavaScript against the recorded responses and links stay inside the archive. Decided 2026-11-08; it follows the Krater error loop.
+
+## Comparing two archives of a page
+
+After the walk down the page, the `page` capturer stores the visible text as `page.txt` (role `metadata`, at most 2,000,000 characters): `innerText` of the body, then the text of the open shadow trees, which `innerText` leaves out. Text in frames is not in it. A page that shows no text gets no `page.txt`.
+
+`/archives/<id>/compare?with=<id>` shows two archives of one URL, the older one on the left: the two screenshots in one scroll box, and a diff of the two texts (`PageComparison`). It reads the current `page` capture of each archive. Two archives of different URLs are a 404.
+
+`TextDiff` ignores blank lines and runs of spaces, and cuts a long paragraph into its sentences, so a small edit does not mark the whole paragraph. It runs `diff` through `Capturers::Subprocess` with a timeout. The texts come from a page that someone else controls, and a diff in Ruby has a bad worst case that such a page can cause; `diff` finds a good result fast, and the timeout stops it if not. The page shows the first 1,000 lines of the diff. The text is always escaped. An archive from before `page.txt` shows the screenshots only.
+
+An image diff of the screenshots is not made.
 
 ## Later
 

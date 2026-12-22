@@ -2,7 +2,8 @@ require "base64"
 
 module Capturers
   # A rendered web page in headless Chromium, through Ferrum: the MHTML of the page as loaded
-  # (original), a full-page PNG (screenshot) and a print PDF (rendition). One browser, one load.
+  # (original), a full-page PNG (screenshot), a print PDF (rendition) and the visible text
+  # (metadata). One browser, one load.
   #
   # The browser runs with no sandbox inside the container (Docker gives the isolation), with a
   # fixed viewport, and with JavaScript on, because most pages are empty without it. It never
@@ -35,6 +36,8 @@ module Capturers
       begin
         attempts += 1
         log("Chromium: loading #{url}#{" (second try)" if attempts > 1}")
+        # Text from a first try would not belong to the files of the second one.
+        FileUtils.rm_f(path("page.txt"))
         with_browser { |browser| capture_in(browser) }
       rescue Ferrum::Error => e
         # A heavy page can take the browser or its renderer down once. One more try, in a new
@@ -49,6 +52,7 @@ module Capturers
         output("rendition", "page.pdf", content_type: "application/pdf")
       ]
       outputs.insert(1, output("view", "page.html", content_type: "text/html")) if ::File.exist?(path("page.html"))
+      outputs << output("metadata", "page.txt", content_type: "text/plain") if ::File.exist?(path("page.txt"))
       outputs
     rescue Ferrum::Error => e
       raise ToolFailed, "Chromium: #{e.class}: #{e.message.to_s.first(300)}"
@@ -63,6 +67,8 @@ module Capturers
     VIEW_MAX_MHTML_BYTES = 50.megabytes
     # The largest canvas drawing kept; a page can make toDataURL answer anything.
     VIEW_CANVAS_BYTES = 5.megabytes
+    # The most characters of visible text kept in page.txt.
+    TEXT_LIMIT = 2_000_000
     VIEW_TYPES = %r{\A(font/|image/|application/(x-)?font|application/vnd\.ms-fontobject)}
 
     private
@@ -79,6 +85,8 @@ module Capturers
       self.class.sleep_for(SETTLE)
       freeze(page)
 
+      log("saving the text (#{elapsed}s)")
+      write_text(page)
       log("saving the MHTML (#{elapsed}s)")
       page.mhtml(path: path("page.mhtml"))
       log("saving the screenshot (#{elapsed}s)")
@@ -196,6 +204,48 @@ module Capturers
       result = page.command("Page.captureScreenshot", format: "png", captureBeyondViewport: true,
         clip: { x: 0, y: 0, width: VIEWPORT.first, height: clip_height, scale: 1 })
       ::File.binwrite(path("page.png"), Base64.decode64(result.fetch("data")))
+    end
+
+    # The text a reader sees, after the walk. `innerText` leaves out hidden elements, and also the
+    # shadow trees of web components, so the open ones are read after it. Frames are not read.
+    VISIBLE_TEXT = <<~JS.freeze
+      (() => {
+        const parts = [];
+        let room = #{TEXT_LIMIT};
+        const add = (text) => {
+          if (typeof text !== "string" || room <= 0) return;
+          parts.push(text.slice(0, room));
+          room -= text.length;
+        };
+        const walk = (root) => {
+          for (const element of root.querySelectorAll("*")) {
+            if (!element.shadowRoot) continue;
+            if (!element.getClientRects().length && getComputedStyle(element).display !== "contents") continue;
+            for (const child of element.shadowRoot.childNodes) {
+              if (child.nodeType === Node.TEXT_NODE) add(child.data);
+              if (child.nodeType !== Node.ELEMENT_NODE || /^(style|script|template|slot)$/.test(child.localName)) continue;
+              if (getComputedStyle(child).display !== "none") add(child.innerText);
+            }
+            walk(element.shadowRoot);
+          }
+        };
+        add(document.body && document.body.innerText);
+        walk(document);
+        return parts.join("\\n");
+      })()
+    JS
+
+    # A page with no text (a canvas, an image) gets no page.txt. A failure costs this file only.
+    def write_text(page)
+      text = PageText.clean(page.evaluate(VISIBLE_TEXT)).first(TEXT_LIMIT)
+      return log("no text: the page shows none") if text.empty?
+
+      ::File.write(path("page.txt"), text)
+      log("text: #{text.length} characters")
+    rescue Ferrum::Error => e
+      raise if crashed?(e)
+
+      log("no text: #{e.message.to_s.first(120)}")
     end
 
     # The copy a browser can show (Capturers::Mhtml): the MHTML as one HTML file, with the

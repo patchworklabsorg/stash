@@ -23,7 +23,7 @@ class Capturers::PageTest < ActiveSupport::TestCase
 
   class FakePage
     attr_reader :events, :files, :network
-    attr_accessor :scroll_y
+    attr_accessor :scroll_y, :text
 
     def initialize(height:, idle: true, frames: 1)
       @height = height
@@ -47,6 +47,7 @@ class Capturers::PageTest < ActiveSupport::TestCase
       @events << [ :evaluate, script ]
       case script
       when /scrollHeight/ then @height
+      when /innerText/ then @text
       when /fonts.status/ then "loaded"
       when /scrollY/ then @scroll_y || scrolls.last
       else true
@@ -171,6 +172,37 @@ class Capturers::PageTest < ActiveSupport::TestCase
     assert_equal %w[page.mhtml page.png page.pdf], outputs.map { |o| File.basename(o.path) }
     assert_equal "png", File.read(File.join(@workdir, "page.png"))
     assert_equal({ x: 0, y: 0, width: 1440, height: 900, scale: 1 }, FakePage.new(height: 900).then { |p| run_capture(p); p.screenshot_clip })
+  end
+
+  test "stores the visible text after the walk as a metadata file" do
+    page = FakePage.new(height: 1800)
+    page.text = "A story\r\n\u0000It begins.\n"
+    outputs = run_capture(page)
+
+    text = outputs.last
+    assert_equal [ "metadata", "page.txt", "text/plain" ], [ text.role, text.filename, text.content_type ]
+    assert_equal "A story\nIt begins.", File.read(text.path)
+    read = page.events.index { |event| event[0] == :evaluate && event[1].include?("innerText") }
+    assert_operator page.events.rindex { |event| event[0] == :scroll }, :<, read
+  end
+
+  test "a page with no text, or one that answers something else, gets no text file" do
+    [ " \n", nil, { "a" => 1 } ].each do |answer|
+      page = FakePage.new(height: 900)
+      page.text = answer
+      assert_equal %w[original screenshot rendition], run_capture(page).map(&:role)
+    end
+    assert_includes @capture.log, "no text: the page shows none"
+  end
+
+  test "text that cannot be read costs the text file and nothing else" do
+    page = FakePage.new(height: 900)
+    page.define_singleton_method(:evaluate) do |script, **|
+      raise Ferrum::BrowserError.new({ "message" => "no" }) if script.include?("innerText")
+
+      super(script)
+    end
+    assert_equal %w[original screenshot rendition], run_capture(page).map(&:role)
   end
 
   test "tries once more in a new browser when the first one dies" do

@@ -75,13 +75,14 @@
             <th>Status</th>
             <th>Commit</th>
             <th>From</th>
+            <th>Page</th>
           </tr>
         </thead>
 
         <tbody>
           <% if @archives.empty? %>
             <tr>
-              <td colspan="4" class="text-ink-soft">
+              <td colspan="5" class="text-ink-soft">
                 No archive yet. The follow makes its first one at its next look.
               </td>
             </tr>
@@ -136,6 +137,12 @@
               </td>
 
               <td class="text-ink-soft"><%= archive_source(archive) %></td>
+
+              <td>
+                <% if (before = @page_before[archive.id]) %>
+                  <%= link_to "Compare with the one before", compare_archive_path(archive, with: before), class: "link" %>
+                <% end %>
+              </td>
             </tr>
           <% end %>
         </tbody>

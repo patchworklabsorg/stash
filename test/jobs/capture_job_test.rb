@@ -60,6 +60,14 @@ class CaptureJobTest < ActiveJob::TestCase
     assert_equal "done", file.reload.status
   end
 
+  test "stores the visible text of a page as metadata" do
+    with_capturer(FakeCapturer::PageWithText) { CaptureJob.perform_now(@capture) }
+
+    artifact = @capture.artifacts.find_by!(filename: "page.txt")
+    assert_equal "metadata", artifact.role
+    assert_equal "The text of https://example.org/project", artifact.file.download
+  end
+
   test "a Skip makes the capture skipped" do
     with_capturer(FakeCapturer::Skips) { CaptureJob.perform_now(@capture) }
 

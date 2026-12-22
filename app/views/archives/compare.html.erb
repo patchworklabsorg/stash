@@ -1,0 +1,86 @@
+<% content_for :title, "Compare · #{@archive.host}" %>
+<% sides = [ @comparison.older, @comparison.newer ] %>
+
+<div class="page page-wide space-y-6">
+  <p class="text-sm">
+    <%= link_to timeline_archives_path(url: @archive.url), class: "link-quiet inline-flex items-center gap-1" do %>
+      <%= icon(:arrow_left) %>Timeline
+    <% end %>
+  </p>
+
+  <header class="page-header">
+    <div class="min-w-0">
+      <h1 class="page-title break-all text-xl"><%= @archive.url %></h1>
+      <p class="page-lede">Two archives of this page, the older one on the left.</p>
+    </div>
+  </header>
+
+  <section class="card">
+    <div class="card-header">
+      <h2 class="card-title">Screenshots</h2>
+    </div>
+
+    <%# One scroll box for both, so the two pages stay side by side. %>
+    <div class="max-h-[80vh] overflow-y-auto" tabindex="0" role="group" aria-label="Screenshots">
+      <div class="grid grid-cols-2 gap-x-4 px-4 pb-4">
+        <% sides.each do |side| %>
+          <div class="min-w-0">
+            <p class="sticky top-0 bg-paper py-2 text-sm font-medium">
+              <%= link_to side.archive, class: "link" do %>
+                <%= time_tag side.archive.created_at, side.archive.created_at.utc.strftime("%Y-%m-%d %H:%M UTC") %>
+              <% end %>
+            </p>
+
+            <% if side.screenshot %>
+              <%= link_to artifact_path(side.screenshot), class: "block" do %>
+                <%= image_tag artifact_path(side.screenshot), alt: "Screenshot from #{side.archive.created_at.utc.strftime("%Y-%m-%d %H:%M UTC")}", class: "w-full border border-hairline" %>
+              <% end %>
+            <% else %>
+              <p class="text-sm text-ink-soft">This archive has no screenshot.</p>
+            <% end %>
+          </div>
+        <% end %>
+      </div>
+    </div>
+  </section>
+
+  <section class="card">
+    <div class="card-header">
+      <div>
+        <h2 class="card-title">Text</h2>
+        <p class="card-lede">Lines removed since the older archive, and lines added in the newer one.</p>
+      </div>
+    </div>
+
+    <div class="card-body space-y-4">
+      <% if @comparison.without_text.any? %>
+        <% @comparison.without_text.each do |side| %>
+          <p class="text-sm text-ink-soft">
+            The archive from <%= side.archive.created_at.utc.strftime("%Y-%m-%d %H:%M UTC") %> has no stored text, so
+            there is nothing to compare. The page shows no text, or Stash archived it before it kept the text.
+          </p>
+        <% end %>
+      <% elsif @comparison.diff_failed? %>
+        <p class="text-sm text-ink-soft">
+          Stash could not compare the two texts. Download <code>page.txt</code> from each archive.
+        </p>
+      <% elsif @comparison.diff.same? %>
+        <p class="text-sm text-ink-soft">The text is the same in both archives.</p>
+      <% else %>
+        <div class="overflow-hidden rounded-[var(--radius-control)] border border-hairline font-mono text-xs leading-relaxed">
+          <%# The text is archived content, so it is hostile. ERB escapes it: never mark it as safe. %>
+          <% @comparison.diff.rows.each do |row| %>
+            <%= render "diff_row", row: row %>
+          <% end %>
+        </div>
+
+        <% if @comparison.diff.truncated? %>
+          <p class="text-sm text-ink-soft">
+            Only the first <%= number_with_delimiter TextDiff::MAX_ROWS %> lines of the difference are here. Download
+            <code>page.txt</code> from each archive for the rest.
+          </p>
+        <% end %>
+      <% end %>
+    </div>
+  </section>
+</div>
