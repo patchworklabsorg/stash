@@ -133,6 +133,26 @@ class Follows::FingerprintTest < ActiveSupport::TestCase
     end
   end
 
+  test "watch all accepts pwlbot's invitation to a private GitHub repository, and asks once more" do
+    accepted = []
+    accept = ->(*repo) { accepted << repo }
+    url = "https://github.com/someone/project"
+    not_found = [ 128, "remote: Repository not found.\nfatal: repository not found" ]
+
+    stub_method(Github::Invitations, :accept, accept) do
+      assert fingerprint(url, watch: "all") { accepted.empty? ? not_found : [ 0, "#{SHA}\tHEAD\n" ] }
+      assert_equal [ %w[someone project] ], accepted
+      @calls.clear
+      assert_nil fingerprint(url, watch: "all") { not_found }
+      assert_equal 2, @calls.size
+    end
+    stub_method(Github::Invitations, :accept, false) do
+      @calls.clear
+      assert_nil fingerprint(url, watch: "all") { not_found }
+      assert_equal 1, @calls.size
+    end
+  end
+
   test "a page has no fingerprint, and git is not asked" do
     assert_nil fingerprint("https://example.org/demo") { flunk }
   end

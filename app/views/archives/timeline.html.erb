@@ -76,7 +76,7 @@
           <% if Capturers::Router.kind_for(@url) == "repo" %>
             <div class="field-group">
               <%= form.label :watch, "Archive again when", class: "field-label" %>
-              <%= form.select :watch, [ [ "the default branch changes", "default" ], [ "any branch or tag changes", "all" ] ], {}, class: "field" %>
+              <%= form.select :watch, options_for_select([ [ "the default branch changes", "default" ], [ "any branch or tag changes", "all" ] ], @follows.find { |f| f.owner == Follow::STASH_OWNER }&.watch), {}, class: "field" %>
             </div>
           <% end %>
 

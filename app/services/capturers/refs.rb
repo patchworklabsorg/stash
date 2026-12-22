@@ -6,7 +6,8 @@ module Capturers
   # Follows::Fingerprint takes a digest of them, and the timeline compares two of them.
   #
   # Only branches and tags count. Pull requests (refs/pull/*) and every other kind of ref stay
-  # out, and so do the branches in IGNORED_BRANCHES, which a bot or a build writes.
+  # out, and so do the branches in IGNORED_BRANCHES, which a bot or a build writes. A default branch
+  # with such a name counts: refs.txt names it, and ls-remote gives its commit as HEAD.
   class Refs
     # "*" matches any text, "/" too.
     IGNORED_BRANCHES = %w[gh-pages dependabot/* renovate/*].freeze
@@ -26,13 +27,14 @@ module Capturers
 
     def self.parse(text)
       head = nil
+      default = text[%r{^HEAD -> refs/heads/(.+)$}, 1]
       branches = {}
       tags = {}
       text.each_line(chomp: true) do |line|
         sha, head_ref, kind, name = line.match(LINE)&.captures
         if sha.nil? then next
         elsif head_ref then head = sha
-        elsif kind == "heads" then branches[name] = sha unless ignored?(name)
+        elsif kind == "heads" then branches[name] = sha unless name != default && ignored?(name)
         # ls-remote adds a "<tag>^{}" line with the commit behind the tag object.
         elsif !name.end_with?("^{}") then tags[name] = sha
         end

@@ -21,7 +21,7 @@ module Follows
 
     def self.for(follow)
       if follow.watch_all?
-        of_refs(remote(follow, &:refs)) if Capturers::Router.kind_for(follow.url) == "repo"
+        of_refs(remote(follow) { |git| refs(git, follow) }) if Capturers::Router.kind_for(follow.url) == "repo"
       elsif (owner_repo = follow.github_repo)
         of_revision(github_head(*owner_repo))
       elsif Capturers::Router.kind_for(follow.url) == "repo"
@@ -46,6 +46,17 @@ module Follows
     rescue Capturers::Error, SystemCallError, IOError => e
       Rails.logger.info("Follow: no fingerprint for #{follow.public_id}: #{e.class}")
       nil
+    end
+
+    # GitHub says "Repository not found" for a private repository that pwlbot was invited to but
+    # has not accepted yet, so it accepts and asks once more, the same as #github_head.
+    def self.refs(git, follow, accepted: false)
+      git.refs
+    rescue Capturers::ToolFailed => e
+      raise if accepted || !follow.github_repo || !e.tool_output.to_s.scrub.match?(/Repository not found/i) ||
+        !::Github::Invitations.accept(*follow.github_repo)
+
+      refs(git, follow, accepted: true)
     end
 
     def self.github_head(owner, repo, accepted: false)

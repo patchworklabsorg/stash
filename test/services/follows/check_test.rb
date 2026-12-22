@@ -101,6 +101,16 @@ class Follows::CheckTest < ActiveSupport::TestCase
     assert Follows::Check.call(follow, fingerprint: "refs:2")
   end
 
+  test "with watch all, a deleted last archive is made again" do
+    follow = follow_for("https://gitlab.com/group/project", watch: "all", fingerprint: "refs:1")
+    add_archive(follow, at: 2.days.ago)
+    add_archive(follow, at: 1.day.ago).destroy!
+
+    assert Follows::Check.call(follow.reload, fingerprint: "refs:1")
+    follow.last_archive.update!(status: "done", revision: OLD)
+    assert_nil Follows::Check.call(follow, fingerprint: "refs:1")
+  end
+
   test "a follow that turns to watch all gets a new archive once" do
     follow = follow_for(REPO, fingerprint: "git:#{OLD}")
     add_archive(follow)

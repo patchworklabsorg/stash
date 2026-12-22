@@ -85,9 +85,10 @@ module Follows
     end
 
     # What the source looked like at the last archive: the commit it holds, or what the follow saw.
-    # The commit does not say where the other branches and the tags were.
+    # The commit does not say where the other branches and the tags were, so with watch "all" only
+    # the follow knows, and nothing does once an admin deleted that archive.
     def known_fingerprint(last)
-      return follow.fingerprint if follow.watch_all?
+      return (follow.fingerprint if follow.last_archive) if follow.watch_all?
 
       Fingerprint.of_revision(last.revision) || follow.fingerprint
     end

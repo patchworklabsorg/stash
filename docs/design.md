@@ -226,7 +226,7 @@ An archive that a follow makes drops `reference.submission`, so the idempotency 
 
 - One `git ls-remote` reads them, for GitHub too. For a github.com URL that call carries pwlbot's token (`Capturers::GithubToken`), in the environment of git only.
 - Pull requests (`refs/pull/*`) and the branches `gh-pages`, `dependabot/*` and `renovate/*` stay out (`Capturers::Refs`). A default branch with one of these names still counts, through HEAD.
-- Stash keeps 64 KB of the output, about 900 refs. A longer answer gives no fingerprint, never one of a part of the refs, so such a repository gets one archive a day.
+- Stash keeps 64 KB of the output, about 900 refs (a tag with a message counts as two, and the branches left out count too). A longer answer gives no fingerprint, never one of a part of the refs, so such a repository gets one archive a day.
 - The fingerprint is compared with the one of the follow's last archive, because `archives.revision` has the commit of one branch only. A push between the look and the clone makes one archive more at the next look. A change of `watch` makes one new archive at the next look when it turns to `all`.
 
 A new follow gets `default`, and Krater chooses for each program. An archivist chooses on the timeline page.

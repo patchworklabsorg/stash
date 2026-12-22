@@ -30,6 +30,17 @@ class FollowsJobTest < ActiveJob::TestCase
     assert_equal 1, good.reload.archives_count
   end
 
+  test "a follow whose watch changed while its fingerprint was read stays due" do
+    follow, = Follow.start!(url: "https://gitlab.com/group/project", owner: "krater", watch: "all")
+    follow.update!(next_check_at: 1.minute.ago)
+    renew = ->(_follow) { Follow.where(id: follow.id).update_all(watch: "default") && "refs:1" }
+
+    stub_method(Follows::Fingerprint, :for, renew) { FollowsJob.perform_now }
+
+    assert_equal 0, follow.reload.archives_count
+    assert_includes Follow.due, follow
+  end
+
   test "a run starts no new look after its time budget, and the follows that are left stay due" do
     first, = Follow.start!(url: "https://example.org/first", owner: "krater")
     second, = Follow.start!(url: "https://example.org/second", owner: "krater")

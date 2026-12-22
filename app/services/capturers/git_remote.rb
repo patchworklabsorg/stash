@@ -83,7 +83,7 @@ module Capturers
     end
 
     # The branches and tags (Refs) from one call, or nil when the answer passes
-    # Subprocess::OUTPUT_CAP (about 900 refs): a part of the refs must not look like all of them.
+    # Subprocess::OUTPUT_CAP (about 900 refs; a tag with a message counts as two): a part of the refs must not look like all of them.
     # A repository on github.com is read with pwlbot's token (GithubToken), so a private one works
     # too. Raises Capturers::Error when the host gives no answer.
     def refs

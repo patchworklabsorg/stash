@@ -81,6 +81,10 @@ class FollowsControllerTest < ActionDispatch::IntegrationTest
     assert_equal "all", Follow.sole.watch
     follow_redirect!
     assert_includes response.body, "watches every branch and tag"
+
+    Follow.sole.stop!("ended")
+    get timeline_archives_path(url: URL)
+    assert_select "select[name=watch] option[selected]", text: "any branch or tag changes"
   end
 
   test "a URL with no archive has no timeline" do
