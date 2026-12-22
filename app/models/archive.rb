@@ -154,10 +154,15 @@ class Archive < CentralRecord
 
   private
 
-  # The git capture sets `history`, so it is complete when the archive is.
+  # Once for each run that finishes. The git capture sets `history`, so it is complete when the
+  # archive is. A rerun of other captures leaves `history` as it was, and that is no new rewrite.
   def tell_patch_app
     Events.archive_finished(self)
-    Events.follow_history_rewritten(self) if follow && history_rewritten?
+    Events.follow_history_rewritten(self) if follow && history_rewritten? && git_done_in_last_run?
+  end
+
+  def git_done_in_last_run?
+    captures.exists?(attempt: captures.maximum(:attempt), method_name: "git", status: "done")
   end
 
   def status_from_captures

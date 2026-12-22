@@ -254,9 +254,9 @@ The body holds ids and states only. Read the rest with `GET /api/v1/archives/<id
 
 | `type` | When | `data` |
 |---|---|---|
-| `archive.finished` | an archive of the app has all its captures, a follow's archive too. An archive that runs again and finishes again sends a new event | `archive`, `status` (`done`, `partial`, `failed`), `problem` (the `code` of the archive's `problem`, or `null`), `follow` (the follow that made it, or `null`) |
+| `archive.finished` | an archive of the app has all its captures, a follow's archive too. An archive that runs again sends a new event each time it finishes, with the same `archive` id | `archive`, `status` (`done`, `partial`, `failed`), `problem` (the `code` of the archive's `problem`, or `null`), `follow` (the follow that made it, or `null`) |
 | `follow.archived` | a follow of the app started a new archive. `archive.finished` comes when that archive has its captures | `follow`, `archive` |
-| `follow.history_rewritten` | an archive of a follow of the app finished, and its `history` is `rewritten`: the default branch no longer has the commit of the archive before it. It comes with `archive.finished`. `GET` the archive for `previous_revision` | `follow`, `archive` |
+| `follow.history_rewritten` | an archive of a follow of the app finished, and its `history` is `rewritten`: the default branch no longer has the commit of the archive before it. It comes with `archive.finished`, once for each run whose git capture found the rewrite. `GET` the archive for `previous_revision` | `follow`, `archive` |
 | `follow.stopped` | a follow of the app stopped: the app stopped it, an admin did, its end time passed, or it reached the archive limit | `follow`, `state` (`stopped`, `ended`), `stop_reason` (`requested`, `ended`, `archive_limit`) |
 
 Events go only to the app whose `client_id` made the archive or the follow. Ignore a `type` that you do not know: more can come.

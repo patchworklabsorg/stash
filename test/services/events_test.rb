@@ -56,12 +56,16 @@ class EventsTest < ActiveSupport::TestCase
       archive = running_archive
       fail_capture(archive)
       archive.refresh_status!
-      archive.captures.destroy_all
-      archive.update!(status: "queued", completed_at: nil)
-      archive.captures.create!(method_name: "page", status: "done")
+      run = archive.start_rerun!(failed_only: true)
+      git = archive.captures.create!(method_name: "git", status: "running", position: 1, attempt: run[:attempt])
+      archive.refresh_status!
+      assert_equal 1, EventDelivery.count
+      git.update!(status: "done")
       archive.refresh_status!
 
       assert_equal 2, EventDelivery.count
+      # The status and the problem of the newest attempt, not of the failed one before it.
+      assert_equal [ "done", nil ], EventDelivery.order(:created_at).last.data.values_at("status", "problem")
     end
   end
 
@@ -88,33 +92,46 @@ class EventsTest < ActiveSupport::TestCase
     end
   end
 
+  # An archive of a follow whose git capture found a rewrite, and whose page capture failed.
+  def rewritten_archive(follow, history: "rewritten")
+    archive = create_archive(url: URL, client_id: "krater", follow: follow)
+    archive.captures.create!(method_name: "git", status: "done", position: 0)
+    archive.captures.create!(method_name: "page", status: "running", position: 1)
+    archive.update!(history: history, previous_revision: "a" * 40)
+    archive.refresh_status!
+    archive
+  end
+
   test "a follow tells its owner once that the history was rewritten, when the archive finishes" do
     with_event_endpoint do
       follow, = Follow.start!(url: URL, owner: "krater")
-      archive = running_archive(follow: follow)
-      archive.update!(history: "rewritten", previous_revision: "a" * 40)
-      archive.refresh_status!
+      archive = rewritten_archive(follow)
       assert_equal 0, EventDelivery.count
 
-      fail_capture(archive)
+      archive.captures.find_by!(method_name: "page").update!(status: "failed", error_code: "timeout")
       2.times { archive.refresh_status! }
 
       assert_equal %w[archive.finished follow.history_rewritten], EventDelivery.pluck(:event).sort
       assert_equal({ "follow" => follow.public_id, "archive" => archive.public_id },
         EventDelivery.find_by!(event: "follow.history_rewritten").data)
+
+      # A rerun of the failed page capture finds no new rewrite.
+      run = archive.start_rerun!(failed_only: true)
+      archive.captures.create!(method_name: "page", status: "done", position: 1, attempt: run[:attempt])
+      archive.refresh_status!
+      assert_equal %w[archive.finished archive.finished follow.history_rewritten], EventDelivery.pluck(:event).sort
     end
   end
 
   test "a history that continues, and a rewrite outside a follow, send no rewrite event" do
     with_event_endpoint do
       follow, = Follow.start!(url: URL, owner: "krater")
-      [ { follow: follow, history: "continues" }, { history: "rewritten" } ].each do |attributes|
-        archive = running_archive(**attributes)
-        fail_capture(archive)
+      [ rewritten_archive(follow, history: "continues"), rewritten_archive(nil) ].each do |archive|
+        archive.captures.find_by!(method_name: "page").update!(status: "done")
         archive.refresh_status!
       end
 
-      assert_equal %w[archive.finished], EventDelivery.distinct.pluck(:event)
+      assert_equal %w[archive.finished archive.finished], EventDelivery.pluck(:event)
     end
   end
 
