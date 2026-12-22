@@ -168,8 +168,8 @@ Newest first, 50 on a page. `total` counts every match, and `page` (from 1) gets
 | `status` | `queued`, `running`, `done`, `partial` or `failed` |
 | `error_code` | the `code` of the archive's `problem` (the table above) |
 | `host` | a host name. `youtube.com` and `www.youtube.com` find the same archives; other subdomains do not match |
-| `app` | the `client_id` of the patch app that sent the URL, or `person` for the archives that no app sent |
-| `via` | `follow` for the archives that a follow made, `request` for the others |
+| `app` | the `client_id` of the patch app. An archive that a person added to a project of the app has it too |
+| `via` | what made the archive: `request` (a patch app sent it), `person` (on a Stash page) or `follow` |
 | `from`, `to` | the creation time. A date (`2026-12-14`) is a whole day in UTC, and both ends are included. An ISO 8601 time with an offset (`2026-12-14T08:00:00Z`) is exact |
 | `reference[project]`, `reference[patch]` | the value in the archive's `reference`, in full |
 

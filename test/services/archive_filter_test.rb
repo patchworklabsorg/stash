@@ -70,21 +70,23 @@ class ArchiveFilterTest < ActiveSupport::TestCase
     assert_filters({ host: "www.youtube.com" }, plain, www)
   end
 
-  test "filters by app or by a person" do
+  test "filters by app" do
     app = create_archive(url: "https://example.org/a", client_id: "app-one")
-    person = create_archive(url: "https://example.org/b", requested_by_sub: "PWLARCHIV001")
+    create_archive(url: "https://example.org/b", client_id: "app-two")
+    create_archive(url: "https://example.org/c", requested_by_sub: "PWLARCHIV001")
 
     assert_filters({ app: "app-one" }, app)
-    assert_filters({ app: "person" }, person)
   end
 
-  test "filters by follow or request" do
+  test "filters by what made the archive, with the same words as archive_source" do
     follow, = Follow.start!(url: "https://example.org/a", owner: "app-one")
-    from_follow = create_archive(url: "https://example.org/a", follow: follow)
-    request = create_archive(url: "https://example.org/b")
+    [ nil, follow ].product([ nil, "PWLARCHIV001" ], [ nil, "app-one" ]).each_with_index do |(from, sub, app), i|
+      create_archive(url: "https://example.org/#{i}", follow: from, requested_by_sub: sub, client_id: app)
+    end
 
-    assert_filters({ via: "follow" }, from_follow)
-    assert_filters({ via: "request" }, request)
+    sources = Archive.all.group_by { |archive| ApplicationController.helpers.archive_source(archive) }
+    assert_equal %w[follow person request], sources.keys.sort
+    sources.each { |source, archives| assert_filters({ via: source }, *archives) }
   end
 
   test "filters by whole UTC days, both ends included, or by an exact time" do
@@ -106,6 +108,9 @@ class ArchiveFilterTest < ActiveSupport::TestCase
     assert_filters({ reference: { project: "prj_1" } }, one)
     assert_filters({ reference: { patch: "ganymede" } }, one, two)
     assert_filters({ reference: { project: "7" } }, number)
+
+    long = create_archive(url: "https://example.org/d", reference: { "project" => "p" * 201 })
+    assert_filters({ reference: { project: "p" * 201 } }, long)
   end
 
   test "filters apply together, and with the search term" do
