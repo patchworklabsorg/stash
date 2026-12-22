@@ -1,0 +1,106 @@
+<%#
+  The ⌘K command bar, once on each signed-in page. ⌘K, Ctrl+K or an element with
+  data-command-bar-trigger opens it. The items are links that the shelf and the pages have too, for
+  the roles of this person. Permanent, so the page refresh of a running archive does not close it. The
+  roles are in the id, so a person with other roles gets a new bar.
+%>
+
+<%
+  pages = [["Archives", archives_path, :archive, "list home"]]
+  if policy(Archive).create?
+    pages << ["Archive a URL", new_archive_path, :plus, "add new save paste"]
+    pages << ["Save from the browser", help_path, :circle_question_mark, "help bookmarklet"]
+  end
+  if current_user.admin?
+    pages += [
+      ["Status", status_report_path, :layout_dashboard, "admin storage failures stuck"],
+      ["Audit log", audit_events_path, :terminal, "admin deleted"],
+      ["Events", event_deliveries_path, :webhook, "admin deliveries apps"],
+      ["Jobs", good_job_path, :activity, "admin queue"]
+    ]
+  end
+
+  item = { type: "button", class: "cmdk-item", role: "option" }
+  actions = { action: "click->command-bar#choose mousemove->command-bar#hover" }
+%>
+
+<div
+  id="command_bar_<%= current_user.roles.sort.join("_") %>"
+  data-turbo-permanent
+  data-controller="command-bar"
+  data-action="keydown@window->command-bar#keydown click@window->command-bar#trigger turbo:before-render@document->command-bar#leave"
+>
+  <dialog
+    class="cmdk"
+    aria-label="Search and commands"
+    data-command-bar-target="dialog"
+    data-action="click->command-bar#backdrop"
+  >
+    <div class="cmdk-input-row">
+      <%= icon(:search, size: 18) %>
+
+      <input
+        type="text"
+        class="cmdk-input"
+        placeholder="Search or jump to…"
+        autocomplete="off"
+        spellcheck="false"
+        role="combobox"
+        aria-label="Search or jump to"
+        aria-expanded="true"
+        aria-autocomplete="list"
+        aria-controls="command_bar_list"
+        data-command-bar-target="input"
+        data-action="input->command-bar#filter keydown->command-bar#navigate"
+      >
+
+      <span class="kbd">esc</span>
+    </div>
+
+    <div class="cmdk-list" id="command_bar_list" role="listbox" aria-label="Results" data-command-bar-target="list">
+      <div class="cmdk-section" data-command-bar-target="recent" hidden>
+        <div class="cmdk-section-title">Recent</div>
+      </div>
+
+      <div class="cmdk-section">
+        <div class="cmdk-section-title">Pages</div>
+
+        <% pages.each do |label, href, glyph, keywords| %>
+          <%= tag.button(**item, data: { href:, keywords:, page: true, **actions }) do %>
+            <%= icon(glyph) %><span class="cmdk-item-label"><%= label %></span>
+          <% end %>
+        <% end %>
+      </div>
+
+      <div class="cmdk-section">
+        <div class="cmdk-section-title">Actions</div>
+
+        <%= tag.button(**item, data: { command: "theme", keywords: "dark light mode", **actions }) do %>
+          <%= icon(:moon) %><span class="cmdk-item-label">Theme: device, light or dark</span>
+        <% end %>
+
+        <%= tag.button(**item, data: { command: "signout", keywords: "log out logout signout exit", **actions }) do %>
+          <%= icon(:log_out) %><span class="cmdk-item-label">Sign out</span>
+        <% end %>
+      </div>
+
+      <%# Last, so that Enter picks a page or the theme first when one matches. %>
+      <div class="cmdk-section">
+        <%= tag.button(**item, hidden: true, data: { href: archives_path, command: "search", command_bar_target: "search", **actions }) do %>
+          <%= icon(:search) %><span class="cmdk-item-label">
+            Search the archives for
+            <span data-query></span>
+          </span>
+        <% end %>
+      </div>
+
+      <p class="cmdk-empty" data-command-bar-target="empty" hidden>Nothing matches.</p>
+    </div>
+
+    <div class="cmdk-foot" aria-hidden="true">
+      <span><span class="kbd">↑</span><span class="kbd">↓</span> move</span>
+      <span><span class="kbd">↵</span> open</span>
+      <span><span class="kbd">esc</span> close</span>
+    </div>
+  </dialog>
+</div>

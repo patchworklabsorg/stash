@@ -33,6 +33,8 @@
       </footer>
     </div>
 
+    <%= render "shared/command_bar" if signed_in? %>
+
     <div id="flash"><%= render "shared/flash" %></div>
   </body>
 </html>

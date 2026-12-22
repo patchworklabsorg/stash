@@ -883,8 +883,8 @@
     .shelf-end { flex-direction: column; gap: 0.25rem; margin: auto 0 0; }
   }
 
-  /* The person: the button on the shelf, and the panel that it opens (a popover) */
-  .account-button {
+  /* The buttons of the shelf. The account button opens the account panel, a popover. */
+  .account-button, .cmdk-trigger {
     display: inline-grid;
     place-items: center;
     width: 2.5rem;
@@ -893,7 +893,7 @@
     color: var(--color-on-shelf-soft);
     cursor: pointer;
   }
-  .account-button:hover { background-color: var(--color-shelf-raised); color: var(--color-on-shelf); }
+  .account-button:hover, .cmdk-trigger:hover { background-color: var(--color-shelf-raised); color: var(--color-on-shelf); }
   .account {
     position: fixed;
     inset: 3.25rem 0.5rem auto auto;

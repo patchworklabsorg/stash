@@ -96,6 +96,8 @@ The web UI follows the Patchwork design guide (internal-docs, `design/`). The ap
 
 The guide names the lead tokens after the lead patch of Weave. In Stash `grape` is only the patch, so `grape`, `grape-deep`, `grape-soft` and `on-grape` of the guide are `lead`, `lead-deep`, `lead-soft` and `on-lead` here. `shelf`, `shelf-raised`, `on-shelf` and `on-shelf-soft` are only in Stash.
 
+⌘K (Ctrl+K) opens the command bar (`shared/_command_bar`): the pages that the person can open, the theme, sign out, and a search of the archives. Add a new page there too.
+
 A time on a page goes through `time_label` (`TimeHelper`). It shows in the time zone of the reader's browser, with the UTC time in the title. The filters, the API and the logs stay in UTC.
 
 A color is a token of `app/assets/tailwind/application.css`. The error pages in `public/` and the README frame load no stylesheet, so they hold a copy. `test/lib/look_test.rb` checks the copies and the contrast of the text.

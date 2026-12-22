@@ -21,6 +21,19 @@
   <% end %>
 
   <div class="shelf-end">
+    <% if signed_in? %>
+      <button
+        type="button"
+        class="cmdk-trigger"
+        data-command-bar-trigger
+        aria-label="Search or jump to a page"
+        aria-keyshortcuts="Meta+K Control+K"
+        title="Search or jump to a page (⌘K)"
+      >
+        <%= icon(:search, size: 20) %>
+      </button>
+    <% end %>
+
     <%= render "shared/theme_toggle" %>
 
     <% if signed_in? %>
