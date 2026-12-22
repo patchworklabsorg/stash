@@ -22,8 +22,6 @@ module Capturers
   #
   # An empty repository has no commits, so it gets the refs only.
   class Git < Base
-    # The protocols git may use. Never file://, ssh or ext:: from a URL or a .gitmodules.
-    GIT_ENV = { "GIT_ALLOW_PROTOCOL" => "http:https" }.freeze
     # The repository's .gitattributes cannot drop files from the zip or change their bytes:
     # info/attributes wins over it.
     NEUTRAL_ATTRIBUTES = "* -export-ignore -export-subst -text -crlf -eol -ident -filter -working-tree-encoding\n".freeze
@@ -35,9 +33,6 @@ module Capturers
     WORKDIR_FACTOR = 4
     # Seconds a step needs at least. With less time left, an optional step is skipped.
     MIN_STEP_SECONDS = 10
-    # Path segments that start a page inside a GitLab project, in the old URL form without "/-/".
-    GITLAB_ROUTES = %w[tree blob raw commits commit issues merge_requests tags branches releases wikis pipelines].freeze
-    MAX_GITLAB_PROBES = 4
     # A pointer file, as the LFS spec writes it: the version line first, then the keys in order,
     # with optional ext- lines before the oid. Old pointers name hawser in the version.
     LFS_POINTER = %r{\Aversion https://(?:git-lfs|hawser)\.github\.com/spec/v1\n(?:ext-[^\n]*\n)*oid sha256:(\h{64})\nsize (\d+)\n\z}
@@ -105,7 +100,7 @@ module Capturers
     # `token` adds the GitHub token (GithubToken.git_env): only the clone of the repository itself
     # gets it, never a submodule fetch, so a .gitmodules cannot pull in another private repository.
     def git!(*args, max_dir_bytes: nil, token: false)
-      env = token ? GIT_ENV.merge(GithubToken.git_env) : GIT_ENV
+      env = token ? GitRemote::GIT_ENV.merge(GithubToken.git_env) : GitRemote::GIT_ENV
       run!("git", *args, env: env, timeout: time_left, max_dir_bytes: max_dir_bytes)
     end
 
@@ -424,61 +419,8 @@ module Capturers
       Capturers.max_bytes * WORKDIR_FACTOR
     end
 
-    # --- The clone URL ---
-
     def clone_url
-      @clone_url ||= clone_url_for(url)
-    end
-
-    # github.com/o/r/tree/main/x clones github.com/o/r. A GitLab path stops at "/-/", so a project
-    # in a subgroup keeps the subgroup. Before that, a segment that ends in .git ends the path, so
-    # example.org/scm/team/app.git keeps all three. On gitlab.com without "/-/", a longer path can
-    # be a project in a subgroup or a page in a project, so git asks the host, longest path first.
-    # Any other URL clones its first two segments: codeberg.org/o/r/src/branch/main clones
-    # codeberg.org/o/r.
-    def clone_url_for(url)
-      if (owner_repo = Router.github_repo(url))
-        return "https://github.com/#{owner_repo.join("/")}.git"
-      end
-
-      uri = URI.parse(url)
-      uri.query = nil
-      uri.fragment = nil
-      candidates = repo_path_candidates(uri, uri.path.split("/").reject(&:empty?))
-      urls = candidates.map { |segments| uri.dup.tap { |candidate| candidate.path = "/" + segments.join("/") }.to_s }
-      urls[0...-1].find { |candidate| repository?(candidate) } || urls.last
-    end
-
-    # The paths that can be the repository, longest first. The last one is the fallback.
-    def repo_path_candidates(uri, segments)
-      dash = segments.index("-")
-      segments = segments.first(dash) if dash && dash >= 2
-      if (index = segments.index { |segment| segment.end_with?(".git") })
-        [ segments.first(index + 1) ]
-      elsif dash && dash >= 2
-        [ segments ]
-      elsif Router.bare_host(uri) == "gitlab.com" && segments.length > 2
-        stop = [ segments.index { |segment| GITLAB_ROUTES.include?(segment) } || segments.length, 2 ].max
-        stop.downto(2).first(MAX_GITLAB_PROBES).map { |length| segments.first(length) }.then do |list|
-          list.last.length == 2 ? list : list + [ segments.first(2) ]
-        end
-      else
-        [ segments.first(2) ]
-      end
-    end
-
-    # True when git finds a repository at `candidate`, false when the host says there is none.
-    # Any other failure (a timeout, a 5xx, a refusal) raises, so a probe that did not get an
-    # answer never makes the capture clone a shorter path, which is a different repository.
-    def repository?(candidate)
-      run!("git", "ls-remote", "--quiet", candidate, "HEAD", env: GIT_ENV, timeout: [ time_left, 30 ].min)
-      true
-    rescue ToolFailed => e
-      return false if e.tool_output.to_s.match?(
-        /could not read Username|Authentication failed|not found|could not be found|does not appear to be a git repository|error: 40[134]/i
-      )
-
-      raise ToolFailed, "git ls-remote could not tell if #{candidate} is a repository (#{e.message})"
+      @clone_url ||= GitRemote.new(url, timeout: time_left) { |*command, **options| run!(*command, **options) }.clone_url
     end
 
     def repo_name

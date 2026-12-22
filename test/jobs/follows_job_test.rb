@@ -29,4 +29,18 @@ class FollowsJobTest < ActiveJob::TestCase
     assert bad.reload.next_check_at > Time.current
     assert_equal 1, good.reload.archives_count
   end
+
+  test "a run starts no new look after its time budget, and the follows that are left stay due" do
+    first, = Follow.start!(url: "https://example.org/first", owner: "krater")
+    second, = Follow.start!(url: "https://example.org/second", owner: "krater")
+    first.update!(next_check_at: 2.minutes.ago)
+    second.update!(next_check_at: 1.minute.ago)
+    slow = ->(_follow) { travel(FollowsJob::RUN_BUDGET + 1.second) && nil }
+
+    stub_method(Follows::Fingerprint, :for, slow) { FollowsJob.perform_now }
+
+    assert_equal 1, first.reload.archives_count
+    assert_nil second.reload.last_checked_at
+    assert_includes Follow.due, second
+  end
 end

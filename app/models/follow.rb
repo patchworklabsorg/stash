@@ -115,7 +115,8 @@ class Follow < CentralRecord
     stopped_at.nil?
   end
 
-  # A GitHub repository: owner and repo, or nil. Its change check reads the GitHub API.
+  # A GitHub repository: owner and repo, or nil. Its change check reads the GitHub API,
+  # the check of a repository on any other host runs `git ls-remote` (Follows::Fingerprint).
   def github_repo
     Capturers::Router.kind_for(url) == "repo" ? Capturers::Router.github_repo(url) : nil
   end

@@ -66,8 +66,12 @@ module Follows
       last && !last.finished? && last.updated_at > now - self.class.stuck_after
     end
 
-    def failed?(archive)
-      archive.status == "failed" || !archive.finished?
+    # A partial archive whose git capture failed counts as failed too: it does not hold the commit
+    # that the follow saw, and the fingerprint shows no change until the next push. A source with
+    # no fingerprint stays on the daily schedule for its page.
+    def failed?(archive, fingerprint)
+      archive.status == "failed" || !archive.finished? ||
+        fingerprint.present? && archive.captures.any? { |capture| capture.method_name == "git" && capture.status == "failed" }
     end
 
     def archive?(fingerprint, last)
@@ -75,7 +79,7 @@ module Follows
 
       changed = fingerprint && fingerprint != known_fingerprint(last)
       return true if changed
-      return retry?(last) if failed?(last)
+      return retry?(last, fingerprint) if failed?(last, fingerprint)
 
       fingerprint.nil? && last.created_at <= now - Follow.unchecked_every
     end
@@ -85,9 +89,9 @@ module Follows
       Fingerprint.of_revision(last.revision) || follow.fingerprint
     end
 
-    def retry?(last)
+    def retry?(last, fingerprint)
       recent = follow.archives.reorder(created_at: :desc).limit(MAX_RETRIES).to_a
-      failing = recent.size >= MAX_RETRIES && recent.all? { |archive| failed?(archive) }
+      failing = recent.size >= MAX_RETRIES && recent.all? { |archive| failed?(archive, fingerprint) }
       last.updated_at <= now - (failing ? FAILING_EVERY : Follow.unchecked_every)
     end
 

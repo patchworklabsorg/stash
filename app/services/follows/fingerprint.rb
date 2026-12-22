@@ -2,25 +2,35 @@ module Follows
   # What a source looks like now, as a short string that changes when the source changes, or nil
   # when Stash cannot tell. Follows::Check archives again only when it changes.
   #
-  # Only GitHub repositories have one: the commit at the head of the default branch, from the
-  # GitHub API with pwlbot's token (Github::Api). That is the commit the git capture keeps
-  # (archives.revision), so a push to another branch (gh-pages, a bot's branch) is no change. A
-  # page, a video or a repository on another host has none, so Follows::Check archives it on a
-  # fixed schedule.
+  # A git repository has one, on every host: the commit at the head of its default branch. That
+  # is the commit the git capture keeps (archives.revision), so a push to another branch
+  # (gh-pages, a bot's branch) is no change. For GitHub the commit comes from the GitHub API with
+  # pwlbot's token (Github::Api), for any other host from `git ls-remote` through an egress proxy
+  # (Capturers::GitRemote). A page, a video or a repository whose host gives no answer has none,
+  # so Follows::Check archives it on a fixed schedule.
   module Fingerprint
-    PREFIX = "github:".freeze
+    PREFIX = "git:".freeze
 
     def self.for(follow)
-      owner, repo = follow.github_repo
-      return nil unless owner
-
-      sha = github_head(owner, repo)
-      sha ? "#{PREFIX}#{sha}" : nil
+      if (owner_repo = follow.github_repo)
+        of_revision(github_head(*owner_repo))
+      elsif Capturers::Router.kind_for(follow.url) == "repo"
+        of_revision(remote_head(follow))
+      end
     end
 
     # The fingerprint of a commit, to compare with an archive's revision.
     def self.of_revision(revision)
       revision.present? ? "#{PREFIX}#{revision}" : nil
+    end
+
+    # The head commit of a repository outside GitHub. FollowsJob runs outside a capture, so the
+    # proxy that refuses private addresses is opened here.
+    def self.remote_head(follow)
+      Capturers::EgressProxy.open { Capturers::GitRemote.new(follow.url).head_commit }
+    rescue Capturers::Error, SystemCallError, IOError => e
+      Rails.logger.info("Follow: no fingerprint for #{follow.public_id}: #{e.class}")
+      nil
     end
 
     def self.github_head(owner, repo, accepted: false)

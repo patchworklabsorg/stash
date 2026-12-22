@@ -1,15 +1,24 @@
 # Looks at every follow that is due (Follows::Check). GoodJob's cron runs it every few minutes
 # (config/initializers/good_job.rb).
 #
-# The fingerprint (a GitHub API call) is read before the follow is locked, so a slow GitHub never
-# holds the row while Krater stops or renews the follow. Then the follow is locked and checked
-# again: two runs at the same time never archive one source twice.
+# The fingerprint (a GitHub API call or `git ls-remote`) is read before the follow is locked,
+# so a slow host never holds the row while Krater stops or renews the follow. Then the follow is
+# locked and checked again: two runs at the same time never archive one source twice.
+#
+# A host that does not answer takes up to 30 seconds per follow, so one run starts no new look
+# after RUN_BUDGET. The follows that are left stay due, and the next run takes them first.
 class FollowsJob < ApplicationJob
   queue_as :default
   BATCH = 50
+  # Under the five minutes between two runs, so slow hosts leave the worker thread free for
+  # captures at least half of the time.
+  RUN_BUDGET = 2.minutes
 
   def perform(now: Time.current)
+    deadline = RUN_BUDGET.from_now
     Follow.due(now).order(:next_check_at).limit(BATCH).each do |candidate|
+      break if Time.current >= deadline
+
       fingerprint = Follows::Fingerprint.for(candidate)
       Follow.transaction do
         follow = Follow.due(now).lock("FOR UPDATE SKIP LOCKED").find_by(id: candidate.id)
