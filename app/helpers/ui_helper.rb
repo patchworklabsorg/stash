@@ -18,6 +18,12 @@ module UiHelper
     end
   end
 
+  # The <title> of a page. A title can hold a file name, so it is escaped once and never joined as
+  # plain text.
+  def page_title
+    safe_join([ content_for(:title), "Stash" ].compact_blank, " · ")
+  end
+
   # page_header("Users", lede: "Everyone with a Weave account.") do
   #   link_to "New user", new_admin_user_path, class: "btn btn-primary"
   # end

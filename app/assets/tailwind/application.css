@@ -1,41 +1,49 @@
 @import "tailwindcss";
 @import "./fonts.css";
 
-/* ─────────────────────────────────────────────────────────────
-   Patchwork "quilt" design tokens.
+/* The look of Stash, "the linen shelf": cloth that somebody folded, stacked and kept. The README has
+   the six choices behind it.
 
-   The palette is shared with patchworklabs.org: a quilt of purples
-   with one blue patch, one teal patch, and deep stitch-purple
-   outlines. Keep the hex values in sync with the website's
-   globals.css. The canonical reference lives in internal-docs,
-   design/tokens.md.
+   The class names, the markup and the behaviour are the shared vocabulary of the Patchwork design
+   guide (internal-docs, design/), so a component moves between the apps. The patch hues, the semantic
+   colors and the type are the family's. The ground, the lines, the lead, the shape and the shell are
+   Stash's own. The guide names the lead tokens after Weave's lead patch, grape. Here they are "lead",
+   as in Selvage, and "grape" is only the patch.
 
-   Every color is declared once with light-dark(). The <html>
-   element carries color-scheme (set by shared/_theme before first
-   paint, or by the OS when scripts are off), and the browser picks
-   the side. Utilities such as bg-paper, text-ink and border-seam
-   resolve through these variables, so the whole app re-themes from
-   this block alone.
-   ───────────────────────────────────────────────────────────── */
+   Every color is declared once with light-dark(). The <html> element carries color-scheme (set by
+   shared/_theme before first paint, or by the OS when scripts are off), and the browser picks the
+   side. A color value stands only in the @theme block. */
 
 @theme {
   /* Grounds */
-  --color-quilt: light-dark(#f7f5fb, #16112a);   /* page background */
-  --color-paper: light-dark(#fefdff, #1f1938);   /* cards, tables, inputs */
-  --color-panel: light-dark(#f1edf8, #1a1430);   /* sidebars, table heads, wells */
+  --color-quilt: light-dark(#ecf1f7, #0e141f);   /* page background */
+  --color-paper: light-dark(#ffffff, #171f2d);   /* cards, tables, inputs */
+  --color-panel: light-dark(#f4f7fb, #121926);   /* table heads, wells */
+
+  /* The shelf: the navigation, and the ground of the focus pages. Dark in both themes. */
+  --color-shelf: light-dark(#17294a, #080c14);
+  --color-shelf-raised: light-dark(#26406c, #1c2739);
+  --color-on-shelf: #ffffff;
+  --color-on-shelf-soft: #bccbe3;
 
   /* Ink */
   --color-ink: light-dark(#2a2050, #e9e4f7);        /* primary text, the stitch color */
-  --color-ink-soft: light-dark(#5d5584, #a79ecb);   /* secondary text */
-  --color-ink-faint: light-dark(#6b6490, #938bb7);  /* captions, placeholders; 4.5:1 on paper and panel */
+  --color-ink-soft: light-dark(#555075, #aea8c9);   /* secondary text */
+  --color-ink-faint: light-dark(#666183, #938fae);  /* captions, placeholders */
 
-  /* Lines */
-  --color-seam: light-dark(rgb(42 32 80 / 0.24), rgb(233 228 247 / 0.2));      /* dashed stitch lines */
-  --color-hairline: light-dark(rgb(42 32 80 / 0.1), rgb(233 228 247 / 0.1));   /* solid dividers */
+  /* Lines. A seam is the edge of a control or a card, a hairline divides rows. */
+  --color-seam: light-dark(#b9c4d6, #3b475c);
+  --color-hairline: light-dark(#dbe2ec, #283244);
+
+  /* The lead is the blue patch: buttons, links, the current thing. The light value is deeper than
+     the patch, because white text needs it (4.5:1). */
+  --color-lead: light-dark(#2463ad, #74a9eb);
+  --color-lead-deep: light-dark(#1b4d89, #97bff2);
+  --color-lead-soft: light-dark(#dfebfa, #1d2c49);
+  --color-on-lead: light-dark(#ffffff, #0e141f);
 
   /* Patches */
-  --color-grape: light-dark(#6c3ec1, #a988e9);        /* primary */
-  --color-grape-deep: light-dark(#5a31a6, #9271d6);   /* primary, pressed or hovered */
+  --color-grape: light-dark(#6c3ec1, #a988e9);
   --color-grape-soft: light-dark(#ebe3f9, #322557);
   --color-violet: light-dark(#9b7fd4, #b8a1e4);
   --color-violet-soft: light-dark(#f0ebfb, #2c2349);
@@ -57,9 +65,6 @@
   --color-danger: light-dark(#ad2e49, #f28aa0);
   --color-danger-soft: light-dark(#fbe6ea, #47202b);
 
-  /* Text on a grape fill */
-  --color-on-grape: light-dark(#ffffff, #16112a);
-
   /* Fonts. Geist carries the interface; Shantell Sans is the
      display voice for the wordmark and the big headings on the
      focus pages only. */
@@ -67,18 +72,15 @@
   --font-display: "Shantell Sans", "Geist", ui-sans-serif, sans-serif;
   --font-mono: ui-monospace, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace;
 
-  /* Radii */
-  --radius-control: 0.625rem;  /* 10px: buttons, inputs, badges that are not pills */
-  --radius-card: 0.875rem;     /* 14px: cards, dialogs */
+  /* Radii: a fold, not a pill */
+  --radius-control: 0.375rem;
+  --radius-card: 0.5rem;
 
-  /* Shadows. Both carry an offset and a blur: the card sits on the
-     quilt, the patch lifts off it like a corner of fabric. */
-  --shadow-card: 0 1px 2px light-dark(rgb(42 32 80 / 0.05), rgb(0 0 0 / 0.3)),
-                 0 8px 20px -12px light-dark(rgb(42 32 80 / 0.25), rgb(0 0 0 / 0.6));
-  --shadow-patch: 4px 6px 0 -1px light-dark(rgb(42 32 80 / 0.1), rgb(0 0 0 / 0.35)),
-                  4px 10px 24px -10px light-dark(rgb(42 32 80 / 0.3), rgb(0 0 0 / 0.6));
-  --shadow-overlay: 0 24px 60px -20px light-dark(rgb(42 32 80 / 0.45), rgb(0 0 0 / 0.8)),
-                    0 2px 6px light-dark(rgb(42 32 80 / 0.1), rgb(0 0 0 / 0.5));
+  /* Shadows. A card on the page has a line and no shadow. The folds are the edges of the cloth
+     under a pile (.stack). */
+  --shadow-folds: 0 5px 0 -2px var(--color-sky), 0 10px 0 -4px var(--color-violet), 0 15px 0 -6px var(--color-teal);
+  --shadow-overlay: 0 24px 60px -20px light-dark(rgb(23 41 74 / 0.45), rgb(0 0 0 / 0.8)),
+                    0 2px 6px light-dark(rgb(23 41 74 / 0.1), rgb(0 0 0 / 0.5));
 
   /* Motion */
   --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
@@ -92,10 +94,9 @@
 :root[data-theme="light"] { color-scheme: light; }
 :root[data-theme="dark"] { color-scheme: dark; }
 
-/* Plumbing the motifs need outside of Tailwind utilities */
+/* Plumbing outside of Tailwind utilities */
 :root {
-  --lattice-line: light-dark(rgb(108 62 193 / 0.045), rgb(169 136 233 / 0.05));
-  --focus-ring-color: light-dark(rgb(108 62 193 / 0.7), rgb(169 136 233 / 0.75));
+  --focus-ring-color: light-dark(rgb(47 124 214 / 0.8), rgb(116 169 235 / 0.8));
   --focus-ring: 0 0 0 3px var(--focus-ring-color);
 }
 
@@ -110,14 +111,14 @@
     -webkit-font-smoothing: antialiased;
     text-rendering: optimizeLegibility;
     font-variant-numeric: tabular-nums;
-    accent-color: var(--color-grape);
+    accent-color: var(--color-lead);
   }
 
   body { min-height: 100dvh; }
 
   ::selection {
-    background-color: var(--color-grape);
-    color: var(--color-on-grape);
+    background-color: var(--color-lead);
+    color: var(--color-on-lead);
   }
 
   /* Keyboard focus is an outline, not a box-shadow, so a component's own
@@ -129,7 +130,7 @@
     border-radius: var(--radius-control);
   }
 
-  /* Keyboard users skip the top bar and the sidebar. Visible on focus only. */
+  /* Keyboard users skip the shelf. Visible on focus only. */
   .skip-link {
     position: absolute;
     top: 0.5rem;
@@ -137,8 +138,8 @@
     z-index: 100;
     padding: 0.5rem 0.875rem;
     border-radius: var(--radius-control);
-    background-color: var(--color-grape);
-    color: var(--color-on-grape);
+    background-color: var(--color-lead);
+    color: var(--color-on-lead);
     font-size: 0.875rem;
     font-weight: 600;
     text-decoration: none;
@@ -152,7 +153,7 @@
   code, kbd, pre, samp { font-family: var(--font-mono); }
 
   /* Thin, tinted scrollbars on overflowing panels */
-  .scroll-x, .table-wrap, .cmdk-list, .sidebar-nav {
+  .scroll-x, .table-wrap, .cmdk-list {
     scrollbar-width: thin;
     scrollbar-color: var(--color-seam) transparent;
   }
@@ -168,7 +169,6 @@
   details.card:not([open]) > summary.card-header { border-bottom: 0; }
   details.card > summary.card-header > svg:last-child { flex: none; transition: transform var(--duration-fast) var(--ease-out); }
   details.card[open] > summary.card-header > svg:last-child { transform: rotate(180deg); }
-
 
   @media (prefers-reduced-motion: reduce) {
     *, *::before, *::after {
@@ -188,20 +188,6 @@
    ───────────────────────────────────────────────────────────── */
 @layer components {
 
-  /* ── Grounds ────────────────────────────────────────────── */
-
-  /* A faint diamond quilting lattice over the lavender paper, for
-     the focus pages (sign in, consent, onboarding). Operating pages
-     use the flat bg-quilt so tables stay crisp. */
-  .quilt-bg {
-    background-color: var(--color-quilt);
-    background-image:
-      repeating-linear-gradient(45deg,  var(--lattice-line) 0 1px, transparent 1px 34px),
-      repeating-linear-gradient(-45deg, var(--lattice-line) 0 1px, transparent 1px 34px);
-    background-size: 48px 48px;
-    background-attachment: fixed;
-  }
-
   /* ── Wordmark ───────────────────────────────────────────── */
 
   .wordmark {
@@ -218,38 +204,27 @@
   }
   .wordmark-lg { font-size: 1.75rem; }
 
-  /* The grandmother's-flower-garden quilt block: four patches in a
-     rosette. The only ornament in the system. */
-  .rosette {
-    display: inline-block;
-    width: 1em;
-    height: 1em;
-    flex: none;
-    vertical-align: -0.15em;
-    background:
-      radial-gradient(circle at 50% 27%, var(--color-grape) 0 22%, transparent 23%),
-      radial-gradient(circle at 27% 63%, var(--color-violet) 0 22%, transparent 23%),
-      radial-gradient(circle at 73% 63%, var(--color-sky) 0 22%, transparent 23%),
-      radial-gradient(circle at 50% 50%, var(--color-teal) 0 20%, transparent 21%);
-  }
+  /* The mark: a pile of three folded patches, the shape of the app icon. */
+  .pile { width: 1.1em; height: 1.1em; flex: none; }
 
   /* ── Surfaces ───────────────────────────────────────────── */
 
-  /* The workhorse container. One elevation signal: the soft shadow.
-     The dashed seam is the brand, kept at hairline weight. */
+  /* The workhorse container: one line around it, no shadow. */
   .card {
     background-color: var(--color-paper);
-    border: 1px dashed var(--color-seam);
+    border: 1px solid var(--color-seam);
     border-radius: var(--radius-card);
-    box-shadow: var(--shadow-card);
   }
+  /* The signature: the folded edges of the cloth under a pile of archives. Only on the archive list,
+     on the timeline of one URL and on the focus card. */
+  .stack { box-shadow: var(--shadow-folds); margin-bottom: 1.25rem; }
   .card-header {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
     justify-content: space-between;
     gap: 0.75rem 1rem;
-    padding: 1rem 1.25rem;
+    padding: 0.75rem 1rem;
     border-bottom: 1px solid var(--color-hairline);
   }
   .card-title {
@@ -263,53 +238,20 @@
     font-size: 0.875rem;
     color: var(--color-ink-soft);
   }
-  .card-body { padding: 1.25rem; }
+  .card-body { padding: 1rem; }
   .card-footer {
-    padding: 0.875rem 1.25rem;
+    padding: 0.75rem 1rem;
     border-top: 1px solid var(--color-hairline);
     background-color: var(--color-panel);
     border-radius: 0 0 var(--radius-card) var(--radius-card);
   }
   .card-flush > .table-wrap { border-radius: 0 0 var(--radius-card) var(--radius-card); }
 
-  /* A patch: the hero card for the focus pages. Heavier seam, lifted
-     shadow, and a slight tilt like fabric laid by hand. */
+  /* The one card of a focus page, on the shelf. */
   .patch {
     background-color: var(--color-paper);
-    border: 2px dashed var(--color-ink-soft);
     border-radius: var(--radius-card);
-    box-shadow: var(--shadow-patch);
   }
-  .patch-tilt-l { transform: rotate(-1.2deg); }
-  .patch-tilt-r { transform: rotate(1.1deg); }
-  @media (max-width: 40rem) {
-    .patch-tilt-l, .patch-tilt-r { transform: none; }
-  }
-
-  /* A strip of stitched pastel patches, like the bound edge of a
-     quilt. Place it as the first child of .patch-bound. */
-  .quilt-binding {
-    height: 10px;
-    position: relative;
-    background-image: repeating-linear-gradient(
-      90deg,
-      var(--color-grape)  0 26px,
-      var(--color-violet) 26px 52px,
-      var(--color-sky)    52px 78px,
-      var(--color-teal)   78px 104px,
-      var(--color-orchid) 104px 130px
-    );
-  }
-  .quilt-binding::after {
-    content: "";
-    position: absolute;
-    inset: 0;
-    background-image: repeating-linear-gradient(90deg, rgb(255 255 255 / 0.5) 0 4px, transparent 4px 10px);
-    opacity: 0.5;
-    mix-blend-mode: overlay;
-  }
-  .patch-bound { overflow: hidden; }
-  .patch-bound > .quilt-binding { margin: -2px -2px 0; width: calc(100% + 4px); }
 
   /* A well: a recessed, tinted area inside a card for a highlighted
      group of fields or a summary. */
@@ -325,10 +267,10 @@
   /* width: 100% matters: as a flex item with auto side margins the page
      would size to its content and a wide table would push it past the
      viewport instead of scrolling inside .table-wrap. */
-  .page { width: 100%; max-width: 72rem; margin-inline: auto; padding: 1.5rem 1rem 4rem; }
+  .page { width: 100%; max-width: 80rem; margin-inline: auto; padding: 1.5rem 1rem 3rem; }
   .page-narrow { max-width: 44rem; }
-  .page-wide { max-width: 88rem; }
-  @media (min-width: 40rem) { .page { padding: 2rem 1.5rem 5rem; } }
+  .page-wide { max-width: 96rem; }
+  @media (min-width: 40rem) { .page { padding: 2rem 2rem 3rem; } }
 
   .page-header {
     display: flex;
@@ -399,40 +341,38 @@
   }
   .btn svg { width: 1rem; height: 1rem; flex: none; }
 
-  /* Primary: a grape patch with a white stitch seam. One per view. */
+  /* Primary: a plain patch of the lead. One per view. */
   .btn-primary {
-    background-color: var(--color-grape);
-    color: var(--color-on-grape);
-    border: 1px dashed light-dark(rgb(255 255 255 / 0.55), rgb(22 17 42 / 0.5));
-    box-shadow: 0 1px 2px light-dark(rgb(42 32 80 / 0.15), rgb(0 0 0 / 0.4));
+    background-color: var(--color-lead);
+    color: var(--color-on-lead);
   }
-  .btn-primary:hover { background-color: var(--color-grape-deep); }
+  .btn-primary:hover { background-color: var(--color-lead-deep); }
 
-  /* Secondary: ink seam on paper. The default for everything else. */
+  /* Secondary: ink on paper. The default for everything else. */
   .btn-secondary {
     background-color: var(--color-paper);
     color: var(--color-ink);
-    border: 1px dashed var(--color-seam);
+    border: 1px solid var(--color-seam);
   }
-  .btn-secondary:hover { background-color: var(--color-grape-soft); border-color: var(--color-grape); }
+  .btn-secondary:hover { background-color: var(--color-lead-soft); border-color: var(--color-lead); }
 
   /* Quiet: no chrome until hovered. For toolbars and table rows. */
   .btn-quiet {
     background-color: transparent;
     color: var(--color-ink-soft);
   }
-  .btn-quiet:hover { background-color: var(--color-grape-soft); color: var(--color-ink); }
+  .btn-quiet:hover { background-color: var(--color-lead-soft); color: var(--color-ink); }
 
   /* Danger: a quiet red that fills on hover. Confirm before the action. */
   .btn-danger {
     background-color: transparent;
     color: var(--color-danger);
-    border: 1px dashed color-mix(in oklab, var(--color-danger) 45%, transparent);
+    border: 1px solid color-mix(in oklab, var(--color-danger) 45%, transparent);
   }
   .btn-danger:hover { background-color: var(--color-danger-soft); border-color: var(--color-danger); }
   .btn-danger-solid {
     background-color: var(--color-danger);
-    color: #fff;
+    color: light-dark(#fff, #0e141f);
   }
   .btn-danger-solid:hover { background-color: color-mix(in oklab, var(--color-danger) 85%, black); }
 
@@ -449,17 +389,16 @@
   /* ── Links ──────────────────────────────────────────────── */
 
   .link {
-    color: var(--color-grape);
+    color: var(--color-lead);
     font-weight: 500;
     text-decoration: underline;
-    text-decoration-style: dashed;
     text-underline-offset: 3px;
     text-decoration-thickness: 1px;
     transition: color var(--duration-fast) var(--ease-out);
   }
   .link:hover { color: var(--color-ink); }
   .link-quiet { color: inherit; text-decoration: none; }
-  .link-quiet:hover { color: var(--color-grape); text-decoration: underline; text-decoration-style: dashed; text-underline-offset: 3px; }
+  .link-quiet:hover { color: var(--color-lead); text-decoration: underline; text-underline-offset: 3px; }
 
   /* ── Forms ──────────────────────────────────────────────── */
 
@@ -487,7 +426,7 @@
   }
   .field::placeholder { color: var(--color-ink-faint); }
   .field:hover { border-color: var(--color-ink-faint); }
-  .field:focus { outline: none; border-color: var(--color-grape); box-shadow: var(--focus-ring); }
+  .field:focus { outline: none; border-color: var(--color-lead); box-shadow: var(--focus-ring); }
   .field:disabled, .field[readonly] {
     background-color: var(--color-panel);
     color: var(--color-ink-soft);
@@ -529,7 +468,7 @@
     border: 1px solid var(--color-seam);
     border-radius: 0.25rem;
     background-color: var(--color-paper);
-    accent-color: var(--color-grape);
+    accent-color: var(--color-lead);
   }
   .radio { border-radius: 9999px; }
   .choice {
@@ -602,7 +541,7 @@
   .badge-info    { background-color: var(--color-info-soft);    color: light-dark(#2463ad, #97bff2); }
   .badge-warning { background-color: var(--color-warning-soft); color: var(--color-warning); }
   .badge-danger  { background-color: var(--color-danger-soft);  color: var(--color-danger); }
-  .badge-solid   { background-color: var(--color-grape); color: var(--color-on-grape); }
+  .badge-solid   { background-color: var(--color-lead); color: var(--color-on-lead); }
   .badge-outline { background-color: transparent; border-color: var(--color-seam); color: var(--color-ink-soft); }
 
   /* A keyboard key, for shortcuts in menus and the command bar */
@@ -648,8 +587,6 @@
   .callout-warning > svg { color: var(--color-warning); }
   .callout-danger  { background-color: var(--color-danger-soft);  border-color: color-mix(in oklab, var(--color-danger) 35%, transparent);  }
   .callout-danger > svg  { color: var(--color-danger); }
-  .callout-grape   { background-color: var(--color-grape-soft);   border-color: color-mix(in oklab, var(--color-grape) 35%, transparent);   }
-  .callout-grape > svg   { color: var(--color-grape); }
 
   /* ── Tables ─────────────────────────────────────────────── */
 
@@ -663,7 +600,7 @@
     font-size: 0.875rem;
   }
   .table th {
-    padding: 0.625rem 1rem;
+    padding: 0.5rem 0.75rem;
     text-align: left;
     font-size: 0.75rem;
     font-weight: 600;
@@ -675,13 +612,13 @@
     white-space: nowrap;
   }
   .table td {
-    padding: 0.75rem 1rem;
+    padding: 0.5rem 0.75rem;
     vertical-align: top;
     color: var(--color-ink);
     border-bottom: 1px solid var(--color-hairline);
   }
   .table tbody tr:last-child td { border-bottom: 0; }
-  .table tbody tr:hover td { background-color: color-mix(in oklab, var(--color-grape-soft) 45%, transparent); }
+  .table tbody tr:hover td { background-color: color-mix(in oklab, var(--color-lead-soft) 45%, transparent); }
   .table tr.is-current td { background-color: color-mix(in oklab, var(--color-teal-soft) 55%, transparent); }
   .table .num { text-align: right; font-variant-numeric: tabular-nums; }
   .table .actions { text-align: right; white-space: nowrap; }
@@ -830,8 +767,8 @@
     width: 2.5rem;
     height: 2.5rem;
     border-radius: 9999px;
-    background-color: var(--color-grape-soft);
-    color: var(--color-grape);
+    background-color: var(--color-lead-soft);
+    color: var(--color-lead);
     font-weight: 600;
     font-size: 0.875rem;
     object-fit: cover;
@@ -862,200 +799,96 @@
   .step.is-done { color: var(--color-ink); }
   .step.is-done .step-marker { background-color: var(--color-success-soft); color: var(--color-success); }
   .step.is-current { color: var(--color-ink); font-weight: 600; }
-  .step.is-current .step-marker { background-color: var(--color-grape); color: var(--color-on-grape); }
+  .step.is-current .step-marker { background-color: var(--color-lead); color: var(--color-on-lead); }
 
-  /* ── App shell: top bar (member pages) ──────────────────── */
+  /* ── App shell: the shelf ───────────────────────────────── */
 
-  .topbar {
+  /* The navigation is a shelf along the left side. The current page is a cloth that somebody pulled
+     out of it: it has the color of the page and joins it. On a phone the shelf is a bar at the top,
+     and its places are a bar at the bottom, in reach of a thumb. */
+  .shelf {
     position: sticky;
     top: 0;
     z-index: 30;
-    background-color: color-mix(in oklab, var(--color-quilt) 88%, transparent);
-    backdrop-filter: blur(8px);
-    border-bottom: 1px solid var(--color-hairline);
-  }
-  .topbar-inner {
-    max-width: 72rem;
-    margin-inline: auto;
-    padding: 0 1rem;
-    height: 3.5rem;
     display: flex;
     align-items: center;
-    gap: 1rem;
+    height: 3rem;
+    padding: 0 0.5rem 0 1rem;
+    background-color: var(--color-shelf);
   }
-  @media (min-width: 40rem) { .topbar-inner { padding: 0 1.5rem; } }
-  .topbar-nav { display: none; align-items: center; gap: 0.125rem; margin-left: 0.5rem; }
-  @media (min-width: 64rem) { .topbar-nav { display: flex; } }
-  .topbar-end { margin-left: auto; display: flex; align-items: center; gap: 0.25rem; }
-
+  .shelf .wordmark { color: var(--color-on-shelf); }
+  .shelf :focus-visible { outline-color: var(--color-on-shelf); }
+  .shelf-end { display: flex; align-items: center; margin-left: auto; }
+  .shelf-nav {
+    position: fixed;
+    inset: auto 0 0;
+    z-index: 30;
+    display: flex;
+    justify-content: center;
+    gap: 0.25rem;
+    padding: 0 0.5rem calc(0.25rem + env(safe-area-inset-bottom));
+    background-color: var(--color-shelf);
+  }
   .nav-link {
-    display: inline-flex;
+    display: flex;
+    flex: 1;
+    flex-direction: column;
     align-items: center;
-    gap: 0.5rem;
-    padding: 0.375rem 0.625rem;
-    border-radius: var(--radius-control);
-    font-size: 0.875rem;
+    gap: 0.1875rem;
+    max-width: 8rem;
+    padding: 0.5rem 0.25rem;
+    border-radius: 0 0 var(--radius-card) var(--radius-card);
+    font-size: 0.75rem;
     font-weight: 500;
-    color: var(--color-ink-soft);
+    line-height: 1.25;
+    text-align: center;
+    color: var(--color-on-shelf-soft);
     text-decoration: none;
     transition: background-color var(--duration-fast) var(--ease-out), color var(--duration-fast) var(--ease-out);
   }
-  .nav-link svg { width: 1rem; height: 1rem; flex: none; }
-  .nav-link:hover { background-color: var(--color-grape-soft); color: var(--color-ink); }
-  .nav-link[aria-current="page"] { background-color: var(--color-grape-soft); color: var(--color-grape); }
+  .nav-link svg { width: 1.25rem; height: 1.25rem; flex: none; }
+  .nav-link:hover { background-color: var(--color-shelf-raised); color: var(--color-on-shelf); }
+  .nav-link[aria-current="page"] { background-color: var(--color-quilt); color: var(--color-lead); font-weight: 600; }
+  /* The ring of the current place is on the color of the page, not on the shelf. */
+  .nav-link[aria-current="page"]:focus-visible { outline-color: var(--focus-ring-color); outline-offset: -3px; }
+  .app-main { min-width: 0; display: flex; flex-direction: column; flex: 1; }
+  .app-main > main { flex: 1; }
+  @media (max-width: 47.99rem) { .has-nav .app-main { padding-bottom: calc(4rem + env(safe-area-inset-bottom)); } }
+  @media (min-width: 48rem) {
+    .app-shell { display: flex; }
+    /* It scrolls on a screen that is wide but short, such as a phone on its side. */
+    .shelf { flex: none; flex-direction: column; align-items: stretch; width: 5.5rem; height: 100dvh; padding: 1rem 0; overflow-y: auto; }
+    .shelf > * { flex: none; }
+    .shelf .wordmark { flex-direction: column; gap: 0.375rem; font-size: 1.125rem; }
+    .shelf .pile { width: 1.75rem; height: 1.75rem; }
+    .shelf-nav { position: static; flex-direction: column; justify-content: flex-start; margin-top: 1.5rem; padding: 0 0 0 0.5rem; }
+    .nav-link { flex: none; max-width: none; padding: 0.625rem 0.25rem; border-radius: var(--radius-card) 0 0 var(--radius-card); }
+    .shelf-end { flex-direction: column; gap: 0.25rem; margin: auto 0 0; }
+  }
 
-  /* The mobile nav sheet under the top bar */
-  .topbar-sheet {
-    display: none;
-    padding: 0.5rem 1rem 0.75rem;
-    border-top: 1px solid var(--color-hairline);
-  }
-  .topbar-sheet[data-open="true"] { display: grid; gap: 0.125rem; }
-  @media (min-width: 64rem) { .topbar-sheet[data-open="true"] { display: none; } }
-  .topbar-menu-btn { display: inline-flex; }
-  @media (min-width: 64rem) { .topbar-menu-btn { display: none; } }
-  /* Admin, Identity and Sign out show only their icon until the bar has room for the words */
-  .topbar-btn-label { display: none; }
-  @media (min-width: 80rem) { .topbar-btn-label { display: inline; } }
-
-  /* ── App shell: sidebar (admin) ─────────────────────────── */
-
-  .admin-shell { display: flex; min-height: 100dvh; }
-  .sidebar {
-    display: flex;
-    flex-direction: column;
-    width: 15.5rem;
-    flex: none;
-    background-color: var(--color-panel);
-    border-right: 1px solid var(--color-hairline);
-    position: fixed;
-    inset: 0 auto 0 0;
-    z-index: 40;
-    transform: translateX(-100%);
-    /* Closed, the drawer leaves the tab order too (visibility waits for the
-       slide to finish). */
-    visibility: hidden;
-    transition: transform var(--duration-base) var(--ease-out), visibility 0s linear var(--duration-base);
-  }
-  .sidebar[data-open="true"] { transform: none; visibility: visible; transition-delay: 0s; box-shadow: var(--shadow-overlay); }
-  .sidebar-scrim {
-    position: fixed;
-    inset: 0;
-    z-index: 39;
-    background-color: light-dark(rgb(42 32 80 / 0.35), rgb(0 0 0 / 0.55));
-    display: none;
-  }
-  .sidebar-scrim[data-open="true"] { display: block; }
-  @media (min-width: 64rem) {
-    .sidebar { position: sticky; top: 0; height: 100dvh; transform: none; visibility: visible; box-shadow: none; }
-    .sidebar-scrim, .sidebar-scrim[data-open="true"] { display: none; }
-  }
-  .sidebar-brand {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 0.5rem;
-    height: 3.5rem;
-    padding: 0 1rem 0 1.25rem;
-    border-bottom: 1px solid var(--color-hairline);
-  }
-  .sidebar-nav { flex: 1; overflow-y: auto; padding: 0.75rem; }
-  .sidebar-nav .nav-link { display: flex; width: 100%; padding: 0.5rem 0.625rem; }
-  .sidebar-nav .nav-link[aria-current="page"] { background-color: var(--color-paper); color: var(--color-grape); box-shadow: var(--shadow-card); }
-  .nav-section { margin-bottom: 1rem; }
-  .nav-section-title {
-    padding: 0 0.625rem;
-    margin-bottom: 0.25rem;
-    font-size: 0.6875rem;
-    font-weight: 600;
-    letter-spacing: 0.06em;
-    text-transform: uppercase;
-    color: var(--color-ink-faint);
-  }
-  .sidebar-foot {
-    padding: 0.75rem;
-    border-top: 1px solid var(--color-hairline);
-    display: flex;
-    flex-direction: column;
-    gap: 0.375rem;
-  }
-  .sidebar-user {
-    display: flex;
-    align-items: center;
-    gap: 0.625rem;
-    padding: 0.375rem 0.5rem;
-    min-width: 0;
-  }
-  .sidebar-user-name { font-size: 0.875rem; font-weight: 600; color: var(--color-ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .sidebar-user-role { font-size: 0.75rem; color: var(--color-ink-faint); }
-
-  .admin-main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
-  .admin-topbar {
-    position: sticky;
-    top: 0;
-    z-index: 30;
-    height: 3.5rem;
-    display: flex;
-    align-items: center;
-    gap: 0.5rem;
-    padding: 0 1rem;
-    background-color: color-mix(in oklab, var(--color-quilt) 88%, transparent);
-    backdrop-filter: blur(8px);
-    border-bottom: 1px solid var(--color-hairline);
-  }
-  @media (min-width: 40rem) { .admin-topbar { padding: 0 1.5rem; } }
-  .admin-topbar-crumb { font-size: 0.875rem; color: var(--color-ink-soft); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .admin-topbar-crumb strong { color: var(--color-ink); font-weight: 600; }
-  .admin-topbar-end { margin-left: auto; display: flex; align-items: center; gap: 0.25rem; }
-  .sidebar-menu-btn { display: inline-flex; }
-  @media (min-width: 64rem) { .sidebar-menu-btn { display: none; } }
-
-  /* The command-bar trigger that lives in both top bars */
-  .cmdk-trigger {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.5rem;
-    height: 2.25rem;
-    padding: 0 0.625rem 0 0.75rem;
-    border-radius: var(--radius-control);
-    border: 1px solid var(--color-hairline);
-    background-color: var(--color-paper);
-    color: var(--color-ink-faint);
-    font-size: 0.875rem;
-    white-space: nowrap;
-    flex-shrink: 0;
+  /* The person: the button on the shelf, and the panel that it opens (a popover) */
+  .account-button {
+    display: inline-grid;
+    place-items: center;
+    width: 2.5rem;
+    height: 2.5rem;
+    border-radius: 9999px;
+    color: var(--color-on-shelf-soft);
     cursor: pointer;
-    transition: border-color var(--duration-fast) var(--ease-out), color var(--duration-fast) var(--ease-out);
   }
-  .cmdk-trigger:hover { border-color: var(--color-seam); color: var(--color-ink-soft); }
-  .cmdk-trigger svg { width: 1rem; height: 1rem; }
-  .cmdk-trigger-label { display: none; }
-  .cmdk-trigger .kbd { display: none; }
-  @media (min-width: 40rem) {
-    .cmdk-trigger .kbd { display: inline-flex; }
-    /* The member top bar is full; only the admin top bar has room for the words */
-    .admin-topbar .cmdk-trigger { min-width: 15rem; }
-    .admin-topbar .cmdk-trigger-label { display: inline; flex: 1; text-align: left; padding-right: 0.5rem; }
+  .account-button:hover { background-color: var(--color-shelf-raised); color: var(--color-on-shelf); }
+  .account {
+    position: fixed;
+    inset: 3.25rem 0.5rem auto auto;
+    width: 15rem;
+    padding: 1rem;
+    border: 1px solid var(--color-seam);
+    border-radius: var(--radius-card);
+    background-color: var(--color-paper);
+    color: var(--color-ink);
+    box-shadow: var(--shadow-overlay);
   }
-
-  /* ── Banners ────────────────────────────────────────────── */
-
-  /* The impersonation banner: loud on purpose, never dismissible */
-  .banner-warning {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: center;
-    gap: 0.5rem 1rem;
-    padding: 0.5rem 1rem;
-    background-color: var(--color-warning);
-    color: light-dark(#fff, #16112a);
-    font-size: 0.875rem;
-    font-weight: 500;
-  }
-  .banner-warning svg { width: 1rem; height: 1rem; }
-  .banner-warning .btn { min-height: 2rem; padding: 0.25rem 0.75rem; font-size: 0.8125rem; background-color: light-dark(rgb(255 255 255 / 0.2), rgb(22 17 42 / 0.2)); color: inherit; border: 1px solid light-dark(rgb(255 255 255 / 0.5), rgb(22 17 42 / 0.4)); }
-  .banner-warning .btn:hover { background-color: light-dark(rgb(255 255 255 / 0.3), rgb(22 17 42 / 0.3)); }
+  @media (min-width: 48rem) { .account { inset: auto auto 1rem 6rem; } }
 
   /* ── Toasts (flash) ─────────────────────────────────────── */
 
@@ -1113,7 +946,7 @@
     bottom: 0;
     height: 2px;
     width: 100%;
-    background-color: var(--color-grape);
+    background-color: var(--color-lead);
     transform-origin: left;
     animation: toast-bar var(--toast-duration, 6s) linear forwards;
   }
@@ -1127,7 +960,7 @@
 
   /* ── Theme toggle ───────────────────────────────────────── */
 
-  /* Sits inline in a top bar, or pinned to the corner on focus pages */
+  /* Sits on the shelf, or pinned to the corner on focus pages */
   .theme-toggle {
     display: inline-flex;
     align-items: center;
@@ -1139,7 +972,9 @@
     cursor: pointer;
     transition: background-color var(--duration-fast) var(--ease-out), color var(--duration-fast) var(--ease-out);
   }
-  .theme-toggle:hover { background-color: var(--color-grape-soft); color: var(--color-ink); }
+  .theme-toggle:hover { background-color: var(--color-lead-soft); color: var(--color-ink); }
+  .shelf .theme-toggle { width: 2.5rem; height: 2.5rem; border-radius: 9999px; color: var(--color-on-shelf-soft); }
+  .shelf .theme-toggle:hover { background-color: var(--color-shelf-raised); color: var(--color-on-shelf); }
   .theme-toggle svg { width: 1.125rem; height: 1.125rem; }
   /* One icon shows: the monitor while the theme follows the device, the
      sun or the moon once it is pinned. shared/_theme sets both attributes. */
@@ -1156,16 +991,13 @@
     height: 2.75rem;
     border-radius: 9999px;
     background-color: var(--color-paper);
-    border: 1px dashed var(--color-seam);
-    box-shadow: var(--shadow-card);
+    border: 1px solid var(--color-seam);
   }
   .theme-toggle-floating:focus-visible { border-radius: 9999px; }
   /* The focus pages: a grid so the page's wrapper fills the viewport (a
      percentage min-height on the wrapper would not), minus the bottom
      corner, which stays clear for the floating toggle. */
-  .focus-main { display: grid; min-height: 100dvh; padding-bottom: 4.5rem; }
-
-
+  .focus-main { display: grid; min-height: 100dvh; padding-bottom: 4.5rem; background-color: var(--color-shelf); }
 
   /* ── Command bar (⌘K) ───────────────────────────────────── */
 
@@ -1174,7 +1006,7 @@
     max-height: min(32rem, calc(100dvh - 4rem));
     margin: 10vh auto auto;
     padding: 0;
-    border: 1px dashed var(--color-seam);
+    border: 1px solid var(--color-seam);
     border-radius: var(--radius-card);
     background-color: var(--color-paper);
     color: var(--color-ink);
@@ -1231,8 +1063,8 @@
     scroll-margin: 0.5rem;
   }
   .cmdk-item > svg { width: 1rem; height: 1rem; flex: none; color: var(--color-ink-faint); }
-  .cmdk-item[aria-selected="true"] { background-color: var(--color-grape-soft); }
-  .cmdk-item[aria-selected="true"] > svg { color: var(--color-grape); }
+  .cmdk-item[aria-selected="true"] { background-color: var(--color-lead-soft); }
+  .cmdk-item[aria-selected="true"] > svg { color: var(--color-lead); }
   .cmdk-item-label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .cmdk-item-hint { font-size: 0.75rem; color: var(--color-ink-faint); white-space: nowrap; }
   .cmdk-empty { padding: 2rem 1rem; text-align: center; font-size: 0.875rem; color: var(--color-ink-faint); }
@@ -1262,7 +1094,7 @@
     text-decoration: none;
   }
   .tab:hover { color: var(--color-ink); }
-  .tab[aria-current="page"] { color: var(--color-grape); border-bottom-color: var(--color-grape); }
+  .tab[aria-current="page"] { color: var(--color-lead); border-bottom-color: var(--color-lead); }
 
   /* ── Staging marker ─────────────────────────────────────── */
 
@@ -1306,7 +1138,7 @@
   @keyframes spin { to { transform: rotate(360deg); } }
   .skeleton {
     border-radius: 0.375rem;
-    background: linear-gradient(90deg, var(--color-panel) 25%, var(--color-grape-soft) 50%, var(--color-panel) 75%);
+    background: linear-gradient(90deg, var(--color-panel) 25%, var(--color-lead-soft) 50%, var(--color-panel) 75%);
     background-size: 200% 100%;
     animation: shimmer 1.4s ease-in-out infinite;
   }
@@ -1314,29 +1146,4 @@
 
   /* Turbo: dim a frame while it reloads */
   turbo-frame[busy] { opacity: 0.6; transition: opacity var(--duration-base) var(--ease-out); }
-}
-
-/* ── Secure ID image viewer (see app/javascript/lib/secure_viewer.js) ──
-   No select, no drag, no touch callout. It blurs when the window loses
-   focus, and print never shows it. */
-.secure-viewer {
-  user-select: none;
-  -webkit-user-select: none;
-  -webkit-touch-callout: none;
-}
-.secure-viewer-canvas {
-  display: block;
-  max-width: 100%;
-  height: auto;
-  border: 1px solid var(--color-hairline);
-  border-radius: var(--radius-control);
-  pointer-events: none;
-  transition: filter 120ms ease-out;
-}
-.secure-viewer-blurred .secure-viewer-canvas { filter: blur(24px); }
-@media print {
-  .secure-viewer, [data-controller~="secure-image"] { display: none !important; }
-}
-@media print {
-  [data-controller~="break-glass"] [data-break-glass-target="canvas"] { display: none !important; }
 }

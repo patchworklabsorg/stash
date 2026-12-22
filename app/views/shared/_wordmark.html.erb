@@ -1,5 +1,5 @@
 <%#
-  The Stash wordmark: the Patchwork rosette and the name in the display face.
+  The Stash wordmark: the pile of folded patches and the name in the display face.
   render "shared/wordmark"                       -> links to the root page
   render "shared/wordmark", size: :lg, href: nil -> static, larger (focus pages)
 %>
@@ -7,14 +7,18 @@
 <% href = local_assigns.fetch(:href, root_path) %>
 <% classes = ["wordmark", ("wordmark-lg" if size == :lg)].compact.join(" ") %>
 
+<% mark = capture do %>
+  <svg class="pile" viewBox="0 0 22 22" aria-hidden="true">
+    <rect x="3" y="1" width="16" height="6" rx="1.5" fill="var(--color-teal)" />
+    <rect x="1.5" y="8" width="19" height="6" rx="1.5" fill="var(--color-violet)" />
+    <rect y="15" width="22" height="6" rx="1.5" fill="var(--color-sky)" />
+  </svg>
+<% end %>
+
 <% if href %>
   <%= link_to href, class: classes, "aria-label": "Stash home" do %>
-    <span class="rosette" aria-hidden="true"></span>
-    Stash
+    <%= mark %>Stash
   <% end %>
 <% else %>
-  <span class="<%= classes %>">
-    <span class="rosette" aria-hidden="true"></span>
-    Stash
-  </span>
+  <span class="<%= classes %>"><%= mark %>Stash</span>
 <% end %>

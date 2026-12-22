@@ -1,11 +1,9 @@
 <% content_for :title, "Sign in" %>
 
 <div class="min-h-full flex items-center justify-center p-6">
-  <div class="patch patch-bound patch-tilt-l w-full max-w-md">
-    <div class="quilt-binding"></div>
-
+  <div class="patch stack w-full max-w-md">
     <div class="p-8 sm:p-9 space-y-6">
-      <div class="text-center space-y-2">
+      <div class="space-y-2">
         <%= render "shared/wordmark", size: :lg, href: nil %>
 
         <h1 class="font-display text-2xl font-bold text-ink">Sign in to Stash</h1>
@@ -32,7 +30,7 @@
       <% end %>
 
       <% if Stash::AuthMode.dev? %>
-        <p class="text-center text-sm"><%= link_to "Dev sign-in", dev_sign_in_path, class: "link" %></p>
+        <p class="text-sm"><%= link_to "Dev sign-in", dev_sign_in_path, class: "link" %></p>
       <% end %>
     </div>
   </div>

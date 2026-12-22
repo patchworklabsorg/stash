@@ -7,9 +7,6 @@ application.register("clipboard", ClipboardController)
 import CompactFormController from "./compact_form_controller"
 application.register("compact-form", CompactFormController)
 
-import DrawerController from "./drawer_controller"
-application.register("drawer", DrawerController)
-
 import FlashController from "./flash_controller"
 application.register("flash", FlashController)
 

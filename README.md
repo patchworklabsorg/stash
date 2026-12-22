@@ -8,7 +8,7 @@ Stash is the Patchwork Labs archive. It takes a URL and keeps a durable copy of 
 
 ## Stack
 
-Rails 8.1 on Ruby 4.0, server-rendered ERB with Tailwind in the Patchwork look (internal-docs `design/`, copied from Weave: tokens, components, fonts, `UiHelper`, `IconHelper`, Lucide icons), GoodJob for the captures, Active Storage for the files, Weave for sign-in. The capture tools are headless Chromium (through Ferrum), git, the GitHub API, yt-dlp, gallery-dl and LibreOffice.
+Rails 8.1 on Ruby 4.0, server-rendered ERB with Tailwind in the Patchwork look (see [Look](#look)), GoodJob for the captures, Active Storage for the files, Weave for sign-in. The capture tools are headless Chromium (through Ferrum), git, the GitHub API, yt-dlp, gallery-dl and LibreOffice.
 
 ## How an archive happens
 
@@ -80,6 +80,23 @@ Patch apps use the API with a Weave `client_credentials` token with the scope `s
 Stash uses `patchwork-central`, schema `stash`. Models inherit `CentralRecord`. Migrations go in `db/central_migrate`. Stash stores a requester's Weave `sub` only, never a name or email.
 
 Every record has a public id: `arc_` archives, `cap_` captures, `art_` artifacts, `fol_` follows, `evt_` events to patch apps, `aud_` audit events. Routes hold the encoded id without the prefix; the pages and the API show the full id. Nothing exposes a database id.
+
+## Look
+
+The web UI follows the Patchwork design guide (internal-docs, `design/`). The apps share the fonts, the Lucide icons, the patch hues, the state colors, the class names and the behavior. Each app has its own cloth. These are the choices of Stash:
+
+| Choice | Stash |
+|---|---|
+| Idea | The linen shelf. A quilter's stash is the cloth that they keep: folded, stacked and easy to find |
+| Lead patch | Sky, the blue patch: buttons, links and the current place |
+| Ground | A cool pale blue, with white cards. Dark blue-black in the dark theme |
+| Shell | A dark shelf along the left side. The current place is a cloth pulled out of it: it has the color of the page and joins it. On a phone the places are a bar at the bottom |
+| Shape and density | Small radii, solid lines, no shadows on cards, tight table rows. It is a tool that people scan |
+| Signature | The folds: the colored edges of the cloth under a pile (`.stack`). Only under the archive list, the timeline of a URL, and the card of a focus or error page. The mark beside the name is the same pile |
+
+The guide names the lead tokens after the lead patch of Weave. In Stash `grape` is only the patch, so `grape`, `grape-deep`, `grape-soft` and `on-grape` of the guide are `lead`, `lead-deep`, `lead-soft` and `on-lead` here. `shelf`, `shelf-raised`, `on-shelf` and `on-shelf-soft` are only in Stash.
+
+A color is a token of `app/assets/tailwind/application.css`. The error pages in `public/` and the README frame load no stylesheet, so they hold a copy. `test/lib/look_test.rb` checks the copies and the contrast of the text.
 
 ## Agent sessions
 

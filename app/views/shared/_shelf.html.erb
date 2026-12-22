@@ -1,0 +1,56 @@
+<%#
+  The shell of the signed-in pages: the shelf along the left side. On a phone it is a bar at the top,
+  and its places (.shelf-nav) are a bar at the bottom.
+%>
+
+<header class="shelf">
+  <%= render "shared/wordmark" %>
+
+  <% if signed_in? %>
+    <nav class="shelf-nav" aria-label="Main">
+      <%= nav_link "Archives", archives_path, icon: :archive, active: %w[archives projects artifacts repository_files].include?(controller_name) && !%w[new create].include?(action_name) %>
+
+      <% if policy(Archive).create? %>
+        <%= nav_link "Archive a URL", new_archive_path, icon: :plus, active: controller_name == "archives" && %w[new create].include?(action_name) %>
+      <% end %>
+
+      <% if current_user.admin? %>
+        <%= nav_link "Admin", status_report_path, icon: :layout_dashboard %>
+      <% end %>
+    </nav>
+  <% end %>
+
+  <div class="shelf-end">
+    <%= render "shared/theme_toggle" %>
+
+    <% if signed_in? %>
+      <button
+        type="button"
+        class="account-button"
+        popovertarget="account"
+        aria-label="Account of <%= current_user.display_name %>"
+        title="Account"
+      >
+        <%= icon(:user, size: 20) %>
+      </button>
+    <% end %>
+  </div>
+</header>
+
+<% if signed_in? %>
+  <div id="account" class="account" popover>
+    <p class="font-semibold break-words"><%= current_user.display_name %></p>
+
+    <p class="mt-1 mb-4 flex flex-wrap gap-1">
+      <span class="sr-only">Roles:</span>
+
+      <% current_user.roles.each do |role| %>
+        <%= badge role, tone: (role == "admin" ? :violet : :neutral) %>
+      <% end %>
+    </p>
+
+    <%= button_to sign_out_path, method: :delete, class: "btn btn-secondary btn-block" do %>
+      <%= icon(:log_out) %>Sign out
+    <% end %>
+  </div>
+<% end %>
