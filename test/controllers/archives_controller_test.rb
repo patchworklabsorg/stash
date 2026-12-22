@@ -311,6 +311,10 @@ class ArchivesControllerTest < ActionDispatch::IntegrationTest
     assert_equal "n", again.note
     assert_equal made.reference, again.reference
     assert_equal "prj_1", again.reference["project"]
+
+    # A second click, or a reload of the answer, finds the archive that the first click made.
+    assert_no_difference("Archive.count") { post archives_path, params: Rack::Utils.parse_nested_query(URI.encode_www_form(fields)) }
+    assert_select "section[aria-labelledby=recent] a[href='#{archive_path(again)}']"
   end
 
   test "one URL archived in the last 24 hours is shown and not archived" do

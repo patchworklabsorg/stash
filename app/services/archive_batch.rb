@@ -24,11 +24,13 @@ class ArchiveBatch
 
   attr_reader :id, :made, :recent, :refused
 
-  # `attributes` go on every archive. `id` is the batch that asks for its recent URLs again.
-  def initialize(lines, attributes: {}, again: false, id: nil)
+  # `attributes` go on every archive. A person who saw the recent archives and asks for the URLs
+  # again gives `again`, the time of that answer: only a newer archive is recent then. `id` keeps
+  # the batch of that answer.
+  def initialize(lines, attributes: {}, again: nil, id: nil)
     @lines = lines
     @attributes = attributes
-    @again = again
+    @since = [ RECENT.ago, again ].compact.max
     @id = id.to_s.match?(ID) ? id : new_id
     @made = []
     @recent = []
@@ -38,13 +40,17 @@ class ArchiveBatch
   def call
     archives = @lines.map { |line| build(line) }
     check(archives)
-    valid, @refused = archives.partition { |archive| archive.errors.empty? }
-    latest = @again ? {} : latest_archives(valid)
-    before, @made = valid.partition { |archive| latest.key?(archive.normalized_url) }
-    @recent = before.map { |archive| Recent.new(url: archive.url, archive: latest[archive.normalized_url]) }
-    # Checked above. Another validation would ask DNS again, one URL after the other.
-    Archive.transaction { made.each { |archive| archive.save!(validate: false) } }
-    made.each { |archive| ArchiveJob.set(priority: id && ArchiveJob::BATCH_PRIORITY).perform_later(archive) }
+    # The jobs are rows in the same database, so no archive is left without its job.
+    Archive.transaction do
+      lock
+      valid = archives.select { |archive| archive.errors.empty? }
+      latest = latest_archives(valid)
+      before, fresh = valid.partition { |archive| latest.key?(archive.normalized_url) }
+      @recent = before.map { |archive| Recent.new(url: archive.url, archive: latest[archive.normalized_url]) }
+      @made = fresh.select { |archive| save(archive) }
+      made.each { |archive| ArchiveJob.set(priority: id && ArchiveJob::BATCH_PRIORITY).perform_later(archive) }
+    end
+    @refused = archives.select { |archive| archive.errors.any? }
     self
   end
 
@@ -67,8 +73,24 @@ class ArchiveBatch
     (archives - unique).each { |archive| archive.errors.add(:url, "is in the list more than once") }
   end
 
+  # One list at a time for each person. A second click on the button waits here, and then finds the
+  # archives of the first one.
+  def lock
+    Archive.connection.execute(Archive.sanitize_sql([ "SELECT pg_advisory_xact_lock(hashtext(?))", "archive_batch:#{@attributes[:requested_by_sub]}" ]))
+  end
+
+  # Saves without another validation, which would ask DNS again, one URL after the other. The
+  # database can still refuse a row (a long query grows when it is normalized, past the limit of the
+  # index). The savepoint keeps the other rows.
+  def save(archive)
+    Archive.transaction(requires_new: true) { archive.save!(validate: false) }
+  rescue ActiveRecord::StatementInvalid
+    archive.errors.add(:url, "could not be saved")
+    false
+  end
+
   def latest_archives(archives)
-    Archive.where(normalized_url: archives.map(&:normalized_url), created_at: RECENT.ago..)
+    Archive.where(normalized_url: archives.map(&:normalized_url), created_at: @since..)
       .order(:created_at).index_by(&:normalized_url)
   end
 end

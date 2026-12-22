@@ -52,7 +52,7 @@
       <h2 class="card-title" id="recent">Archived in the last 24 hours</h2>
 
       <%= form_with url: archives_path, data: { turbo: false } do |form| %>
-        <%= hidden_field_tag :again, 1, id: nil %>
+        <%= hidden_field_tag :again, Time.current.iso8601(6), id: nil %>
         <%= hidden_field_tag :batch, @batch.id, id: nil if @batch.id %>
         <%= hidden_field_tag "archive[note]", @archive.note, id: nil %>
         <%= hidden_field_tag "archive[project]", @archive.reference["project"], id: nil %>

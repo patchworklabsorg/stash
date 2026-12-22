@@ -65,7 +65,7 @@ class ArchivesController < ApplicationController
     authorize @archive
     return render :new, status: :unprocessable_content unless form_valid?(lines)
 
-    @batch = ArchiveBatch.new(lines, attributes: attributes, again: params[:again].present?, id: params[:batch]).call
+    @batch = ArchiveBatch.new(lines, attributes: attributes, again: again_since, id: params[:batch]).call
     return render :batch if lines.many? || @batch.recent.any?
 
     if (made = @batch.made.first)
@@ -120,6 +120,13 @@ class ArchivesController < ApplicationController
 
   def archive_params
     params.require(:archive).permit(:note)
+  end
+
+  # The time on the "archive again" form of the result page, or nil.
+  def again_since
+    Time.iso8601(params[:again].to_s)
+  rescue ArgumentError
+    nil
   end
 
   # The errors that belong to the form and not to one line of its list.
