@@ -71,7 +71,7 @@ module Follows
     # no fingerprint stays on the daily schedule for its page.
     def failed?(archive, fingerprint)
       archive.status == "failed" || !archive.finished? ||
-        fingerprint.present? && archive.captures.any? { |capture| capture.method_name == "git" && capture.status == "failed" }
+        fingerprint.present? && archive.current_captures.any? { |capture| capture.method_name == "git" && capture.status == "failed" }
     end
 
     def archive?(fingerprint, last)

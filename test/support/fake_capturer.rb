@@ -9,6 +9,21 @@ module FakeCapturer
     end
   end
 
+  # Writes the three files of a page capture.
+  class Page < Capturers::Base
+    def call
+      { "original" => "page.mhtml", "screenshot" => "page.png", "rendition" => "page.pdf" }.map do |role, name|
+        ::File.write(path(name), "#{role} of #{url}")
+        output(role, name, content_type: "application/octet-stream")
+      end
+    end
+  end
+
+  # A git capture: one file, and the commit that it holds.
+  class Commit < Writes
+    def archive_facts = { revision: "b" * 40, history: "continues" }
+  end
+
   class Skips < Capturers::Base
     def call
       raise Capturers::Skip, "does not apply"

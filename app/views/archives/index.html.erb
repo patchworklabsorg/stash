@@ -65,7 +65,7 @@
 
                 <td><%= badge archive.kind, tone: :teal %></td>
                 <td><%= status_badge(archive.status) %></td>
-                <td class="text-ink-soft"><%= archive.captures.map(&:method_name).join(", ") %></td>
+                <td class="text-ink-soft"><%= archive.current_captures.map(&:method_name).join(", ") %></td>
 
                 <td class="whitespace-nowrap text-ink-soft">
                   <%= time_tag archive.created_at, archive.created_at.utc.strftime("%Y-%m-%d %H:%M UTC") %>

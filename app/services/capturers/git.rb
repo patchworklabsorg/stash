@@ -121,8 +121,8 @@ module Capturers
       ::File.foreach(packed).reject { |line| line.start_with?("#", "^") }.join
     end
 
-    # Keeps the commit at HEAD, the default branch and the answer of the history check on the
-    # archive, for the timeline. `head` is the ref HEAD names, or "(none)". `commit` is nil when
+    # Keeps the commit at HEAD, the default branch and the answer of the history check for the
+    # archive (archive_facts) and its timeline. `head` is the ref HEAD names, or "(none)". `commit` is nil when
     # HEAD names no commit, and `empty` is true when no ref does.
     #
     # Only a copy that was finished before this capture started counts: one that ran at the same
@@ -132,7 +132,7 @@ module Capturers
       previous = archive.earlier_repositories(finished_by: capture.started_at || Time.current).pick(:revision)
       history = history_since(previous, commit, empty: empty) if previous
       branch = head.delete_prefix("refs/heads/") if head.start_with?("refs/heads/")
-      archive.update_columns(revision: commit, previous_revision: previous, history: history, default_branch: branch)
+      @archive_facts = { revision: commit, previous_revision: previous, history: history, default_branch: branch }
       log("git: the earlier commit #{previous} is not in this history") if history == "rewritten"
     end
 

@@ -5,12 +5,14 @@ class ArchivesController < ApplicationController
 
   def index
     @term = params[:q].to_s
-    @archives = policy_scope(Archive).recent.matching(@term).includes(:captures).page(params[:page])
+    @archives = policy_scope(Archive).recent.matching(@term).includes(:current_captures).page(params[:page])
   end
 
   def show
     authorize @archive
-    @captures = @archive.captures.includes(artifacts: { file_attachment: :blob })
+    @captures = @archive.current_captures.includes(artifacts: { file_attachment: :blob })
+    earlier = @archive.captures.where.not(id: @captures.map(&:id)).includes(artifacts: { file_attachment: :blob })
+    @earlier_runs = earlier.group_by(&:attempt).sort_by { |attempt, _| -attempt }
   end
 
   # Every archive of one URL, newest first, with the follows of the URL.
@@ -43,17 +45,23 @@ class ArchivesController < ApplicationController
     end
   end
 
-  # Runs every capture of the archive again. Old artifacts stay until the new ones are stored.
+  # Runs the captures again as a new attempt. The earlier captures and their files always stay. A
+  # partial archive runs its failed captures only, unless the form asks for all (`captures=all`).
   def rerun
     authorize @archive
-    Archive.transaction do
-      @archive.captures.destroy_all
-      @archive.update!(status: "queued", completed_at: nil, revision: nil,
-        previous_revision: nil, history: nil, default_branch: nil)
+    failed_only = @archive.status == "partial" && params[:captures] != "all"
+    run = Archive.transaction do
+      run = @archive.start_rerun!(failed_only: failed_only)
+      next unless run
+
       AuditEvent.create!(actor_sub: current_user.sub, action: "archive.rerun", subject_type: "Archive",
-        subject_public_id: @archive.public_id, reason: "run again from the archive page")
+        subject_public_id: @archive.public_id, reason: "run again from the archive page",
+        details: run.stringify_keys)
+      run
     end
-    ArchiveJob.perform_later(@archive)
+    return redirect_to @archive, alert: "This archive is still running." unless run
+
+    ArchiveJob.perform_later(@archive, **run)
     redirect_to @archive, notice: "Archiving again."
   end
 

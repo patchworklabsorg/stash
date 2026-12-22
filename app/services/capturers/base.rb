@@ -4,6 +4,9 @@ module Capturers
     PUBLIC_ADVICE = "Ask the owner to make it public, then run the archive again.".freeze
 
     attr_reader :capture, :workdir
+    # The archive columns that describe the outputs, when the capturer has any (Git: the commit and
+    # its history). CaptureJob puts them on the archive after it stores the outputs.
+    attr_reader :archive_facts
 
     def initialize(capture, workdir)
       @capture = capture

@@ -110,8 +110,10 @@ GET /api/v1/archives/arc_4k8xJm2pN9qW
 | `history` | Meaning |
 |---|---|
 | `continues` | the earlier commit is in the history of this archive's default branch |
-| `rewritten` | it is not: a force-push or a new repository replaced it, or the default branch is now a branch without it. The earlier archive still holds the old commits, unless it was deleted or run again |
+| `rewritten` | it is not: a force-push or a new repository replaced it, or the default branch is now a branch without it. The earlier archive still holds the old commits, unless it was deleted |
 | `null` | nothing to compare: no earlier commit, not a git repository, or git gave no answer |
+
+A person can run an archive again from its page. The archive keeps its `id`, and the answer keeps its shape: `captures` has one entry for each method, the newest run of it, with a new `cap_...` id. `status`, `problem` and `completed_at` follow those captures: `status` goes back to `queued` and `completed_at` to `null` until the new run finishes. Until the new captures exist (a few seconds), `captures` and `problem` still show the earlier run. `previous_revision` and `history` change only when a new git capture is done. The files of an earlier run stay stored: a `download_url` that you kept still works, and the archive page lists them under "Earlier runs".
 
 ### When a capture fails
 

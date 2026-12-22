@@ -5,6 +5,17 @@ class ProjectsControllerTest < ActionDispatch::IntegrationTest
   REPO = "https://github.com/someone/project".freeze
   SITE = "https://example.org/demo".freeze
 
+  test "after a rerun, the timeline shows the screenshot of the newest attempt" do
+    archive = create_project_archive(SITE)
+    old, new = [ 1, 2 ].map { |attempt| add_screenshot(archive, attempt: attempt) }
+    sign_in_as(:viewer)
+
+    get project_path(app: "krater", project: "prj_1")
+
+    assert_select "img[src='#{artifact_path(new)}']", count: 1
+    assert_select "img[src='#{artifact_path(old)}']", count: 0
+  end
+
   test "a viewer sees every URL of the project, its follow and one timeline" do
     create_project_archive(REPO, revision: "a" * 40, created_at: 3.days.ago)
     site = create_project_archive(SITE, created_at: 2.days.ago)
@@ -148,8 +159,8 @@ class ProjectsControllerTest < ActionDispatch::IntegrationTest
     create_archive(url: url, client_id: client_id, reference: { "project" => "prj_1" }, **attributes)
   end
 
-  def add_screenshot(archive)
-    archive.captures.create!(method_name: "page", status: "done", position: 0)
+  def add_screenshot(archive, attempt: 1)
+    archive.captures.create!(method_name: "page", status: "done", position: attempt, attempt: attempt)
       .artifacts.create!(role: "screenshot", filename: "page.png", content_type: "image/png", sha256: "0" * 64)
   end
 end

@@ -77,6 +77,23 @@ class ArchiveTest < ActiveSupport::TestCase
     assert_equal "tool_failed", archive.problem[:code]
   end
 
+  test "status and problem read the newest attempt of each method" do
+    archive = create_archive_with_captures({ "git" => "failed", "page" => "done" })
+    archive.captures.create!(method_name: "git", status: "done", attempt: 2)
+    archive.refresh_status!
+
+    assert_equal "done", archive.status
+    assert_nil archive.problem
+    assert_equal({ "git" => 2, "page" => 1 }, archive.current_captures.to_h { |c| [ c.method_name, c.attempt ] })
+  end
+
+  test "a method has one capture per attempt" do
+    archive = create_archive_with_captures({ "page" => "done" })
+
+    assert_not archive.captures.build(method_name: "page", attempt: 1).valid?
+    assert archive.captures.build(method_name: "page", attempt: 2).valid?
+  end
+
   test "completed_at is set only when finished" do
     assert_nil create_archive_with_captures({ "page" => "running" }).completed_at
     assert_not_nil create_archive_with_captures({ "page" => "done" }, url: "https://example.org/a").completed_at
