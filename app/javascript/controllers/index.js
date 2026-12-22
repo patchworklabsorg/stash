@@ -4,6 +4,9 @@ import { application } from "./application"
 import ClipboardController from "./clipboard_controller"
 application.register("clipboard", ClipboardController)
 
+import CompactFormController from "./compact_form_controller"
+application.register("compact-form", CompactFormController)
+
 import DrawerController from "./drawer_controller"
 application.register("drawer", DrawerController)
 

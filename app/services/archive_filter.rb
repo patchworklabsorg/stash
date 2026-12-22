@@ -1,0 +1,113 @@
+# The filters of the archive list, for the page (ArchivesController) and the API
+# (Api::V1::ArchivesController). docs/api.md lists them. They all apply together, and a blank
+# value does not filter.
+#
+#   q                    the search term (Archive.matching)
+#   kind                 one of Archive::KINDS
+#   status               one of Archive::STATUSES
+#   error_code           the code of Archive#problem, one of Capturers::CODES
+#   host                 a host name, with or without "www."
+#   app                  the client_id of a patch app, or "person" for archives that no app sent
+#   via                  "follow" for archives that a follow made, "request" for the others
+#   from, to             the creation time: a date (a whole day in UTC, both ends included) or an
+#                        ISO 8601 time
+#   reference[project]   a value of the reference, matched in full
+#   reference[patch]
+#
+# A value that cannot match (an unknown status, a bad date) is an error, not a filter to ignore:
+# the caller would read the whole archive as the answer. `apply` returns nothing then.
+class ArchiveFilter
+  KEYS = %w[q kind status error_code host app via from to].freeze
+  REFERENCE_KEYS = %w[project patch].freeze
+  PERSON = "person".freeze
+  CHOICES = {
+    "kind" => Archive::KINDS,
+    "status" => Archive::STATUSES,
+    "error_code" => Capturers::CODES,
+    "via" => %w[follow request]
+  }.freeze
+  DATE = /\A\d{4}-\d{2}-\d{2}\z/
+
+  # The names of the parameters that have a bad value.
+  attr_reader :errors
+
+  def initialize(params)
+    @errors = []
+    @values = KEYS.to_h { |key| [ key, read(key, params[key]) ] }
+    reference = params[:reference]
+    @reference = REFERENCE_KEYS.to_h { |key| [ key, nil ] }
+    if reference.respond_to?(:key?)
+      REFERENCE_KEYS.each { |key| @reference[key] = read("reference[#{key}]", reference[key]) }
+    elsif reference.present?
+      @errors << "reference"
+    end
+    CHOICES.each { |key, choices| @errors << key if self[key] && choices.exclude?(self[key]) }
+    @from = parse_time("from", &:beginning_of_day)
+    @to = parse_time("to", &:end_of_day)
+  end
+
+  # The value of a parameter as the caller gave it, or nil.
+  def [](key)
+    @values[key.to_s]
+  end
+
+  def reference(key)
+    @reference[key.to_s]
+  end
+
+  def any?
+    self[:q].present? || beyond_search?
+  end
+
+  # Whether anything other than the search term filters.
+  def beyond_search?
+    @values.except("q").values.any? || @reference.values.any? || errors.any?
+  end
+
+  def valid?
+    errors.empty?
+  end
+
+  def apply(scope)
+    return scope.none unless valid?
+
+    scope = scope.matching(self[:q])
+    scope = scope.where(@values.slice("kind", "status").compact)
+    scope = scope.with_problem(self[:error_code]) if self[:error_code]
+    scope = scope.where(host: hosts) if self[:host]
+    scope = scope.where(client_id: self[:app] == PERSON ? nil : self[:app]) if self[:app]
+    scope = self[:via] == "follow" ? scope.where.not(follow_id: nil) : scope.where(follow_id: nil) if self[:via]
+    scope = scope.where(created_at: @from..@to) if @from || @to
+    @reference.compact.each { |key, value| scope = scope.where("archives.reference ->> ? = ?", key, value) }
+    scope
+  end
+
+  private
+
+  # A string without the null bytes that Postgres refuses, or nil when blank.
+  def read(name, value)
+    return nil if value.blank?
+    return value.delete("\0").strip.presence if value.is_a?(String)
+
+    @errors << name
+    nil
+  end
+
+  def hosts
+    host = self[:host].downcase.delete_prefix("www.")
+    [ host, "www.#{host}" ]
+  end
+
+  def parse_time(key)
+    value = self[key]
+    return nil if value.nil?
+    return yield(Date.iso8601(value).in_time_zone("UTC")) if value.match?(DATE)
+    # Four digits for the year: Postgres has no timestamp for the years that Time also reads.
+    raise ArgumentError unless value.match?(/\A\d{4}-/)
+
+    Time.iso8601(value)
+  rescue ArgumentError
+    @errors << key
+    nil
+  end
+end
