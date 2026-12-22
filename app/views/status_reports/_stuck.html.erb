@@ -19,7 +19,7 @@
     </div>
 
     <div>
-      <p class="stat-label">Oldest wait</p>
+      <p class="stat-label">Oldest job that waits</p>
       <p class="stat-value"><%= oldest ? time_ago_in_words(oldest.scheduled_at) : "none" %></p>
 
       <% if oldest %>

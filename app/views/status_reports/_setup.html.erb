@@ -27,7 +27,7 @@
         <% end %>
 
         <% if github.data["limit"] %>
-          <%= dl_row("GitHub API rate limit", "#{number_with_delimiter(github.data["remaining"])} of #{number_with_delimiter(github.data["limit"])} calls left in that hour") %>
+          <%= dl_row("GitHub API rate limit", "#{number_with_delimiter(github.data["remaining"])} of #{number_with_delimiter(github.data["limit"])} calls left at the check") %>
         <% end %>
       <% end %>
 

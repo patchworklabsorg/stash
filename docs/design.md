@@ -330,7 +330,7 @@ Nothing in Stash is public. An archived page may hold a member's personal data, 
 | `github` | whether GitHub takes `GITHUB_TOKEN`, when it expires, and what is left of the API rate limit. One call to `/rate_limit` a day, which GitHub does not count. After any answer other than "works", the next run asks again. Neither the report nor the log has the token |
 | `tools` | the versions of Chromium, yt-dlp and gallery-dl in the worker. A yt-dlp release older than 60 days gets the badge "old": the image is what updates it |
 
-The depth of the capture queue, the oldest job that waits and the archives with no change for `Archive.stuck_after` are read live. They are the rows that have not finished, which have an index.
+The depth of the capture queue, the oldest job of any queue that waits and the archives with no change for `Archive.stuck_after` are read live. They are the rows that have not finished, which have an index. A job whose worker died counts as waiting: nothing holds its lock.
 
 ## API
 

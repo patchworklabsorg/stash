@@ -16,7 +16,8 @@ module StatusReports
       captures = Capture.latest.where(archive_id: archives.select(:id), status: %w[done failed]).group(:method_name, :status).count
       {
         days: days, from: from.iso8601,
-        finished: statuses.values_at("done", "partial", "failed").sum(&:to_i),
+        # Also the ones that still run: a capture of theirs can have failed, and the list has them.
+        archives: statuses.values.sum,
         failed: statuses["failed"].to_i, partial: statuses["partial"].to_i,
         methods: captures.keys.map(&:first).uniq.map { |name|
           failed = captures[[ name, "failed" ]].to_i

@@ -52,15 +52,18 @@ class StatusReportsControllerTest < ActionDispatch::IntegrationTest
     create_archive(url: "https://example.org/fresh")
     capture_job(scheduled_at: 3.hours.ago)
     capture_job
-    capture_job(performed_at: Time.current)
+    # The worker of this one died: nothing holds its lock.
+    capture_job(performed_at: 2.hours.ago, scheduled_at: 5.hours.ago)
+    capture_job(scheduled_at: 1.hour.from_now)
     capture_job(performed_at: 1.day.ago, finished_at: 1.day.ago)
-    capture_job(queue_name: "events", scheduled_at: 2.days.ago)
+    capture_job(queue_name: "events", scheduled_at: 1.minute.ago)
+    running = capture_job(performed_at: Time.current, scheduled_at: 6.hours.ago)
     sign_in_as(:admin)
 
-    get status_report_path
+    running.with_advisory_lock { get status_report_path }
 
-    assert_equal %w[2 1], css_select(".stat-value").first(2).map(&:text)
-    assert_includes css_select(".stat-value")[2].text, "3 hours"
+    assert_equal %w[3 1], css_select(".stat-value").first(2).map(&:text)
+    assert_includes css_select(".stat-value")[2].text, "5 hours"
     assert_select "a[href=?]", archive_path(stuck)
     assert_not_includes response.body, "https://example.org/fresh"
   end

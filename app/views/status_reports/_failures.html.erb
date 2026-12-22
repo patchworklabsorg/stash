@@ -4,7 +4,7 @@
   <div class="card-header">
     <div>
       <h2 class="card-title" id="failures-title">Failures</h2>
-      <p class="card-lede">Of what finished. Counted <%= utc_time report.reported_at %></p>
+      <p class="card-lede">Of the archives made in the last days. Counted <%= utc_time report.reported_at %></p>
     </div>
   </div>
 
@@ -27,7 +27,7 @@
 
             <% windows.each do |window| %>
               <td class="num whitespace-nowrap w-1/4">
-                <%= failure_rate(window[status], window["finished"], status: status, from: window["from"]) %>
+                <%= failure_rate(window[status], window["archives"], status: status, from: window["from"]) %>
               </td>
             <% end %>
           </tr>
@@ -90,7 +90,7 @@
                 <% count = window["problems"].find { |problem| problem["name"] == name }&.fetch("count") || 0 %>
 
                 <td class="num whitespace-nowrap w-1/4">
-                  <%= failure_rate(count, window["finished"], error_code: name, from: window["from"]) %>
+                  <%= failure_rate(count, window["archives"], error_code: name, from: window["from"]) %>
                 </td>
               <% end %>
             </tr>

@@ -22,7 +22,7 @@ class StatusReports::StorageTest < ActiveSupport::TestCase
     assert_equal({ bytes: 150, files: 2, archives: 2 }, data[:added])
     assert_equal [ [ "repo", 150, 2, 1 ], [ "page", 7, 1, 2 ] ], data[:kinds].map(&:values)
     assert_equal [ [ "krater", 150, 2, 1 ], [ nil, 7, 1, 2 ] ], data[:apps].map(&:values)
-    assert_equal [ [ follow.public_id, 150 ] ], data[:follows].map { |row| row.values_at(:id, :bytes) }
+    assert_equal [ [ follow.public_id, 150, 1 ] ], data[:follows].map { |row| row.values_at(:id, :bytes, :archives) }
   end
 
   test "an empty Stash has zeros" do

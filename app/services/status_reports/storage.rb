@@ -33,9 +33,10 @@ module StatusReports
     def self.largest_follows
       files = files_by("archives.follow_id", Artifact.where.not(archives: { follow_id: nil }).order(Arel.sql("SUM(artifacts.byte_size) DESC")).limit(LARGEST))
       follows = Follow.where(id: files.keys).index_by(&:id)
+      archives = Archive.where(follow_id: files.keys).group(:follow_id).count
       files.filter_map do |id, (bytes, count)|
         follow = follows[id]
-        { id: follow.public_id, url: follow.url, bytes: bytes, files: count, archives: follow.archives_count } if follow
+        { id: follow.public_id, url: follow.url, bytes: bytes, files: count, archives: archives[id] } if follow
       end
     end
 

@@ -9,9 +9,11 @@ class StatusReportsController < ApplicationController
     stuck = policy_scope(Archive).stuck
     @stuck_count = stuck.count
     @stuck = stuck.order(:updated_at).limit(STUCK_LISTED)
-    captures = GoodJob::Job.where(queue_name: CaptureJob.queue_name)
-    @waiting = captures.queued.count
-    @running = captures.running.count
-    @oldest = captures.queued.order(:scheduled_at).first
+    # A job whose worker died waits again: it keeps performed_at, but not its lock.
+    due = GoodJob::Job.unfinished.where(scheduled_at: ..Time.current)
+    captures = due.where(queue_name: CaptureJob.queue_name)
+    @running = captures.running.advisory_locked.count
+    @waiting = captures.count - @running
+    @oldest = due.advisory_unlocked.order(:scheduled_at).first
   end
 end
