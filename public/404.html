@@ -48,45 +48,38 @@
         margin: 0;
       }
 
+      /* A copy of the tokens in app/assets/tailwind/application.css. Plain values, because an old browser
+         does not know light-dark(). */
       :root {
-        --quilt: #f7f5fb;
-        --paper: #fefdff;
+        color-scheme: light dark;
+        --shelf: #17294a;
+        --paper: #ffffff;
         --ink: #2a2050;
-        --ink-soft: #5d5584;
-        --ink-faint: #8a83a8;
-        --grape: #6c3ec1;
+        --ink-soft: #555075;
+        --lead: #2463ad;
+        --lead-deep: #1b4d89;
+        --on-lead: #ffffff;
         --violet: #9b7fd4;
-        --orchid: #a44fc8;
         --sky: #2f7cd6;
         --teal: #2aa187;
-        --grape-deep: #5a31a6;
-        --on-grape: #fff;
-        --btn-seam: rgb(255 255 255 / 0.55);
         --font-sans: "Geist", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
         --font-display: "Shantell Sans", "Geist", ui-sans-serif, sans-serif;
-        color-scheme: light;
       }
 
-      /* The dark side of the tokens in the main stylesheet. */
       @media (prefers-color-scheme: dark) {
         :root {
-          --quilt: #16112a;
-          --paper: #1f1938;
+          --shelf: #080c14;
+          --paper: #171f2d;
           --ink: #e9e4f7;
-          --ink-soft: #a79ecb;
-          --ink-faint: #938bb7;
-          --grape: #a988e9;
+          --ink-soft: #aea8c9;
+          --lead: #74a9eb;
+          --lead-deep: #97bff2;
+          --on-lead: #0e141f;
           --violet: #b8a1e4;
-          --orchid: #cd8ce6;
           --sky: #74a9eb;
           --teal: #4fc4a9;
-          --grape-deep: #9271d6;
-          --on-grape: #16112a;
-          --btn-seam: rgb(22 17 42 / 0.5);
-          color-scheme: dark;
         }
       }
-
 
       body {
         font-family: var(--font-sans);
@@ -95,49 +88,17 @@
         display: grid;
         place-items: center;
         padding: 24px;
-        background-color: var(--quilt);
-        background-image:
-          repeating-linear-gradient(45deg,  rgb(108 62 193 / 0.045) 0 1px, transparent 1px 34px),
-          repeating-linear-gradient(-45deg, rgb(108 62 193 / 0.045) 0 1px, transparent 1px 34px);
-        background-size: 48px 48px;
-        background-attachment: fixed;
+        background-color: var(--shelf);
         -webkit-font-smoothing: antialiased;
       }
 
+      /* The focus card of Stash, with the folds of a pile under it */
       .patch {
         background-color: var(--paper);
-        border: 2px dashed var(--ink-soft);
-        border-radius: 0.75rem;
-        box-shadow: 4px 5px 0 rgb(42 32 80 / 0.12);
-        transform: rotate(1.1deg);
+        border-radius: 0.5rem;
+        box-shadow: 0 5px 0 -2px var(--sky), 0 10px 0 -4px var(--violet), 0 15px 0 -6px var(--teal);
         width: 100%;
         max-width: 34rem;
-        text-align: center;
-        overflow: hidden;
-      }
-
-      .quilt-binding {
-        height: 10px;
-        margin: -1px -1px 0;
-        background-image: repeating-linear-gradient(
-          90deg,
-          var(--grape)  0 26px,
-          var(--violet) 26px 52px,
-          var(--sky)    52px 78px,
-          var(--teal)   78px 104px,
-          var(--orchid) 104px 130px
-        );
-        box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.25);
-        position: relative;
-      }
-
-      .quilt-binding::after {
-        content: "";
-        position: absolute;
-        inset: 0;
-        background-image: repeating-linear-gradient(90deg, rgb(255 255 255 / 0.5) 0 4px, transparent 4px 10px);
-        opacity: 0.5;
-        mix-blend-mode: overlay;
       }
 
       .patch-body {
@@ -149,28 +110,18 @@
         font-weight: 600;
         font-size: 14px;
         letter-spacing: 0.025em;
-        color: var(--grape);
+        color: var(--lead);
         margin-bottom: 20px;
       }
 
-      .rosette {
-        display: inline-block;
-        width: 1em;
-        height: 1em;
-        vertical-align: -0.15em;
-        background:
-          radial-gradient(circle at 50% 27%, var(--grape) 0 22%, transparent 23%),
-          radial-gradient(circle at 27% 63%, var(--violet) 0 22%, transparent 23%),
-          radial-gradient(circle at 73% 63%, var(--sky) 0 22%, transparent 23%),
-          radial-gradient(circle at 50% 50%, var(--teal) 0 20%, transparent 21%);
-      }
+      .pile { width: 1.1em; height: 1.1em; vertical-align: -0.15em; }
 
       .code {
         font-family: var(--font-display);
         font-weight: 700;
         font-size: 56px;
         line-height: 1;
-        color: var(--grape);
+        color: var(--lead);
         margin-bottom: 12px;
       }
 
@@ -188,41 +139,34 @@
         line-height: 1.65;
         color: var(--ink-soft);
         max-width: 42ch;
-        margin: 0 auto;
       }
 
-      .btn-stitch {
+      .btn {
         display: inline-flex;
         align-items: center;
         justify-content: center;
         margin-top: 28px;
-        background-color: var(--grape);
-        color: var(--on-grape);
+        background-color: var(--lead);
+        color: var(--on-lead);
         font-weight: 600;
         font-size: 15px;
         text-decoration: none;
-        border: 2px dashed var(--btn-seam);
-
-        border-radius: 0.6rem;
+        border-radius: 0.375rem;
         padding: 0.65rem 1.25rem;
-        transition: transform 0.15s ease, box-shadow 0.15s ease, background-color 0.15s ease;
+        transition: background-color 0.15s ease;
       }
 
-      .btn-stitch:hover {
-        background-color: var(--grape-deep);
-        transform: translateY(-1px);
-
-        box-shadow: 3px 4px 0 rgb(42 32 80 / 0.18);
+      .btn:hover {
+        background-color: var(--lead-deep);
       }
 
-      .btn-stitch:focus-visible {
-        outline: 3px solid var(--violet);
+      .btn:focus-visible {
+        outline: 3px solid var(--sky);
         outline-offset: 2px;
       }
 
       @media (prefers-reduced-motion: reduce) {
-        .btn-stitch { transition: none; }
-        .btn-stitch:hover { transform: none; }
+        .btn { transition: none; }
       }
 
       @media (max-width: 600px) {
@@ -235,16 +179,22 @@
 
   <body>
     <main class="patch">
-      <div class="quilt-binding" aria-hidden="true"></div>
-
       <div class="patch-body">
-        <p class="eyebrow"><span class="rosette" aria-hidden="true"></span> Stash · Patchwork Labs</p>
+        <p class="eyebrow">
+          <svg class="pile" viewBox="0 0 22 22" aria-hidden="true">
+            <rect x="3" y="1" width="16" height="6" rx="1.5" fill="var(--teal)" />
+            <rect x="1.5" y="8" width="19" height="6" rx="1.5" fill="var(--violet)" />
+            <rect y="15" width="22" height="6" rx="1.5" fill="var(--sky)" />
+          </svg>
+          Stash · Patchwork Labs
+        </p>
+
         <p class="code">404</p>
 
-        <h1>This patch isn&rsquo;t in the quilt.</h1>
+        <h1>This isn&rsquo;t in the stash.</h1>
 
         <p class="message">The page you&rsquo;re looking for doesn&rsquo;t exist or may have been moved.</p>
-        <a class="btn-stitch" href="/">Back to home</a>
+        <a class="btn" href="/">Back to home</a>
       </div>
     </main>
   </body>

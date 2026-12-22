@@ -28,6 +28,15 @@ class RepositoryFilesControllerTest < ActionDispatch::IntegrationTest
     end
   end
 
+  test "the page title escapes a hostile file name once" do
+    sign_in_as(:viewer)
+
+    get capture_file_path(@capture, name: "#{RepositoryZip::ROOT}/#{HTML_NAME}")
+
+    assert_response :success
+    assert_includes response.body, "<title>#{ERB::Util.html_escape(HTML_NAME)} · codeberg.org · Stash</title>"
+  end
+
   # Every Stash role can read archives, and nobody signs in without a role. So the policy itself
   # says no here, to prove that every route asks it.
   test "a person whom ArchivePolicy refuses gets 403 on every route" do
