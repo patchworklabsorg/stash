@@ -85,8 +85,8 @@ Every record has a public id: `arc_` archives, `cap_` captures, `art_` artifacts
 
 [Entire](https://entire.com) records Claude Code and Codex sessions in this repo when its CLI is installed, and uploads them on `git push`. From a clone of this repo they go to a private repo.
 
-**If you work from a fork, they go to your fork, and a public fork makes your transcripts public.** To stop the upload, run this in each worktree before you push:
+**If you work from a fork, they go to your fork, and a public fork makes your transcripts public.** To stop the upload, run this once in the clone before you push. It covers every worktree:
 
 ```sh
-entire configure --local --skip-push-sessions
+entire configure --checkpoint-push-policy manual
 ```
