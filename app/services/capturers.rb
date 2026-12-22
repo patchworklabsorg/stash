@@ -14,6 +14,8 @@ module Capturers
     attr_accessor :http_status
     # The output of the tool that failed, when one did (Base#run!).
     attr_accessor :tool_output
+    # The exit status of that tool, or nil when a signal ended it.
+    attr_accessor :tool_status
 
     def self.code
       name.demodulize.underscore

@@ -17,6 +17,11 @@ class Archive < CentralRecord
   set_public_id_prefix "arc"
 
   STATUSES = %w[queued running done partial failed].freeze
+  # `history`: what became of `previous_revision`, the commit of the archive before this one
+  # (Capturers::Git). Nil when there was nothing to compare, or git gave no answer.
+  #   continues  the earlier commit is in the history of `revision`
+  #   rewritten  it is not: a force-push replaced it
+  HISTORIES = %w[continues rewritten].freeze
   KINDS = Capturers::Router::KINDS
 
   # The rows of index_archives_on_project. A query for a project needs this condition to use it.
@@ -31,6 +36,7 @@ class Archive < CentralRecord
   validates :normalized_url, :host, presence: true
   validates :kind, inclusion: { in: KINDS }
   validates :status, inclusion: { in: STATUSES }
+  validates :history, inclusion: { in: HISTORIES }, allow_nil: true
   validates :note, length: { maximum: 2000 }
   validate :url_is_http
   # A DNS lookup, so only when the URL changes.
@@ -94,6 +100,21 @@ class Archive < CentralRecord
     capture = failed.min_by { |c| [ Capturers::CODES.index(c.error_code) || Capturers::CODES.size, c.position ] }
     code = capture.error_code || "tool_failed"
     { code: code, method: capture.method_name, message: capture.error, hint: Capturers.hint(code) }
+  end
+
+  # The archives of the same URL made before this one that hold a repository, newest first.
+  def earlier_repositories
+    self.class.where(normalized_url: normalized_url, created_at: ...created_at).where.not(revision: nil)
+      .where(id: Capture.where(method_name: "git", status: "done").select(:archive_id)).recent
+  end
+
+  def history_rewritten?
+    history == "rewritten"
+  end
+
+  # The archive that still holds the commit that a rewrite removed, or nil.
+  def previous_revision_holder
+    earlier_repositories.find_by(revision: previous_revision) if previous_revision
   end
 
   def title

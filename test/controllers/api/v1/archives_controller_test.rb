@@ -117,6 +117,18 @@ class Api::V1::ArchivesControllerTest < ActionDispatch::IntegrationTest
     assert_includes art["download_url"], "/artifacts/#{artifact.encoded_id}"
   end
 
+  test "show says that the history of a repository was rewritten" do
+    archive = create_archive(url: "https://github.com/someone/project", revision: "b" * 40, previous_revision: "a" * 40, history: "rewritten")
+
+    with_fake_weave do
+      stub_introspection(token: TOKEN, scope: "stash")
+      get api_v1_archive_path(archive.public_id), headers: { "Authorization" => "Bearer #{TOKEN}" }
+    end
+
+    assert_equal "a" * 40, response.parsed_body["previous_revision"]
+    assert_equal "rewritten", response.parsed_body["history"]
+  end
+
   test "show carries the problem of a failed archive, so the patch app can say what to fix" do
     archive = create_archive_with_captures({ "document" => "failed", "page" => "done" })
     archive.captures.find_by(method_name: "document").update!(

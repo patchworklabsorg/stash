@@ -85,6 +85,8 @@ GET /api/v1/archives/arc_4k8xJm2pN9qW
   "created_at": "2026-11-08T05:00:00Z",
   "completed_at": "2026-11-08T05:01:12Z",
   "page_url": "https://stash.patchworklabs.org/archives/arc_4k8xJm2pN9qW",
+  "previous_revision": "0123456789abcdef0123456789abcdef01234567",
+  "history": "continues",
   "problem": null,
   "captures": [
     {
@@ -102,6 +104,14 @@ GET /api/v1/archives/arc_4k8xJm2pN9qW
 ```
 
 `status` is one of `queued`, `running`, `done`, `partial` (some captures failed), `failed`. Poll until `completed_at` is set. A capture's `status` is `queued`, `running`, `done`, `failed` or `skipped`.
+
+`previous_revision` and `history` are for a git repository that Stash archived before. `previous_revision` is the commit that the archive before this one holds, or `null` when no earlier archive of the URL holds one. The git capture sets both, so read them when `completed_at` is set.
+
+| `history` | Meaning |
+|---|---|
+| `continues` | the earlier commit is in the history of this archive's default branch |
+| `rewritten` | it is not: a force-push or a new repository replaced it. The earlier archive still holds the old commits, unless it was deleted or run again |
+| `null` | nothing to compare: no earlier commit, not a git repository, or git gave no answer |
 
 ### When a capture fails
 

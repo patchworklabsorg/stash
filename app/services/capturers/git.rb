@@ -21,6 +21,9 @@ module Capturers
   #     passes CAPTURE_MAX_BYTES or MAX_ZIP_ENTRIES.
   #
   # An empty repository has no commits, so it gets the refs only.
+  #
+  # When an earlier archive of the URL holds a commit, the capture also asks git if that commit is
+  # still in the history, and keeps the answer on the archive (Archive::HISTORIES).
   class Git < Base
     # The repository's .gitattributes cannot drop files from the zip or change their bytes:
     # info/attributes wins over it.
@@ -33,6 +36,8 @@ module Capturers
     WORKDIR_FACTOR = 4
     # Seconds a step needs at least. With less time left, an optional step is skipped.
     MIN_STEP_SECONDS = 10
+    # Seconds the history check may take at most.
+    HISTORY_SECONDS = 60
     # A pointer file, as the LFS spec writes it: the version line first, then the keys in order,
     # with optional ext- lines before the oid. Old pointers name hawser in the version.
     LFS_POINTER = %r{\Aversion https://(?:git-lfs|hawser)\.github\.com/spec/v1\n(?:ext-[^\n]*\n)*oid sha256:(\h{64})\nsize (\d+)\n\z}
@@ -78,6 +83,7 @@ module Capturers
       rescue ToolFailed
         "(none)"
       end
+      commit = head_commit
       refs = read_refs
       ::File.write(path("refs.txt"), "HEAD -> #{head}\n#{refs}")
 
@@ -89,7 +95,8 @@ module Capturers
         outputs << output("original", "repo.bundle", content_type: "application/x-git-bundle", filename: "#{repo_name}.bundle")
       end
       outputs << output("metadata", "refs.txt", content_type: "text/plain")
-      outputs.concat(source_outputs) unless refs.empty?
+      record_history(head, commit)
+      outputs.concat(source_outputs(commit)) unless refs.empty?
       FileUtils.rm_rf(path("repo.git"))
       outputs
     end
@@ -114,17 +121,49 @@ module Capturers
       ::File.foreach(packed).reject { |line| line.start_with?("#", "^") }.join
     end
 
+    # Keeps the commit at HEAD, the default branch and the answer of the history check on the
+    # archive, for the timeline. `head` is the ref HEAD names, or "(none)". `commit` is nil when
+    # HEAD names no commit.
+    def record_history(head, commit)
+      archive = capture.archive
+      previous = archive.earlier_repositories.pick(:revision)
+      history = previous && history_since(previous, commit)
+      branch = head.delete_prefix("refs/heads/") if head.start_with?("refs/heads/")
+      archive.update_columns(revision: commit, previous_revision: previous, history: history, default_branch: branch)
+      log("git: the earlier commit #{previous} is not in this history") if history == "rewritten"
+    end
+
+    # "continues" when `previous` is an ancestor of `commit`, "rewritten" when it is not, and nil
+    # when git gave no answer: Stash never reports a rewrite that git did not confirm.
+    #
+    # Whether the old object exists proves nothing: the clone can hold it through another ref. The
+    # clone also brings refs/replace/*, with which the owner could graft the old commit under a
+    # new history, so git must ignore them.
+    def history_since(previous, commit)
+      return "rewritten" unless commit
+
+      run!("git", "--no-replace-objects", "-C", "repo.git", "merge-base", "--is-ancestor", previous, commit,
+           env: GitRemote::GIT_ENV, timeout: [ time_left, HISTORY_SECONDS ].min)
+      "continues"
+    rescue ToolFailed => e
+      # 1: not an ancestor. 128 with this message: the clone does not have the commit.
+      return "rewritten" if e.tool_status == 1 || e.tool_output.to_s.include?("Not a valid commit name #{previous}")
+
+      log("git: the history check gave no answer (#{e.message})")
+      nil
+    rescue Timeout => e
+      log("git: the history check gave no answer (#{e.message})")
+      nil
+    end
+
     # The files at HEAD: source.zip, and files.txt read from the zip. A zip past a limit is left
     # out with a line in the log; the bundle still holds every file.
-    def source_outputs
-      commit = head_commit
+    def source_outputs(commit)
       unless commit
         log("git: HEAD names no commit, so there are no files to keep")
         return []
       end
 
-      # The commit this archive holds, for the timeline of a followed repository.
-      capture.archive.update_column(:revision, commit)
       @root = "#{repo_name}-#{commit.first(12)}"
       archive_tree("repo.git", commit, @root, "source.zip")
       return [] unless zip_fits?("source.zip")

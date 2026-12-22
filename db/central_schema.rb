@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_22_131102) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_22_132323) do
   create_schema "stash"
 
   # These are extensions that must be enabled in order to support this database
@@ -61,6 +61,9 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_22_131102) do
     t.datetime "updated_at", null: false
     t.uuid "follow_id"
     t.string "revision"
+    t.string "previous_revision"
+    t.string "history"
+    t.string "default_branch"
     t.index "client_id, ((reference ->> 'project'::text))", name: "index_archives_on_project", where: "(char_length((reference ->> 'project'::text)) <= 200)"
     t.index ["client_id", "submission_ref", "normalized_url"], name: "index_archives_idempotency", unique: true, where: "((client_id IS NOT NULL) AND (submission_ref IS NOT NULL))"
     t.index ["created_at"], name: "index_archives_on_created_at"
