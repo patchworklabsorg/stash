@@ -174,6 +174,17 @@ class CaptureJobTest < ActiveJob::TestCase
     assert_not_nil @archive.completed_at
   end
 
+  test "the page capture in the place of skipped ones keeps the priority of a pasted list" do
+    @capture.update!(method_name: "document")
+
+    with_capturer(FakeCapturer::Skips) do
+      CaptureJob.set(priority: ArchiveJob::BATCH_PRIORITY).perform_later(@capture)
+      perform_enqueued_jobs(only: CaptureJob)
+    end
+
+    assert_equal ArchiveJob::BATCH_PRIORITY, enqueued_jobs.sole["priority"]
+  end
+
   test "a page capture that the rerun dropped runs after all when the other captures are skipped" do
     @capture.update!(status: "failed", started_at: 1.day.ago)
     @archive.captures.create!(method_name: "page", attempt: 2, status: "skipped", position: 1)

@@ -24,6 +24,24 @@ class ArchiveJobTest < ActiveJob::TestCase
     assert_equal "document", archive.reload.kind
   end
 
+  test "the captures of a pasted list keep its priority, and GoodJob runs them last" do
+    list, submission = create_archive, create_archive
+
+    stub_method(Capturers::Download, :content_type, nil) do
+      ArchiveJob.set(priority: ArchiveJob::BATCH_PRIORITY).perform_later(list)
+      ArchiveJob.perform_later(submission)
+      perform_enqueued_jobs(only: ArchiveJob)
+    end
+
+    priorities = enqueued_jobs.map { |job| job["priority"] }
+    assert_equal [ ArchiveJob::BATCH_PRIORITY, nil ], priorities
+    # Rows as GoodJob makes them: no priority becomes its default.
+    priorities.each do |priority|
+      GoodJob::Job.create!(active_job_id: SecureRandom.uuid, queue_name: "captures", priority: priority || GoodJob::Job::DEFAULT_PRIORITY)
+    end
+    assert_equal [ GoodJob::Job::DEFAULT_PRIORITY, ArchiveJob::BATCH_PRIORITY ], GoodJob::Job.priority_ordered.pluck(:priority)
+  end
+
   test "does nothing when the archive already has captures" do
     archive = create_archive_with_captures({ "page" => "done" })
 
@@ -145,7 +163,7 @@ class ArchiveJobTest < ActiveJob::TestCase
     archive = create_archive
 
     stub_method(Capturers::Download, :content_type, nil) do
-      stub_method(CaptureJob, :perform_later, ->(*) { raise "no queue" }) { ArchiveJob.perform_now(archive) }
+      stub_method(CaptureJob, :set, ->(*) { raise "no queue" }) { ArchiveJob.perform_now(archive) }
     end
 
     assert_empty archive.reload.captures
@@ -156,7 +174,7 @@ class ArchiveJobTest < ActiveJob::TestCase
     archive = create_archive(url: "https://example.org/download")
 
     stub_method(Capturers::Download, :content_type, "application/pdf") do
-      stub_method(CaptureJob, :perform_later, ->(*) { raise "no queue" }) do
+      stub_method(CaptureJob, :set, ->(*) { raise "no queue" }) do
         ArchiveJob.perform_later(archive)
         4.times { perform_enqueued_jobs }
         assert_raises(RuntimeError) { perform_enqueued_jobs }

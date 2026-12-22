@@ -168,8 +168,8 @@ class ArchivesControllerTest < ActionDispatch::IntegrationTest
     end
 
     assert_response :success
-    assert_select "input[name='archive[url]']" do |fields|
-      assert_equal url, fields.sole["value"]
+    assert_select "textarea[name='archive[url]']" do |fields|
+      assert_equal url, fields.sole.text.strip
     end
     assert_select "textarea[name='archive[note]']", text: "for the review"
   end
@@ -203,6 +203,138 @@ class ArchivesControllerTest < ActionDispatch::IntegrationTest
 
     assert_response :unprocessable_content
     assert_includes response.body, "must be an http or https URL"
+  end
+
+  test "a list with good and bad lines archives the good ones and gives a reason for each bad one" do
+    sign_in_as(:archivist, sub: "PWLARCHIV001")
+    long = "https://example.org/#{"a" * 2048}"
+    list = [ "https://example.org/one", "", "  https://example.org/two ", "ftp://example.org/x", "not a url", "http://",
+      "http://intranet.example/", long, "https://example.org/one/" ].join("\r\n")
+
+    post archives_path, params: { archive: { url: list, note: "end of the program", project: "prj_1" } }
+
+    assert_response :success
+    archives = Archive.order(:url)
+    assert_equal %w[https://example.org/one https://example.org/two], archives.map(&:url)
+    assert_equal [ "end of the program" ], archives.map(&:note).uniq
+    assert_equal [ "PWLARCHIV001" ], archives.map(&:requested_by_sub).uniq
+    assert_equal [ "prj_1" ], archives.map { |a| a.reference["project"] }.uniq
+    assert_enqueued_jobs 2, only: ArchiveJob
+
+    archives.each { |archive| assert_select "a[href='#{archive_path(archive)}']" }
+    reasons = css_select("section[aria-labelledby=refused] tbody tr").map { |row| row.css("td").map { |td| td.text.strip } }
+    assert_equal [
+      [ "ftp://example.org/x", "Must be an http or https URL" ],
+      [ "not a url", "Is not a valid URL" ],
+      [ "http://", "Must be an http or https URL" ],
+      [ "http://intranet.example/", "Points to a private or internal address" ],
+      [ long, "Is too long (maximum is 2048 characters)" ],
+      [ "https://example.org/one/", "Is in the list more than once" ]
+    ], reasons
+  end
+
+  test "the search finds the archives of a list by its batch value" do
+    create_archive(url: "https://other.test/")
+    sign_in_as(:archivist)
+    post archives_path, params: { archive: { url: "https://example.org/one\nhttps://example.org/two" } }
+
+    batch = Archive.where(host: "example.org").map { |a| a.reference["batch"] }.uniq.sole
+    assert_select "a[href='#{archives_path(q: batch)}']"
+
+    get archives_path(q: batch)
+    assert_includes response.body, "https://example.org/one"
+    assert_includes response.body, "https://example.org/two"
+    assert_not_includes response.body, "https://other.test/"
+  end
+
+  test "a list past the limit archives nothing and stays in the form" do
+    sign_in_as(:archivist)
+    list = Array.new(51) { |i| "https://example.org/#{i}" }
+
+    assert_no_difference("Archive.count") { post archives_path, params: { archive: { url: list.join("\n") } } }
+
+    assert_response :unprocessable_content
+    assert_includes response.body, "list has 51 lines. The limit is 50."
+    assert_equal list, css_select("textarea[name='archive[url]']").sole.text.split
+
+    assert_difference("Archive.count", 50) { post archives_path, params: { archive: { url: list.first(50).join("\n") } } }
+  end
+
+  test "a list with a note that is too long archives nothing and stays in the form" do
+    sign_in_as(:archivist)
+
+    assert_no_difference("Archive.count") do
+      post archives_path, params: { archive: { url: "https://example.org/1\nhttps://example.org/2", note: "a" * 2001 } }
+    end
+
+    assert_response :unprocessable_content
+    assert_includes response.body, "Note is too long"
+  end
+
+  test "an empty list shows the form again" do
+    sign_in_as(:archivist)
+
+    post archives_path, params: { archive: { url: " \r\n " } }
+
+    assert_response :unprocessable_content
+    assert_includes response.body, "Url can&#39;t be blank"
+  end
+
+  test "a viewer cannot archive a list" do
+    sign_in_as(:viewer)
+
+    assert_no_difference("Archive.count") do
+      post archives_path, params: { archive: { url: "https://example.org/1\nhttps://example.org/2" } }
+    end
+    assert_response :forbidden
+  end
+
+  test "a URL archived in the last 24 hours is shown, and archived again only when asked" do
+    create_archive(url: "https://example.org/old", created_at: 25.hours.ago)
+    create_archive(url: "https://example.org/new", created_at: 23.hours.ago)
+    newest = create_archive(url: "https://example.org/new", created_at: 2.hours.ago)
+    sign_in_as(:archivist)
+
+    assert_difference("Archive.count", 1) do
+      post archives_path, params: { archive: { url: "https://example.org/old\nhttps://example.org/new?utm_source=x", note: "n", project: "prj_1" } }
+    end
+    made = Archive.recent.first
+    assert_equal "https://example.org/old", made.url
+    assert_select "section[aria-labelledby=recent] a[href='#{archive_path(newest)}']", count: 1
+
+    fields = css_select("section[aria-labelledby=recent] input[name]").map { |input| [ input["name"], input["value"].to_s ] }
+    assert_difference("Archive.count", 1) { post archives_path, params: Rack::Utils.parse_nested_query(URI.encode_www_form(fields)) }
+
+    again = Archive.recent.first
+    assert_redirected_to archive_path(again)
+    assert_equal "https://example.org/new?utm_source=x", again.url
+    assert_equal "n", again.note
+    assert_equal made.reference, again.reference
+    assert_equal "prj_1", again.reference["project"]
+
+    # A second click, or a reload of the answer, finds the archive that the first click made.
+    assert_no_difference("Archive.count") { post archives_path, params: Rack::Utils.parse_nested_query(URI.encode_www_form(fields)) }
+    assert_select "section[aria-labelledby=recent] a[href='#{archive_path(again)}']"
+  end
+
+  test "one URL archived in the last 24 hours is shown and not archived" do
+    recent = create_archive(url: "https://example.org/project")
+    sign_in_as(:archivist)
+
+    assert_no_difference("Archive.count") { post archives_path, params: { archive: { url: "https://example.org/project" } } }
+
+    assert_response :success
+    assert_select "a[href='#{archive_path(recent)}']"
+  end
+
+  test "the jobs of a list run after the job of one URL" do
+    sign_in_as(:archivist)
+
+    post archives_path, params: { archive: { url: "https://example.org/1\nhttps://example.org/2" } }
+    post archives_path, params: { archive: { url: "https://example.org/3" } }
+
+    assert_equal [ ArchiveJob::BATCH_PRIORITY, ArchiveJob::BATCH_PRIORITY, nil ], enqueued_jobs.map { |job| job["priority"] }
+    assert_nil Archive.find_by!(url: "https://example.org/3").reference["batch"]
   end
 
   test "an archivist runs an archive again" do

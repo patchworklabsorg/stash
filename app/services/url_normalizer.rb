@@ -8,7 +8,7 @@ module UrlNormalizer
 
   def self.call(url)
     uri = URI.parse(url.to_s.strip)
-    return url.to_s.strip unless uri.is_a?(URI::HTTP) && uri.host
+    return url.to_s.strip unless uri.is_a?(URI::HTTP) && uri.host.present?
 
     uri.scheme = uri.scheme.downcase
     uri.host = uri.host.downcase

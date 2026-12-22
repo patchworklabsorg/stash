@@ -1,5 +1,5 @@
 # Plans an archive: asks the server what the URL serves, picks the capture methods, makes the
-# capture rows and enqueues one CaptureJob per capture.
+# capture rows and enqueues one CaptureJob per capture, with its own priority.
 #
 # An error is tried again, about six minutes in all. After the last attempt the archive fails with
 # the reason, so nobody waits for it forever. A rerun that never starts leaves the archive with the
@@ -12,6 +12,10 @@
 # may be gone, and its files are the copy that matters.
 class ArchiveJob < ApplicationJob
   queue_as :captures
+
+  # The priority of a pasted list (ArchiveBatch). GoodJob runs the smallest number first, and a job
+  # without a priority has 0, so a list never goes before the submission of a patch app.
+  BATCH_PRIORITY = 10
 
   retry_on StandardError, wait: :polynomially_longer, attempts: 5 do |job, error|
     # A fresh row: the last attempt can leave a change on the job's own copy, which cannot be locked
@@ -39,7 +43,7 @@ class ArchiveJob < ApplicationJob
           error: "does not apply to what the URL serves now")
       end
       # GoodJob is in the same database, so the rows and their jobs are saved together.
-      captures.where(status: "queued").each { |capture| CaptureJob.perform_later(capture) }
+      captures.where(status: "queued").each { |capture| CaptureJob.set(priority: priority).perform_later(capture) }
     end
   end
 
