@@ -33,7 +33,8 @@ class RepositoryFilesController < ApplicationController
   # One file: ?name=<the name in files.txt>.
   def show
     set_entry
-    @image = IMAGE_TYPES.key?(extension)
+    # The content of a symbolic link is the path it points to.
+    @image = IMAGE_TYPES.key?(extension) && !@entry.symlink?
     return if @image || @entry.size > MAX_TEXT_BYTES
 
     content = @files.read(@entry, limit: MAX_TEXT_BYTES)
@@ -45,7 +46,7 @@ class RepositoryFilesController < ApplicationController
   def raw
     set_entry
     content = @files.read(@entry, limit: MAX_RAW_BYTES)
-    type = IMAGE_TYPES[extension] unless params[:download]
+    type = IMAGE_TYPES[extension] unless params[:download] || @entry.symlink?
     sandbox_response
     send_data content, type: type || "application/octet-stream", disposition: type ? "inline" : "attachment",
       filename: @path.split("/").last

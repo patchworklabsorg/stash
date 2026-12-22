@@ -32,30 +32,39 @@ class RepositoryMarkdownTest < ActiveSupport::TestCase
   test "keeps the text of raw HTML, without its tags" do
     html = RepositoryMarkdown.call(<<~MD)
       <h1 align="center">My &lt;App&gt;</h1>
-      <p align="center"><img src="logo.png" alt="Logo"><br>Fast &amp; small</p>
+      <p align="center"><img src="logo.png" alt="Logo"><br>Fast &amp; small &copy;&nbsp;2026 &amp;copy; &#8212; &bogus;</p>
       <!-- a note -->
 
       Press <kbd>Q</kbd> now<br/>or <img src=x onerror=alert(1)>later. `<b>code</b>`
     MD
 
-    assert_includes html, "<p>My &lt;App&gt;<br>\n[image: Logo]<br>\nFast &amp; small</p>"
+    assert_includes html, "<p>My &lt;App&gt;<br>\n[image: Logo]<br>\nFast &amp; small © 2026 &amp;copy; — &amp;bogus;</p>"
     assert_includes html, "Press Q now<br>or [image]later."
     assert_includes html, "<code>&lt;b&gt;code&lt;/b&gt;</code>"
     assert_not_includes html, "a note"
   end
 
-  # The HTML parser opens each of the 380 tags again in every paragraph: 19 KB took 5 GB.
-  test "tags that are not closed cost nothing" do
-    readme = "<p>" + (1..380).map { |index| "<b a=#{index}>" }.join + "<p>x" * 4000
-    started = Time.current
+  # An HTML parser opens each of the 390 tags again in every paragraph: 19 KB took 5 GB. So the test
+  # looks at what the parser gets, and never gives it the tags: a fault must not fill the memory.
+  test "raw HTML never reaches the HTML parser" do
+    empty = Loofah.html5_fragment("")
+    tags = (1..390).map { |index| "<b id=#{index}>" }.join
+    [ "#{tags}#{"<p>x" * 20_000}", "x #{tags}#{"\n\nx <i>" * 9_000}", "<div>#{tags}</div>#{"<div>x</div>" * 5_000}" ].each do |readme|
+      parsed = nil
+      stub_method(Loofah, :html5_fragment, ->(html) { parsed = html; empty }) { RepositoryMarkdown.call(readme) }
 
-    assert_operator RepositoryMarkdown.call(readme).bytesize, :<, 100.kilobytes
-    assert_operator RepositoryMarkdown.call("x " + readme).bytesize, :<, 100.kilobytes
-    assert_operator Time.current - started, :<, 10
+      assert_operator parsed.scan(/<\w+/).uniq - %w[<p <br], :empty?
+    end
+  end
+
+  test "a README past a limit is not rendered" do
+    assert_nil RepositoryMarkdown.call("a" * (RepositoryMarkdown::MAX_BYTES + 1))
+    assert_nil RepositoryMarkdown.call("a\n\n" * 40_000)
+    assert_nil RepositoryMarkdown.call(">" * 100_000)
   end
 
   test "a table that makes a page of megabytes is not rendered" do
-    assert_nil RepositoryMarkdown.call("#{"|a" * 5000}\n#{"|-" * 5000}\n#{"|x\n" * 70_000}")
+    assert_nil RepositoryMarkdown.call("#{"|a" * 200}\n#{"|-" * 200}\n#{"|x\n" * 1000}")
   end
 
   test "a link that is not a valid URL is plain text" do

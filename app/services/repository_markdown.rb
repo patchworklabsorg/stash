@@ -9,9 +9,11 @@
 #
 # A README that is past a limit or that nests too deep gives nil, and the frame shows its text.
 class RepositoryMarkdown
-  MAX_BYTES = 256.kilobytes
+  # The limits keep the worst input that is known under 300 MB and 2 seconds.
+  MAX_BYTES = 128.kilobytes
   # A short table can make a long page: Commonmarker fills in the cells that a row lacks.
-  MAX_HTML_BYTES = 512.kilobytes
+  MAX_HTML_BYTES = 192.kilobytes
+  MAX_SECONDS = 5
 
   # `unsafe` writes the raw HTML nodes as they are. Each one is rewritten first (#neutralize).
   OPTIONS = {
@@ -31,13 +33,13 @@ class RepositoryMarkdown
     def call(markdown)
       return nil if markdown.bytesize > MAX_BYTES
 
-      document = Commonmarker.parse(markdown, options: OPTIONS)
-      document.walk { |node| neutralize(node) }
-      html = document.to_html(options: OPTIONS, plugins: { syntax_highlighter: nil })
-      return nil if html.bytesize > MAX_HTML_BYTES
-
-      sanitize(html)
-    rescue Commonmarker::NestingDepthExceededError, Regexp::TimeoutError, ArgumentError => e
+      Timeout.timeout(MAX_SECONDS) do
+        document = Commonmarker.parse(markdown, options: OPTIONS)
+        document.walk { |node| neutralize(node) }
+        html = document.to_html(options: OPTIONS, plugins: { syntax_highlighter: nil })
+        sanitize(html) if html.bytesize <= MAX_HTML_BYTES
+      end
+    rescue Commonmarker::NestingDepthExceededError, Regexp::TimeoutError, Timeout::Error, ArgumentError => e
       Rails.logger.warn("readme: not rendered (#{e.class}: #{e.message})")
       nil
     end
@@ -57,7 +59,16 @@ class RepositoryMarkdown
 
     def text_of(html)
       text = html.gsub(UNREADABLE_HTML, "").gsub(/<img\b[^<>]*>/i) { |tag| image_text(tag[/\salt\s*=\s*"([^"]*)"/i, 1] || tag[/\salt\s*=\s*'([^']*)'/i, 1]) }
-      CGI.unescapeHTML(text.gsub(LINE_END_HTML, "\n").gsub(/<[^<>]*>/, ""))
+      unescape(text.gsub(LINE_END_HTML, "\n").gsub(/<[^<>]*>/, ""))
+    end
+
+    # CGI knows &amp;, &lt;, &gt;, &quot; and the numbers. The table of Nokogiri has the other names.
+    def unescape(text)
+      text = text.gsub(/&(\w{2,8});/) do |entity|
+        code = Nokogiri::HTML4::NamedCharacters[$1] unless %w[amp lt gt quot].include?($1)
+        code ? [ code ].pack("U") : entity
+      end
+      CGI.unescapeHTML(text)
     end
 
     def image_text(alt)

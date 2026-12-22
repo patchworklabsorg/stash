@@ -192,14 +192,25 @@ class RepositoryFilesControllerTest < ActionDispatch::IntegrationTest
     { "docs/guide.md" => "Guide", "./docs/../docs/guide.md" => "Guide", "missing.md" => "missing.md",
       "../../etc/passwd" => "../../etc/passwd", "README.md" => "README.md", "a\0b" => "binary file" }.each do |target, text|
       files = { "README.md" => target, "docs/guide.md" => "# Guide" }
-      zip = Zip::File.open_buffer(StringIO.new(zip_of(files)))
-      zip.find_entry("#{ROOT}/README.md").instance_variable_set(:@ftype, :symlink)
-      zip.comment = "a change, so that the directory is written again"
-      get capture_readme_path(create_repository_capture(files, zip: zip.write_buffer.string))
+      get capture_readme_path(create_repository_capture(files, zip: zip_with_link(files, "README.md")))
 
       assert_response :success, target
       assert_includes css_select("body").text, text
     end
+  end
+
+  test "a symbolic link with the name of an image is shown as the path it holds" do
+    files = { "logo.png" => "assets/logo.png" }
+    capture = create_repository_capture(files, zip: zip_with_link(files, "logo.png"))
+    sign_in_as(:viewer)
+
+    get capture_file_path(capture, name: "#{ROOT}/logo.png")
+    assert_select "img[src*=raw]", count: 0
+    assert_equal "assets/logo.png", css_select(".source-text").text
+    assert_includes response.body, "A symbolic link"
+
+    get capture_raw_file_path(capture, name: "#{ROOT}/logo.png")
+    assert_equal "application/octet-stream", response.media_type
   end
 
   test "a file that is not in storage says so on every page" do
@@ -288,6 +299,13 @@ class RepositoryFilesControllerTest < ActionDispatch::IntegrationTest
   end
 
   private
+
+  def zip_with_link(files, path)
+    zip = Zip::File.open_buffer(StringIO.new(zip_of(files)))
+    zip.find_entry("#{ROOT}/#{path}").instance_variable_set(:@ftype, :symlink)
+    zip.comment = "a change, so that the directory is written again"
+    zip.write_buffer.string
+  end
 
   def routes
     name = "#{ROOT}/README.md"

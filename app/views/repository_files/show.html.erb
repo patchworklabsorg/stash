@@ -8,7 +8,10 @@
     <div class="card-header">
       <div class="min-w-0">
         <h1 class="card-title break-all"><%= @path.split("/").last %></h1>
-        <p class="card-lede"><%= number_to_human_size(@entry.size) %></p>
+
+        <p class="card-lede">
+          <%= @entry.symlink? ? "A symbolic link. Its content is the path it points to." : number_to_human_size(@entry.size) %>
+        </p>
       </div>
 
       <% if can_download %>
