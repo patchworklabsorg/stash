@@ -27,6 +27,8 @@ class ArchiveFilter
     "via" => %w[follow request]
   }.freeze
   DATE = /\A\d{4}-\d{2}-\d{2}\z/
+  # With an offset: Time.iso8601 reads a time without one in the zone of the server.
+  TIME = /\A\d{4}-\d{2}-\d{2}T.*(Z|[+-]\d{2}:\d{2})\z/i
 
   # The names of the parameters that have a bad value.
   attr_reader :errors
@@ -38,6 +40,7 @@ class ArchiveFilter
     @reference = REFERENCE_KEYS.to_h { |key| [ key, nil ] }
     if reference.respond_to?(:key?)
       REFERENCE_KEYS.each { |key| @reference[key] = read("reference[#{key}]", reference[key]) }
+      (reference.keys.map(&:to_s) - REFERENCE_KEYS).each { |key| @errors << "reference[#{key}]" }
     elsif reference.present?
       @errors << "reference"
     end
@@ -102,9 +105,10 @@ class ArchiveFilter
     value = self[key]
     return nil if value.nil?
     return yield(Date.iso8601(value).in_time_zone("UTC")) if value.match?(DATE)
-    # Four digits for the year: Postgres has no timestamp for the years that Time also reads.
-    raise ArgumentError unless value.match?(/\A\d{4}-/)
+    raise ArgumentError unless value.match?(TIME)
 
+    # Time.iso8601 moves February 31 to March. Date refuses it.
+    Date.iso8601(value.first(10))
     Time.iso8601(value)
   rescue ArgumentError
     @errors << key

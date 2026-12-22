@@ -173,7 +173,7 @@ Newest first, 50 on a page. `total` counts every match, and `page` (from 1) gets
 | `from`, `to` | the creation time. A date (`2026-12-14`) is a whole day in UTC, and both ends are included. An ISO 8601 time with an offset (`2026-12-14T08:00:00Z`) is exact |
 | `reference[project]`, `reference[patch]` | the value in the archive's `reference`, in full |
 
-A value that is not valid, such as an unknown `status` or a bad date, is `422` `{"error":"invalid","details":[...]}`, never a filter that is ignored. The archive list page (`/archives`) takes the same parameters, except `url`.
+The list has the archives of every app, not only the caller's: add `app` to get one app's. A value that is not valid, such as an unknown `status`, a bad date or another `reference` key, is `422` `{"error":"invalid","details":[...]}`, never a filter that is ignored. The archive list page (`/archives`) takes the same parameters, except `url`.
 
 ## Follow a URL over time
 

@@ -127,7 +127,10 @@ class ArchiveFilterTest < ActiveSupport::TestCase
       assert_empty bad.apply(Archive.all)
     end
     assert_equal [ "reference[project]" ], filter({ reference: { project: [ "a" ] } }).errors
-    assert_equal [ "from" ], filter({ from: "12026-01-01T00:00:00Z" }).errors
+    assert_equal [ "reference[submission]" ], filter({ reference: { submission: "sub_1", project: "prj_1" } }).errors
+    %w[12026-01-01T00:00:00Z 2026-02-31T08:00:00Z 2026-12-14T08:00:00].each do |time|
+      assert_equal [ "from" ], filter({ from: time }).errors, time
+    end
   end
 
   test "a null byte does not reach the database" do
