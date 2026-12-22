@@ -6,21 +6,7 @@
 # nothing. The frame carries the archived page's own HTML, so it is treated as hostile: no
 # scripts, no same-origin rights, no network except the data URLs the file holds.
 class ArtifactsController < ApplicationController
-  # What the archived document may do inside the frame. Styles and the inlined resources
-  # (data URLs) render; scripts, fetches, forms, frames and every network request do not, so
-  # the site under review never learns that someone opened the copy. A font or an image the
-  # MHTML lacks falls back; the screenshot shows the page as it looked. `sandbox` without
-  # `allow-same-origin` keeps it off Stash's origin and its cookies.
-  FRAME_CSP = [
-    "default-src 'none'",
-    "img-src data:",
-    "media-src data:",
-    "font-src data:",
-    "style-src 'unsafe-inline' data:",
-    "form-action 'none'",
-    "base-uri *",
-    "sandbox allow-popups allow-popups-to-escape-sandbox"
-  ].join("; ").freeze
+  include SandboxedContent
 
   def show
     artifact = Artifact.includes(:capture).find_by_public_param!(params[:id])
@@ -32,17 +18,11 @@ class ArtifactsController < ApplicationController
   def view
     @artifact = viewable_artifact
     @archive = @artifact.archive
-    # A parent's frame-src governs every navigation of its frames, the ones the frame starts
-    # too, so whatever the rewrite missed, the frame cannot leave Stash.
-    response.headers["Content-Security-Policy"] = "frame-src 'self'"
   end
 
   def frame
     artifact = viewable_artifact
-    response.headers["Content-Security-Policy"] = FRAME_CSP
-    response.headers["X-Frame-Options"] = "SAMEORIGIN"
-    response.headers["Referrer-Policy"] = "no-referrer"
-    response.headers["Cache-Control"] = "private, max-age=600"
+    sandbox_response
     send_data artifact.file.download, type: "text/html; charset=utf-8", disposition: "inline"
   end
 

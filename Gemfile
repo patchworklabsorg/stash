@@ -87,3 +87,8 @@ end
 
 # Lucide, the Patchwork icon set (internal-docs design/icons.md).
 gem "lucide-rails", "~> 0.7.4"
+
+# Read an archived repository: Markdown to HTML [https://github.com/gjtorikian/commonmarker]
+# and syntax highlighting on the server [https://codeberg.org/rouge-ruby/rouge]
+gem "commonmarker", "~> 3.1"
+gem "rouge", "~> 5.1"

@@ -47,6 +47,12 @@ module Capturers
     # The tests swap this (stub_method).
     def self.max_zip_entries = MAX_ZIP_ENTRIES
 
+    # A name as files.txt holds it: one line. StoredZip finds an entry by this form.
+    def self.one_line(text)
+      text = text.to_s
+      text.match?(/[[:cntrl:]]/) || !text.valid_encoding? ? text.dump : text
+    end
+
     def call
       @deadline = Time.current + Capturers.timeout
       log("git: cloning #{clone_url}")
@@ -252,10 +258,7 @@ module Capturers
       end
     end
 
-    def one_line(text)
-      text = text.to_s
-      text.match?(/[[:cntrl:]]/) || !text.valid_encoding? ? text.dump : text
-    end
+    def one_line(text) = self.class.one_line(text)
 
     # The commit HEAD points to, or nil.
     def head_commit

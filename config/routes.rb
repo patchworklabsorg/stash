@@ -45,6 +45,15 @@ Rails.application.routes.draw do
     get :frame, on: :member
   end
 
+  # The files of an archived repository, by the git capture's public id (cap_...). The path of a
+  # file or a directory is a query parameter: it comes from the repository and can hold anything.
+  scope "captures/:capture_id", controller: "repository_files", as: "capture" do
+    get "files", action: :index
+    get "file", action: :show
+    get "file/raw", action: :raw, as: :raw_file
+    get "readme", action: :readme
+  end
+
   # The archive API for patch apps, such as Krater. Bearer tokens from Weave, no session.
   namespace :api do
     namespace :v1 do

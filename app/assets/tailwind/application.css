@@ -718,6 +718,33 @@
     overflow-wrap: anywhere;
   }
 
+  /* A source file: the line numbers beside the text, which scrolls sideways */
+  .source {
+    display: flex;
+    font-family: var(--font-mono);
+    font-size: 0.8125rem;
+    line-height: 1.6;
+  }
+  .source-lines, .source-text { margin: 0; padding-block: 0.875rem; }
+  .source-lines {
+    flex: none;
+    padding-inline: 0.875rem;
+    border-right: 1px solid var(--color-hairline);
+    text-align: right;
+    color: var(--color-ink-faint);
+    user-select: none;
+  }
+  .source-text { flex: 1; min-width: 0; padding-inline: 0.875rem; overflow-x: auto; tab-size: 4; }
+  .source-image { max-width: 100%; max-height: 80vh; background-color: #fff; border: 1px solid var(--color-hairline); }
+
+  /* The token classes of Rouge (SourceHighlighter): comments, keywords, strings, numbers, names */
+  .source-text :is(.c, .ch, .cd, .cm, .cp, .cpf, .c1, .cs) { color: var(--color-ink-faint); font-style: italic; }
+  .source-text :is(.k, .kc, .kd, .kn, .kp, .kr, .kt, .kv, .ow) { color: var(--color-grape); }
+  .source-text :is(.s, .sa, .sb, .sc, .dl, .sd, .s2, .se, .sh, .si, .sx, .sr, .s1, .ss, .gi) { color: var(--color-success); }
+  .source-text :is(.m, .mb, .mf, .mh, .mi, .il, .mo, .mx, .ld) { color: light-dark(#2463ad, #97bff2); }
+  .source-text :is(.nc, .nd, .ne, .nf, .fm, .nn, .nt, .gh, .gu) { color: light-dark(#8a3dab, #e0a8f0); }
+  .source-text :is(.gd, .gr) { color: var(--color-danger); }
+
   /* A value with a copy button beside it */
   .copyable {
     display: flex;
