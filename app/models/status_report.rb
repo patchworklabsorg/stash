@@ -4,6 +4,8 @@
 #
 # One row for each name, replaced each time. The services in app/services/status_reports/ make the
 # data. It is jsonb, so the keys are strings when the page reads it.
+# A change that renames or removes a key needs a migration that deletes the rows: the page cannot
+# read the old shape, and the job makes the new one within an hour.
 class StatusReport < CentralRecord
   include EncodedIds::UuidIdentifiable
   set_public_id_prefix "rpt"

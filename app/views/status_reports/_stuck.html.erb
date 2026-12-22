@@ -23,7 +23,7 @@
       <p class="stat-value"><%= oldest ? time_ago_in_words(oldest.scheduled_at) : "none" %></p>
 
       <% if oldest %>
-        <p class="stat-note"><%= oldest.job_class %>, since <%= utc_time oldest.scheduled_at %></p>
+        <p class="stat-note"><%= oldest.job_class %>, due since <%= utc_time oldest.scheduled_at %></p>
       <% end %>
     </div>
 

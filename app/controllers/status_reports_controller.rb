@@ -13,7 +13,7 @@ class StatusReportsController < ApplicationController
     due = GoodJob::Job.unfinished.where(scheduled_at: ..Time.current)
     captures = due.where(queue_name: CaptureJob.queue_name)
     @running = captures.running.advisory_locked.count
-    @waiting = captures.count - @running
+    @waiting = captures.advisory_unlocked.count
     @oldest = due.advisory_unlocked.order(:scheduled_at).first
   end
 end
