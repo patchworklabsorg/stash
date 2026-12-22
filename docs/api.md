@@ -222,7 +222,7 @@ The answer:
 
 | `state` | Meaning |
 |---|---|
-| `active` | Stash looks at the source every 6 hours. A git repository, on any host, gets a new archive when the head commit of its default branch changes, or with `watch` `all` when any branch or tag changes; any other source, and a repository whose host gives no answer, gets one a day. A failed archive is tried again once a day, and after 3 failures in a row once a week or when the source changes |
+| `active` | Stash looks at a git repository, on any host, every 15 minutes. It makes a new archive when the head commit of the default branch (with `watch` `all`, any branch or tag) changed and then stayed the same for 30 minutes, or 6 hours after the first change when the pushes do not stop. Two such archives are at least 6 hours apart, and more once the follow has made 50 of its 100 archives. Any other source, and a repository whose host gives no answer, gets one a day. A failed archive is tried again once a day, and after 3 failures in a row once a week or when the source changes |
 | `stopped` | the owner stopped it (`stop_reason` `requested`), or it made 100 archives (`archive_limit`) |
 | `ended` | its end time passed (`stop_reason` `ended`) |
 
@@ -234,7 +234,7 @@ GET    /api/v1/follows?url=https://github.com/someone/project
 DELETE /api/v1/follows/fol_4k8xJm2pN9qW
 ```
 
-The list has the follows of the URL, by any caller, newest first, at most 50. `DELETE` stops the follow and answers the follow; only the caller that started it can stop it (`403 {"error":"not_owner"}`). The archives stay.
+The list has the follows of the URL, by any caller, newest first, at most 50. `DELETE` stops the follow and answers the follow; only the caller that started it can stop it (`403 {"error":"not_owner"}`). The archives stay. Stash archives nothing for the follow after that, also not a push that it saw a short time before: to keep the last state, send `POST /api/v1/archives` too.
 
 A token without a `client_id`, or with the `client_id` `stash` (the owner of the follows that archivists start), cannot start or stop a follow: `403 {"error":"client_not_allowed"}`.
 

@@ -1,6 +1,9 @@
 require "test_helper"
+require "support/fake_weave"
 
 class FollowsJobTest < ActiveJob::TestCase
+  include FakeWeave
+
   test "each follow that is due gets a look; the others wait" do
     due, = Follow.start!(url: "https://example.org/due", owner: "krater")
     later, = Follow.start!(url: "https://example.org/later", owner: "krater")
@@ -39,6 +42,28 @@ class FollowsJobTest < ActiveJob::TestCase
 
     assert_equal 0, follow.reload.archives_count
     assert_includes Follow.due, follow
+  end
+
+  test "a low rate limit delays the looks at GitHub and changes nothing else of the follow" do
+    freeze_time
+    api = stub_request(:get, %r{\Ahttps://api.github.com/repos/someone/}).to_return(
+      status: 200, body: JSON.generate([ { sha: "a" * 40 } ]),
+      headers: { "X-RateLimit-Limit" => "5000", "X-RateLimit-Remaining" => "900", "X-RateLimit-Reset" => 40.minutes.from_now.to_i.to_s }
+    )
+    follows = %w[one two].map { |name| Follow.start!(url: "https://github.com/someone/#{name}", owner: "krater").first }
+    page = Follow.start!(url: "https://example.org/page", owner: "krater").first
+    [ *follows, page ].each_with_index { |follow, i| follow.update!(next_check_at: (3 - i).minutes.ago) }
+
+    with_memory_cache { FollowsJob.perform_now }
+
+    assert_requested api, times: 1
+    first, second = follows.map(&:reload)
+    assert_equal 1, first.archives_count, "the answer that came with the low limit still counts"
+    assert_equal 0, second.archives_count
+    assert second.active?
+    assert_nil second.last_checked_at
+    assert_equal 40.minutes.from_now, second.next_check_at
+    assert_equal 1, page.reload.archives_count, "a source outside GitHub does not wait"
   end
 
   test "a run starts no new look after its time budget, and the follows that are left stay due" do

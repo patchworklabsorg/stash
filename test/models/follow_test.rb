@@ -11,7 +11,7 @@ class FollowTest < ActiveSupport::TestCase
     assert follow.active?
     assert_equal "active", follow.state
     assert_in_delta now + 90.days, follow.ends_at, 1
-    assert_in_delta now + 6.hours, follow.next_check_at, 1
+    assert_in_delta now + 15.minutes, follow.next_check_at, 1
     assert_equal "prj_1", follow.reference_key
     assert_match(/\Afol_/, follow.public_id)
   end
@@ -19,6 +19,7 @@ class FollowTest < ActiveSupport::TestCase
   test "starting the same follow again renews it, and starts a stopped one again" do
     follow, = Follow.start!(url: URL, owner: "krater", reference: { "project" => "prj_1" })
     follow.stop!("requested")
+    follow.update!(pending_fingerprint: "git:abc", pending_at: 1.month.ago, first_change_at: 1.month.ago)
 
     again, created = Follow.start!(url: "#{URL}/", owner: "krater", reference: { "project" => "prj_1" }, ends_at: 10.days.from_now)
 
@@ -26,6 +27,8 @@ class FollowTest < ActiveSupport::TestCase
     assert_equal follow.id, again.id
     assert again.active?
     assert_nil again.stop_reason
+    assert_nil again.pending_fingerprint
+    assert_nil again.first_change_at
     assert_in_delta 10.days.from_now, again.ends_at, 2
   end
 
