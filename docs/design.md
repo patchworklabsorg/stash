@@ -140,6 +140,35 @@ Every git step gets the time left in the capture. The work directory never passe
 
 On gitlab.com, a path with more than two segments and no `/-/` can be a project in a subgroup or a page in a project. The capture asks the host with `git ls-remote`, longest path first, and falls back to the first two segments only when the host says the longer path is not a repository. A probe that gets no answer fails the capture, so it never clones a different repository.
 
+### Reading the files
+
+A reviewer reads the files on the Stash pages (`RepositoryFilesController`), without the download of the zip: a page for each directory from `files.txt`, a page for one file, and the README at the top of the archive page. The routes are under the git capture (`/captures/:id/files`, `/file`, `/file/raw`, `/readme`), so an earlier run keeps its own pages. `ArchivePolicy#show?` guards each one.
+
+```mermaid
+flowchart LR
+  F[files.txt] --> R[RepositoryFiles]
+  Z[source.zip in storage] -->|end record, directory, one entry: ranged reads| S[StoredZip]
+  S --> R
+  R --> D[directory page]
+  R --> T[file page: Rouge, escaped]
+  R --> I[raw bytes: image or download]
+  R --> M[README: Commonmarker, sanitized]
+  I --> P{{policy of SandboxedContent}}
+  M --> P
+```
+
+`StoredZip` reads one entry from the zip in storage with ranged reads (`ActiveStorage::Blob#download_chunk`, on disk and on S3). The zip is never downloaded: for a zip of 21 MB, one file takes 4 reads and less than 1 MB. There is no second artifact and no copy on the server, so this also works for the archives made before it. The browser keeps raw bytes and the README for 10 minutes.
+
+The content is hostile, as an archived page is:
+
+- A file is known by its name in `files.txt`, in a query parameter. The name is only compared with the names in the zip. It never becomes a path on the host, so `../` finds nothing. When two files in the zip have one name (`a\b` and `a/b`), Stash shows neither, so no file hides another.
+- A read counts the bytes that come out of the zip and stops at its limit: 1 MB for a text on a page, 20 MB for an image or a download. The size in the zip header is only a claim. A larger file comes with the zip of the repository.
+- Text is escaped, token by token (`SourceHighlighter`). The file name picks the language. A text over 512 KB, or one that takes more than 2 seconds, has no colors.
+- Raw HTML in the README keeps its text and loses its tags, because a few kilobytes of tags that are not closed can cost an HTML parser gigabytes. The rendered README is sanitized with a list of tags and served in a frame with the policy of `ArtifactsController#frame` (`SandboxedContent`). An image becomes its alt text, because the frame has no network. An absolute web link opens in a new tab, and a relative link becomes plain text. A README over 128 KB, one that makes more than 192 KB of HTML, and one that takes more than 5 seconds are shown as text. A README that is a symbolic link shows the file it points to.
+- Raw bytes carry the same policy. Only an image is served inline, by its extension. An SVG is shown with `<img>`, which runs no script and loads nothing.
+
+A directory page shows at most 1,000 directories and 1,000 files, and reads at most 32 MB of `files.txt`.
+
 ### Private addresses
 
 Stash fetches URLs that people send, and the content it fetches names more URLs: redirects, the links a page loads, submodule URLs, LFS download URLs. Without a guard, a URL like `http://10.0.0.5/` or `http://169.254.169.254/` (a cloud metadata service) would make the worker read a host on its own network and store the answer. `NetworkGuard` refuses every host that is, or resolves to, an address that is not on the public internet: the IANA special-purpose ranges for IPv4 and IPv6 (private, loopback, link-local, CGNAT and so the tailnet, multicast, documentation) and the IPv6 ranges that carry an IPv4 address. A host is refused when any of its addresses is private.
@@ -413,7 +442,7 @@ Every archive reaches a finished status, and `completed_at` is set then:
 
 A browser does not render an MHTML served over HTTP, so the `page` capturer also writes a `view` artifact: the MHTML turned into one HTML file by `Capturers::Mhtml`. The document is parsed with Nokogiri's HTML5 parser and rewritten node by node: every resource the MHTML carries (styles, images) is inlined as a data URL, once however often the page uses it; the web fonts and images Chromium's MHTML leaves out come from the network traffic of the load (fonts and images only, 5 MB each, 60 MB in all); each `<canvas>` becomes a PNG of what it drew; every link is made absolute, opens in a new tab with `rel="noopener noreferrer nofollow"`, and is never a `javascript:` or `data:` URL. Scripts, `<meta http-equiv="refresh">`, the referrer meta, `preconnect` and the other link hints, `ping` and `on*` attributes are removed, so the copy makes no request of its own. The page's own `<base>` is used for resolution, then dropped.
 
-The archive page offers "View the archived page", which shows that file in an iframe served from Stash (`ArtifactsController#frame`) with a policy that runs nothing: `default-src 'none'`, inline styles and data URLs allowed, no network at all, `sandbox` without `allow-same-origin`, so the archived page never touches Stash's origin or cookies, and the site under review never learns that someone opened the copy. The page around the frame carries `frame-src 'self'`, so the frame cannot navigate away from Stash whatever the rewrite missed. A font or an image the capture did not keep falls back; the screenshot shows the page as it looked. A page that draws itself with JavaScript shows the DOM as captured. There is no view for an MHTML over 50 MB; the MHTML, PNG and PDF stand on their own, and a view that cannot be made is logged and skipped. The MHTML, PNG and PDF stay as the simple copies that need no software.
+The archive page offers "View the archived page", which shows that file in an iframe served from Stash (`ArtifactsController#frame`) with a policy that runs nothing (`SandboxedContent`): `default-src 'none'`, inline styles and data URLs allowed, no network at all, `sandbox` without `allow-same-origin`, so the archived page never touches Stash's origin or cookies, and the site under review never learns that someone opened the copy. Every Stash page carries `frame-src 'self'` (not only the page around the frame, because Turbo keeps the policy of the first page), so the frame cannot navigate away from Stash whatever the rewrite missed. A font or an image the capture did not keep falls back; the screenshot shows the page as it looked. A page that draws itself with JavaScript shows the DOM as captured. There is no view for an MHTML over 50 MB; the MHTML, PNG and PDF stand on their own, and a view that cannot be made is logged and skipped. The MHTML, PNG and PDF stay as the simple copies that need no software.
 
 The next step is replay the way the Internet Archive does it: capture into WACZ with Browsertrix Crawler (in the image, or a sidecar container on hank), store the WACZ as an artifact served with range requests, and embed ReplayWeb.page with its service worker on the Stash origin, so the captured page runs its own JavaScript against the recorded responses and links stay inside the archive. Decided 2026-11-08; it follows the Krater error loop.
 

@@ -1,0 +1,78 @@
+<% content_for :title, "Files · #{@archive.host}" %>
+
+<div class="page space-y-4">
+  <%= render "breadcrumb", capture: @capture, path: @listing.path, file: false %>
+
+  <section class="card">
+    <div class="card-header">
+      <div class="min-w-0">
+        <h1 class="card-title break-all"><%= @listing.path.presence || @archive.url %></h1>
+
+        <p class="card-lede">
+          The files of the repository as archived
+          <% if @files.commit %>
+            at <code class="code-chip"><%= @files.commit %></code>
+          <% end %>
+        </p>
+      </div>
+
+      <%= link_to artifact_path(@files.zip_artifact), class: "btn btn-quiet btn-sm", data: { turbo: false } do %>
+        <%= icon(:download) %>Download all (<%= number_to_human_size(@files.zip_artifact.byte_size) %>)
+      <% end %>
+    </div>
+
+    <% if @listing.folders.empty? && @listing.files.empty? %>
+      <%= empty_state "No files", body: "The repository has no files at this commit.", icon: :folder %>
+    <% else %>
+      <div class="table-wrap">
+        <table class="table">
+          <thead>
+            <tr>
+              <th scope="col">Name</th>
+              <th scope="col" class="num">Size</th>
+            </tr>
+          </thead>
+
+          <tbody>
+            <% @listing.folders.each do |folder| %>
+              <tr>
+                <td class="break-all">
+                  <%= icon(:folder, class: "inline text-ink-faint") %>
+                  <%= link_to folder.basename, capture_files_path(@capture, path: folder.path), class: "link" %>
+                </td>
+
+                <td class="num whitespace-nowrap text-ink-soft">
+                  <%= pluralize(number_with_delimiter(folder.files), "file") %>
+                </td>
+              </tr>
+            <% end %>
+
+            <% @listing.files.each do |file| %>
+              <tr>
+                <td class="break-all">
+                  <%= icon(:file, class: "inline text-ink-faint") %>
+                  <%= link_to file.basename, capture_file_path(@capture, name: file.name), class: "link" %>
+                </td>
+
+                <td class="num whitespace-nowrap text-ink-soft"><%= number_to_human_size(file.size) %></td>
+              </tr>
+            <% end %>
+          </tbody>
+        </table>
+      </div>
+    <% end %>
+
+    <% if @listing.hidden.positive? || @listing.cut %>
+      <div class="card-footer text-sm text-ink-soft">
+        <% if @listing.hidden.positive? %>
+          <%= pluralize(number_with_delimiter(@listing.hidden), "more file") %> not shown.
+        <% end %>
+
+        <% if @listing.cut %>
+          The list of files is too long to read in full.
+        <% end %>
+        The zip has every file.
+      </div>
+    <% end %>
+  </section>
+</div>

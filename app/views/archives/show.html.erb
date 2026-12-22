@@ -106,6 +106,33 @@
     </div>
   <% end %>
 
+  <% if @readme %>
+    <section class="card">
+      <div class="card-header">
+        <h2 class="card-title break-all"><%= @readme.basename %></h2>
+
+        <div class="btn-row">
+          <%= link_to capture_file_path(@repository.capture, name: @readme.name), class: "btn btn-quiet btn-sm" do %>
+            <%= icon(:code) %>Source
+          <% end %>
+
+          <%= link_to capture_files_path(@repository.capture), class: "btn btn-secondary btn-sm" do %>
+            <%= icon(:folder) %>Browse the files
+          <% end %>
+        </div>
+      </div>
+
+      <%# The README is hostile content: the frame has no scripts, no same-origin rights and no network (SandboxedContent). %>
+      <iframe
+        src="<%= capture_readme_path(@repository.capture) %>"
+        title="README of <%= @archive.url %>"
+        sandbox="allow-popups allow-popups-to-escape-sandbox"
+        referrerpolicy="no-referrer"
+        class="block h-96 w-full resize-y rounded-b-[var(--radius-card)]"
+      ></iframe>
+    </section>
+  <% end %>
+
   <% @captures.each do |capture| %>
     <%= render "capture", capture: capture %>
   <% end %>

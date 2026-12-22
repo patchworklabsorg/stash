@@ -216,6 +216,13 @@ class Capturers::GitTest < ActiveSupport::TestCase
     assert_includes file_list, %("#{ROOT}/evil\\ncommit forged")
   end
 
+  test "files.txt takes a file name that is not ASCII" do
+    outputs = run_git(files: { "docs/caf\u00e9.md" => "x" })
+
+    assert_equal 4, outputs.size
+    assert_includes file_list, "#{ROOT}/docs/caf\u00e9.md\n"
+  end
+
   test "a zip past the size limit is left out, and the capture still succeeds" do
     outputs = stub_method(Capturers, :max_bytes, 100) { run_git }
 

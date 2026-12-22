@@ -47,6 +47,12 @@ module Capturers
     # The tests swap this (stub_method).
     def self.max_zip_entries = MAX_ZIP_ENTRIES
 
+    # A name as files.txt holds it: one line. StoredZip finds an entry by this form.
+    def self.one_line(text)
+      text = text.to_s
+      text.match?(/[[:cntrl:]]/) || !text.valid_encoding? ? text.dump : text
+    end
+
     def call
       @deadline = Time.current + Capturers.timeout
       log("git: cloning #{clone_url}")
@@ -236,9 +242,10 @@ module Capturers
     end
 
     # The commit, the notes, then one line per file in the zip: its size in bytes and its path.
-    # A name with a control character is written escaped, so it cannot add a line.
+    # A name with a control character is written escaped, so it cannot add a line. rubyzip gives the
+    # names as bytes, so the file is binary: a text file would refuse a name that is not ASCII.
     def write_file_list(commit, notes)
-      ::File.open(path("files.txt"), "w") do |list|
+      ::File.open(path("files.txt"), "wb") do |list|
         list.puts("commit #{commit}")
         notes.each { |note| list.puts(note) }
         list.puts
@@ -252,10 +259,7 @@ module Capturers
       end
     end
 
-    def one_line(text)
-      text = text.to_s
-      text.match?(/[[:cntrl:]]/) || !text.valid_encoding? ? text.dump : text
-    end
+    def one_line(text) = self.class.one_line(text)
 
     # The commit HEAD points to, or nil.
     def head_commit

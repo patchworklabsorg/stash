@@ -19,6 +19,8 @@ class ArchivesController < ApplicationController
     @earlier_runs = earlier.group_by(&:attempt).sort_by { |attempt, _| -attempt }
     # For the delete form: how many other archives have files, when nobody can fetch the original.
     @other_copies = @archive.other_copies.count if @archive.original_lost? && @archive.artifacts.exists?
+    @repository = @captures.map { |capture| RepositoryFiles.new(capture) }.find(&:available?)
+    @readme = readme_of(@repository)
   end
 
   # Every archive of one URL, newest first, with the follows of the URL.
@@ -115,6 +117,14 @@ class ArchivesController < ApplicationController
   end
 
   private
+
+  # The README comes from storage. The page of an archive must open without it when storage is down.
+  def readme_of(repository)
+    repository&.readme
+  rescue StandardError => e
+    logger.error("readme: #{repository.capture.public_id}: #{e.class}: #{e.message}")
+    nil
+  end
 
   def set_archive
     @archive = Archive.find_by_public_param!(params[:id])

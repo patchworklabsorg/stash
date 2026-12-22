@@ -1,0 +1,50 @@
+<% content_for :title, "#{@path.split("/").last} · #{@archive.host}" %>
+<% can_download = @entry.size <= RepositoryFilesController::MAX_RAW_BYTES %>
+
+<div class="page page-wide space-y-4">
+  <%= render "breadcrumb", capture: @capture, path: @path, file: true %>
+
+  <section class="card">
+    <div class="card-header">
+      <div class="min-w-0">
+        <h1 class="card-title break-all"><%= @path.split("/").last %></h1>
+
+        <p class="card-lede">
+          <%= @entry.symlink? ? "A symbolic link. Its content is the path it points to." : number_to_human_size(@entry.size) %>
+        </p>
+      </div>
+
+      <% if can_download %>
+        <%= link_to capture_raw_file_path(@capture, name: @name, download: 1), class: "btn btn-quiet btn-sm", data: { turbo: false } do %>
+          <%= icon(:download) %>Download
+        <% end %>
+      <% end %>
+    </div>
+
+    <% if @source %>
+      <%# The numbers are one block next to the text, so they are not copied with it. %>
+      <div class="source">
+        <pre class="source-lines" aria-hidden="true"><%= safe_join((1..[@text.lines.size, 1].max).to_a, "\n") %></pre>
+
+        <pre class="source-text" tabindex="0" aria-label="Source"><code><%= @source %></code></pre>
+      </div>
+    <% else %>
+      <div class="card-body">
+        <% if @image && can_download %>
+          <%= image_tag capture_raw_file_path(@capture, name: @name), alt: @path, class: "source-image" %>
+        <% elsif can_download %>
+          <p class="text-sm text-ink-soft">
+            <%= @entry.size > RepositoryFilesController::MAX_TEXT_BYTES ? "This file is too large to show here." : "This is a binary file." %>
+            Download it to open it.
+          </p>
+        <% else %>
+          <p class="text-sm text-ink-soft">
+            This file is too large to open from Stash.
+            <%= link_to "Download the zip of the repository", artifact_path(@files.zip_artifact), class: "link", data: { turbo: false } %>
+            (<%= number_to_human_size(@files.zip_artifact.byte_size) %>).
+          </p>
+        <% end %>
+      </div>
+    <% end %>
+  </section>
+</div>
