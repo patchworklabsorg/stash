@@ -242,7 +242,7 @@ Teams work on their projects during a program. One archive per submission shows 
 
 Each copy is a normal archive with `follow_id` set: the archive page, the API, the failure hints and pwlbot's access stay as they are. The follow only decides when the next archive starts and when to stop.
 
-**Who drives.** Krater starts a follow for a project's repository when the project is approved, and stops it when the project is completed or withdrawn (`POST` and `DELETE /api/v1/follows`). A patch app that does not drive gives an end time, or gets `FOLLOW_DEFAULT_DAYS` (90), and Stash stops the follow at that time by itself. An archivist can start a follow on the timeline page, with an end date. Every follow has an end time, at most `FOLLOW_MAX_DAYS` (365) ahead, so a follow that a client forgets still ends. A follow is one per owner, URL and `reference.project`: the same call again renews it, and starts a stopped follow again, except one stopped at the archive limit.
+**Who drives.** Krater starts a follow for a project's repository when the project is approved, and stops it when the project is completed or withdrawn (`POST` and `DELETE /api/v1/follows`). A patch app that does not drive gives an end time, or gets `FOLLOW_DEFAULT_DAYS` (90), and Stash stops the follow at that time by itself. An archivist can start a follow with an end date: with "Keep watching until" on the "Archive a URL" form (for each repository of the list, also one with an archive of the last 24 hours that gets no new one), on the archive page of a repository without an active follow, or on the timeline page of any URL. That follow belongs to Stash and has no project, also when the archive has one. From the form it never gets an earlier end than it has, and one that cannot start is reported while the archives stay. A patch app can start a follow in the same call as the archive (`follow` on `POST /api/v1/archives`). Every follow has an end time, at most `FOLLOW_MAX_DAYS` (365) ahead, so a follow that a client forgets still ends. A follow is one per owner, URL and `reference.project`: the same call again renews it, and starts a stopped follow again, except one stopped at the archive limit.
 
 **The schedule.** GoodJob's cron runs `FollowsJob` every five minutes. It locks each follow that is due and runs `Follows::Check`:
 
@@ -271,7 +271,7 @@ An archive that a follow makes drops `reference.submission`, so the idempotency 
 - Stash keeps 64 KB of the output, about 900 refs (a tag with a message counts as two, and the branches left out count too). A longer answer gives no fingerprint, never one of a part of the refs, so such a repository gets one archive a day.
 - The fingerprint is compared with the one of the follow's last archive, because `archives.revision` has the commit of one branch only. A push between the look and the clone makes one archive more at the next look. A change of `watch` makes one new archive at the next look when it turns to `all`.
 
-A new follow gets `default`, and Krater chooses for each program. An archivist chooses on the timeline page.
+A new follow gets `default`, and Krater chooses for each program. An archivist chooses on the timeline page and the archive page; a follow from the "Archive a URL" form gets `default`, or keeps what it has.
 
 **The timeline.** A git capture keeps the commit at HEAD in `archives.revision`. For a repository on GitHub, gitlab.com, Codeberg or gitea.com the timeline links each archive to the host's compare view against the previous archive's commit, so a reviewer sees the commits added between two copies. The timeline shows that a page changed by its archives only, not a diff of it.
 
@@ -336,7 +336,7 @@ Sign-in is Weave OIDC, as in Quilt. The roles come from the `roles` claim:
 | Role | Can |
 |---|---|
 | `viewer` | open archives, download artifacts |
-| `archivist` | also archive a URL by hand, and run an archive again (the earlier files stay) |
+| `archivist` | also archive a URL by hand, run an archive again (the earlier files stay), and start a follow |
 | `admin` | also delete an archive (with a reason, written to `audit_events`), and open the admin pages (see "Admin pages") |
 
 Patch apps use the API with a Weave `client_credentials` token with scope `stash`. `Weave::Introspection` checks it, as Quilt's patch API does. The token's `client_id` is stored on the archive.
@@ -365,7 +365,7 @@ The depth of the capture queue, the oldest job of any queue that waits and the a
 
 ```
 POST /api/v1/archives
-  { "url": "https://...", "reference": { "patch": "ganymede", "submission": "sub_..." }, "note": "..." }
+  { "url": "https://...", "reference": { "patch": "ganymede", "submission": "sub_..." }, "note": "...", "follow": { "ends_at": "..." } }
   201 { "id": "arc_...", "status": "queued", "url": "...", "captures": [ { "id": "cap_...", "method": "snapshot", "status": "queued" } ] }
 
 GET  /api/v1/archives/arc_...

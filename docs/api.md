@@ -49,13 +49,15 @@ Content-Type: application/json
 {
   "url": "https://github.com/someone/project",
   "note": "Ganymede submission by PWL5A1B2C3D4",
-  "reference": { "patch": "ganymede", "project": "<the patch app's own project id>", "submission": "<the patch app's own submission id>" }
+  "reference": { "patch": "ganymede", "project": "<the patch app's own project id>", "submission": "<the patch app's own submission id>" },
+  "follow": { "ends_at": "2027-03-01T00:00:00Z" }
 }
 ```
 
 - `url` is required: an `http` or `https` URL, at most 2048 characters.
 - `note` is optional, at most 2000 characters. It shows on the archive page.
 - `reference` is optional, a flat JSON object of strings. Stash stores it as given and shows it on the page. The search box on the archive list matches its values (not its keys), so a person can find every archive of one project or member by typing an id. Send `reference.project` (the project id in your app, at most 200 characters) with every archive and follow: Stash groups them by your `client_id` and that id on one project page, `/projects?app=<client_id>&project=<id>`. An archive without it is not on that page. `reference.submission` makes the call idempotent: a second `POST` from the same app with the same `submission` and the same URL (after normalization) returns the first archive with `200`.
+- `follow` is optional, an object. It also starts a follow of the URL (below), so an app that does not start and stop follows itself needs one call only. The follow belongs to the caller and gets the same `reference`. `ends_at` has the rules of `POST /api/v1/follows`: an ISO 8601 time, at most 365 days ahead, and `{}` gives 90 days. `watch` is optional there too. A follow that the caller already has for the URL and `reference.project` is renewed. The answer has the follow in `follow`; without the field in the request, the answer has no `follow`. An idempotent second call does not renew or restart the follow: it returns the follow as it is, and starts one only when there is none.
 
 Answers:
 
@@ -63,7 +65,8 @@ Answers:
 |---|---|
 | 201 | a new archive. The body is the archive (below), with `status` `queued` and no captures yet |
 | 200 | the archive already existed for this `submission` and URL |
-| 422 | `{"error":"invalid","details":[...]}`: the URL is not `http(s)`, its host is or resolves to a private or internal address, or a field is too long |
+| 422 | `{"error":"invalid","details":[...]}`: the URL is not `http(s)`, its host is or resolves to a private or internal address, a field is too long, or `follow` is not an object or has a bad `ends_at` or `watch`. Stash saves nothing |
+| 403 | `{"error":"client_not_allowed"}`: the request has `follow`, and the token cannot own one (see "Follow a URL") |
 | 413 | the body is larger than 16 KB |
 
 ## One archive

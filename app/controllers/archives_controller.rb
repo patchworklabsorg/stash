@@ -10,6 +10,7 @@ class ArchivesController < ApplicationController
     @filter = ArchiveFilter.new(params)
     @archives = @filter.apply(policy_scope(Archive)).recent.includes(:current_captures).page(params[:page])
     @apps = policy_scope(Archive).where.not(client_id: nil).distinct.order(:client_id).pluck(:client_id)
+    @followed = Follow.watching.where(normalized_url: @archives.map(&:normalized_url)).distinct.pluck(:normalized_url).to_set
   end
 
   def show
@@ -17,6 +18,7 @@ class ArchivesController < ApplicationController
     @captures = @archive.current_captures.includes(artifacts: { file_attachment: :blob })
     earlier = @archive.captures.where.not(id: @captures.map(&:id)).includes(artifacts: { file_attachment: :blob })
     @earlier_runs = earlier.group_by(&:attempt).sort_by { |attempt, _| -attempt }
+    @follows = Follow.for_url(@archive.url).order(:created_at).to_a
     # For the delete form: how many other archives have files, when nobody can fetch the original.
     @other_copies = @archive.other_copies.count if @archive.original_lost? && @archive.artifacts.exists?
     @repository = @captures.map { |capture| RepositoryFiles.new(capture) }.find(&:available?)
@@ -54,26 +56,33 @@ class ArchivesController < ApplicationController
   end
 
   # A link can fill the form (?url=...&note=...&app=...&project=...), such as the bookmarklet on the
-  # help page and the project page. Nothing is saved until the person presses Archive.
+  # help page and the project page. Nothing is saved until the person presses Archive. The
+  # follow_offer controller asks for this page again when the URLs change, for the follow offer in it.
   def new
     @archive = Archive.new(url: params[:url].to_s, note: params[:note].to_s, **project_attributes(params))
     authorize @archive
+    offer_follow({})
   end
 
   # Archives the URLs of the form, one on each line (ArchiveBatch). One URL goes to its archive, or
-  # back to the form when it is bad. Any other list gets a page with the result of each line.
+  # back to the form when it is bad. Any other list gets a page with the result of each line. With
+  # "Keep watching until", each repository also gets a follow that belongs to Stash (Follows::Watch),
+  # also one that has an archive of the last 24 hours and gets no new one.
   def create
     lines = ArchiveBatch.lines(params.require(:archive)[:url])
     attributes = { note: archive_params[:note], requested_by_sub: current_user.sub, **project_attributes(params[:archive]) }
     @archive = Archive.new(url: lines.join("\n"), **attributes)
     authorize @archive
+    offer_follow(params[:archive])
     return render :new, status: :unprocessable_content unless form_valid?(lines)
 
     @batch = ArchiveBatch.new(lines, attributes: attributes, again: again_since, id: params[:batch]).call
+    @watch = start_follows(@batch.made + @batch.recent) if @follow_offer[:ticked]
     return render :batch if lines.many? || @batch.recent.any?
 
     if (made = @batch.made.first)
-      redirect_to made, notice: "Archiving #{made.url}."
+      flash[:alert] = @watch.problems.values.to_sentence if @watch&.problems&.any?
+      redirect_to made, notice: "Archiving #{made.url}#{" and following it" if @watch&.follows&.any?}."
     else
       @archive = @batch.refused.first
       render :new, status: :unprocessable_content
@@ -148,7 +157,31 @@ class ArchivesController < ApplicationController
       @archive.errors.add(:url, "list has #{lines.size} lines. The limit is #{ArchiveBatch::LIMIT}. Nothing was archived.")
     end
     @archive.errors.add(:note, :too_long, count: Archive::MAX_NOTE) if @archive.note.to_s.length > Archive::MAX_NOTE
+    if @follow_offer[:ticked] && @follow_offer[:repositories].any?
+      ends_at = Follow.ends_at_for(@follow_offer[:day])
+      @archive.errors.add(:base, "Pick the day the follow ends.") if ends_at.nil?
+      @archive.errors.add(:base, "The follow must end in the future.") if ends_at&.past?
+    end
     @archive.errors.empty?
+  end
+
+  # The locals of the form's follow offer. `values` holds what the person already set.
+  def offer_follow(values)
+    urls = ArchiveBatch.lines(@archive.url).select { |url| Capturers::Router.kind_for(url) == "repo" }
+    @follow_offer = {
+      repositories: urls,
+      follows: Follow.watching.where(normalized_url: urls.map { |url| UrlNormalizer.call(url) }).order(:ends_at).to_a,
+      ticked: values[:follow] == "1",
+      day: values[:follow_until].to_s.presence
+    }
+  end
+
+  # `archives` are new archives and ArchiveBatch::Recent values. The offer is for repositories only,
+  # so a box that was ticked before the URL changed to a page starts nothing.
+  def start_follows(archives)
+    authorize Follow, :create?
+    urls = archives.map(&:url).select { |url| Capturers::Router.kind_for(url) == "repo" }
+    Follows::Watch.new(urls, ends_at: Follow.ends_at_for(@follow_offer[:day]), requested_by_sub: current_user.sub).call
   end
 
   # The project that the form (or a link to it) names. An archive joins a project of an app through

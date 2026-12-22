@@ -153,7 +153,7 @@ module Capturers
     def self.parse(url)
       uri = URI.parse(url.to_s.strip)
       uri.is_a?(URI::HTTP) && uri.host.present? ? uri : nil
-    rescue URI::InvalidURIError
+    rescue URI::Error
       nil
     end
     private_class_method :parse

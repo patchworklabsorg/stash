@@ -1,6 +1,8 @@
 require "test_helper"
 
 class ArchivesControllerTest < ActionDispatch::IntegrationTest
+  REPO = "https://github.com/someone/project".freeze
+
   test "signed out goes to sign-in" do
     get archives_path
 
@@ -194,6 +196,230 @@ class ArchivesControllerTest < ActionDispatch::IntegrationTest
     assert_equal "PWLARCHIV001", archive.requested_by_sub
     assert_equal "a note", archive.note
     assert_nil archive.client_id
+  end
+
+  test "the form offers a follow for a repository only" do
+    sign_in_as(:archivist)
+
+    get new_archive_path(url: REPO)
+    assert_select "turbo-frame#follow_offer input[type=checkbox][name='archive[follow]']:not([checked])", count: 1
+    assert_select "turbo-frame#follow_offer input[type=date][name='archive[follow_until]']" do |fields|
+      assert_equal (Date.current + Follow.default_length).iso8601, fields.sole["value"]
+    end
+
+    [ {}, { url: "https://example.org/" } ].each do |link|
+      get new_archive_path(link)
+      assert_select "turbo-frame#follow_offer", count: 1
+      assert_select "turbo-frame#follow_offer *", count: 0
+    end
+  end
+
+  test "an active follow of Stash gets a later end day, and one past its end starts again" do
+    follow, = Follow.start!(url: REPO, owner: Follow::STASH_OWNER, ends_at: 1.day.from_now)
+    sign_in_as(:archivist)
+
+    [ 20, 30 ].each do |days|
+      post archives_path, params: { archive: { url: REPO, follow: "1", follow_until: days.days.from_now.to_date.iso8601 } }
+      assert_equal days.days.from_now.to_date, follow.reload.ends_at.to_date
+      follow.update_columns(ends_at: 1.minute.ago)
+    end
+
+    # Nothing says that Stash follows the URL, before the next look stops the follow.
+    get new_archive_path(url: REPO)
+    assert_select "input[name='archive[follow]']", count: 1
+    get archive_path(Archive.first)
+    assert_select "form[action='#{follows_path}']", count: 1
+    get archives_path
+    assert_select "tbody .badge", text: "followed", count: 0
+  end
+
+  test "an active follow of Stash keeps its end day" do
+    follow, = Follow.start!(url: REPO, owner: Follow::STASH_OWNER, ends_at: 300.days.from_now, requested_by_sub: "PWLFIRST0001")
+    sign_in_as(:archivist)
+
+    post archives_path, params: { archive: { url: REPO, follow: "1", follow_until: 10.days.from_now.to_date.iso8601 } }
+
+    assert_redirected_to archive_path(Archive.sole)
+    assert_in_delta 300.days.from_now, follow.reload.ends_at, 60
+    assert_equal "PWLFIRST0001", follow.requested_by_sub
+  end
+
+  test "a follow that cannot start keeps the archive, and the archivist is told" do
+    sign_in_as(:archivist)
+    looks = 0
+
+    # The host resolves to a private address from the second look on: the one of the follow.
+    stub_method(NetworkGuard, :private_host?, ->(_url) { (looks += 1) > 1 }) do
+      post archives_path, params: { archive: { url: REPO, follow: "1", follow_until: 10.days.from_now.to_date.iso8601 } }
+    end
+
+    assert_redirected_to archive_path(Archive.sole)
+    assert_match(/Could not follow: Url points to a private/, flash[:alert])
+    assert_equal "Archiving #{REPO}.", flash[:notice]
+    assert_equal 0, Follow.count
+  end
+
+  test "the follow of a list goes on each repository, also on one that was just archived" do
+    recent = create_archive(url: "https://github.com/someone/recent")
+    stopped, = Follow.start!(url: "https://github.com/someone/full", owner: Follow::STASH_OWNER)
+    stopped.stop!("archive_limit")
+    sign_in_as(:archivist)
+    list = [ REPO, "https://example.org/page", recent.url, stopped.url, "ftp://example.org/x.git" ]
+
+    assert_difference("Archive.count", 3) do
+      post archives_path, params: { archive: { url: list.join("\n"), follow: "1", follow_until: 30.days.from_now.to_date.iso8601 } }
+    end
+
+    assert_response :success
+    assert_equal [ REPO, recent.url ].sort, Follow.watching.pluck(:url).sort
+    assert_select ".callout-info", text: /Stash follows 2 repositories of the list/
+    assert_select ".callout-warning", text: %r{someone/full:.*stays stopped}m
+  end
+
+  test "the form offers the follow when one repository of the list has none" do
+    Follow.start!(url: REPO, owner: "krater")
+    sign_in_as(:archivist)
+
+    get new_archive_path(url: "https://example.org/\n#{REPO}\nhttps://github.com/someone/other")
+    assert_select "input[name='archive[follow]']", count: 1
+    assert_select "#follow_hint", text: /each repository of the list/
+
+    Follow.start!(url: "https://github.com/someone/other", owner: "krater")
+    get new_archive_path(url: "#{REPO}\nhttps://github.com/someone/other")
+    assert_select "input[name='archive[follow]']", count: 0
+    assert_select "turbo-frame#follow_offer", text: /already follows every repository of the list/
+  end
+
+  test "a URL that Ruby cannot parse is no error page" do
+    sign_in_as(:archivist)
+
+    get new_archive_path(url: "mailto:x")
+    assert_response :success
+
+    post archives_path, params: { archive: { url: "mailto:x" } }
+    assert_response :unprocessable_content
+  end
+
+  test "the form says so when the repository has an active follow" do
+    Follow.start!(url: REPO, owner: "krater")
+    sign_in_as(:archivist)
+
+    get new_archive_path(url: "#{REPO}/")
+
+    assert_select "turbo-frame#follow_offer", text: /Stash already follows this URL/
+    assert_select "input[name='archive[follow]']", count: 0
+  end
+
+  test "an archivist archives a repository and keeps watching it until a day" do
+    sign_in_as(:archivist, sub: "PWLARCHIV001")
+    day = 30.days.from_now.to_date
+
+    assert_enqueued_with(job: ArchiveJob) do
+      post archives_path, params: { archive: { url: REPO, follow: "1", follow_until: day.iso8601 } }
+    end
+
+    assert_redirected_to archive_path(Archive.sole)
+    follow = Follow.sole
+    assert follow.active?
+    assert_equal Follow::STASH_OWNER, follow.owner
+    assert_equal REPO, follow.url
+    assert_equal "PWLARCHIV001", follow.requested_by_sub
+    assert_equal day, follow.ends_at.to_date
+  end
+
+  test "no tick, or a URL that is not a repository, starts no follow" do
+    sign_in_as(:archivist)
+    day = 30.days.from_now.to_date.iso8601
+
+    assert_difference("Archive.count", 2) do
+      post archives_path, params: { archive: { url: REPO, follow_until: day } }
+      post archives_path, params: { archive: { url: "https://example.org/", follow: "1", follow_until: day } }
+    end
+    assert_equal 0, Follow.count
+  end
+
+  test "a bad end day shows the form again and saves nothing" do
+    sign_in_as(:archivist)
+
+    { "" => "Pick the day the follow ends.", "2" * 200 => "Pick the day the follow ends.", 2.days.ago.to_date.iso8601 => "must end in the future" }.each do |day, message|
+      assert_no_enqueued_jobs do
+        post archives_path, params: { archive: { url: REPO, follow: "1", follow_until: day } }
+      end
+
+      assert_response :unprocessable_content
+      assert_includes response.body, message
+      assert_select "input[name='archive[follow]'][checked]", count: 1
+    end
+    assert_equal 0, Archive.count
+    assert_equal 0, Follow.count
+  end
+
+  test "a follow at the archive limit stays stopped, and the archive is made" do
+    follow, = Follow.start!(url: REPO, owner: Follow::STASH_OWNER)
+    follow.stop!("archive_limit")
+    sign_in_as(:archivist)
+
+    post archives_path, params: { archive: { url: REPO, follow: "1", follow_until: 30.days.from_now.to_date.iso8601 } }
+
+    assert_redirected_to archive_path(Archive.sole)
+    assert_match(/stays stopped/, flash[:alert])
+    assert_not follow.reload.active?
+  end
+
+  test "a viewer cannot archive a repository and follow it" do
+    sign_in_as(:viewer)
+
+    post archives_path, params: { archive: { url: REPO, follow: "1", follow_until: 30.days.from_now.to_date.iso8601 } }
+
+    assert_response :forbidden
+    assert_equal 0, Archive.count
+    assert_equal 0, Follow.count
+  end
+
+  test "the page of a repository offers a follow to an archivist, and not to a viewer" do
+    repository = create_archive(url: REPO)
+    page = create_archive
+    form = "form[action='#{follows_path}'] input[name=ends_on]"
+
+    sign_in_as(:archivist)
+    get archive_path(repository)
+    assert_select form, count: 1
+    get archive_path(page)
+    assert_select form, count: 0
+
+    sign_in_as(:viewer)
+    get archive_path(repository)
+    assert_select form, count: 0
+  end
+
+  test "the page of an archive shows the active follow of its URL and its next look" do
+    archive = create_archive(url: REPO)
+    follow, = Follow.start!(url: REPO, owner: "krater")
+    sign_in_as(:archivist)
+
+    get archive_path(archive)
+    assert_select ".callout", text: /Stash follows this URL.*krater.*until #{follow.ends_at.utc.strftime("%Y-%m-%d")}, next look/m
+    assert_select "form[action='#{follows_path}']", count: 0
+
+    follow.stop!("requested")
+    get archive_path(archive)
+    assert_select ".callout", text: /Stash follows this URL/, count: 0
+    assert_select "form[action='#{follows_path}']", count: 1
+  end
+
+  test "the list marks the archives whose URL has an active follow" do
+    create_archive(url: "#{REPO}/")
+    create_archive(url: "https://github.com/someone/stopped")
+    create_archive
+    Follow.start!(url: REPO, owner: "krater")
+    Follow.start!(url: "https://github.com/someone/stopped", owner: "krater").first.stop!("requested")
+    sign_in_as(:viewer)
+
+    get archives_path
+
+    assert_select "tbody tr", count: 3
+    assert_select "tbody .badge", text: "followed", count: 1
+    assert_select "tbody tr", text: %r{someone/project.*followed}m, count: 1
   end
 
   test "a bad URL shows the form again" do

@@ -1,0 +1,21 @@
+<%# Starts a follow of `url` that belongs to Stash. `watch` is the choice of an earlier one, or nil. %>
+
+<%= form_with url: follows_path, class: "flex flex-wrap items-end gap-2" do |form| %>
+  <%= form.hidden_field :url, value: url %>
+
+  <div class="field-group">
+    <%= form.label :ends_on, "Follow until", class: "field-label" %>
+    <%= follow_until_field form, :ends_on %>
+  </div>
+
+  <% if Capturers::Router.kind_for(url) == "repo" %>
+    <div class="field-group">
+      <%= form.label :watch, "Archive again when", class: "field-label" %>
+      <%= form.select :watch, options_for_select([ [ "the default branch changes", "default" ], [ "any branch or tag changes", "all" ] ], watch), {}, class: "field" %>
+    </div>
+  <% end %>
+
+  <%= form.button type: :submit, class: "btn btn-primary" do %>
+    <%= icon(:refresh_cw) %>Follow
+  <% end %>
+<% end %>

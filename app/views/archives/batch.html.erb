@@ -14,6 +14,31 @@
     <% end %>
   <% end %>
 
+  <% if @watch&.follows&.any? %>
+    <div class="callout callout-info">
+      <%= icon(:refresh_cw, size: 18) %>
+
+      <div class="callout-body">
+        <p class="callout-title">Stash follows <%= pluralize(@watch.follows.size, "repository") %> of the list</p>
+        <p>It archives each one again when it changes, until the follow ends.</p>
+      </div>
+    </div>
+  <% end %>
+
+  <% if @watch&.problems&.any? %>
+    <div class="callout callout-warning" role="alert">
+      <%= icon(:triangle_alert, size: 18) %>
+
+      <div class="callout-body">
+        <p class="callout-title">Not followed</p>
+
+        <% @watch.problems.each do |url, reason| %>
+          <p class="break-words"><%= url %>: <%= reason %></p>
+        <% end %>
+      </div>
+    </div>
+  <% end %>
+
   <% if @batch.refused.any? %>
     <section class="space-y-3" aria-labelledby="refused">
       <h2 class="card-title" id="refused">Refused</h2>

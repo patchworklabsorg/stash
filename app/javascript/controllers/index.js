@@ -13,6 +13,9 @@ application.register("drawer", DrawerController)
 import FlashController from "./flash_controller"
 application.register("flash", FlashController)
 
+import FollowOfferController from "./follow_offer_controller"
+application.register("follow-offer", FollowOfferController)
+
 import PollController from "./poll_controller"
 application.register("poll", PollController)
 

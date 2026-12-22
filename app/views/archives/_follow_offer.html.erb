@@ -1,0 +1,33 @@
+<%#
+  "Keep watching until", for repositories only. The follow_offer controller loads this frame again
+  from the server when the URLs change, so Capturers::Router alone decides what a repository is.
+  The tick goes on every repository of the list.
+%>
+
+<% followed = follows.map(&:normalized_url) %>
+<% offered = repositories.reject { |url| followed.include?(UrlNormalizer.call(url)) } %>
+
+<%= turbo_frame_tag "follow_offer", class: "block" do %>
+  <% if offered.any? && policy(Follow).create? %>
+    <div class="flex flex-wrap items-center gap-2">
+      <label class="choice items-center">
+        <%= form.check_box :follow, { checked: ticked, class: "checkbox", aria: { describedby: "follow_hint" }, data: { follow_offer_target: "tick", action: "follow-offer#remember" } }, "1", nil %>
+        Keep watching until
+      </label>
+
+      <%= follow_until_field form, :follow_until, value: day, required: false, class: "field w-auto", aria: { label: "Keep watching until" }, data: { follow_offer_target: "day", action: "follow-offer#pickDay" } %>
+    </div>
+
+    <p class="field-hint mt-1.5" id="follow_hint">
+      Stash archives <%= repositories.many? ? "each repository of the list" : "the repository" %> again when it changes,
+      until that day.
+    </p>
+  <% elsif repositories.many? %>
+    <p class="field-hint">Stash already follows every repository of the list.</p>
+  <% elsif follows.any? %>
+    <p class="field-hint">
+      Stash already follows this URL, <%= follow_schedule(follows.last) %>.
+      <%= link_to "Timeline", timeline_archives_path(url: repositories.first), class: "link" %>
+    </p>
+  <% end %>
+<% end %>
