@@ -54,6 +54,9 @@ Rails.application.routes.draw do
     end
   end
 
+  # What Stash told the patch apps, and whether it arrived (Events), for admins.
+  get "admin/events" => "event_deliveries#index", as: :event_deliveries
+
   # The GoodJob dashboard, for admins. The constraint reads the session cookie.
   mount GoodJob::Engine => "admin/jobs", constraints: AdminConstraint.new
 end

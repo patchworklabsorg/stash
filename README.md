@@ -71,7 +71,7 @@ Weave OIDC. The roles come from the `roles` claim:
 |---|---|
 | `viewer` | open archives, download artifacts |
 | `archivist` | also archive a URL by hand (or with the bookmarklet at `/help`), and run an archive again |
-| `admin` | also delete an archive (with a reason), and open the jobs dashboard at `/admin/jobs` |
+| `admin` | also delete an archive (with a reason), and open the jobs dashboard at `/admin/jobs` and the event log at `/admin/events` |
 
 Patch apps use the API with a Weave `client_credentials` token with the scope `stash`.
 
@@ -79,7 +79,7 @@ Patch apps use the API with a Weave `client_credentials` token with the scope `s
 
 Stash uses `patchwork-central`, schema `stash`. Models inherit `CentralRecord`. Migrations go in `db/central_migrate`. Stash stores a requester's Weave `sub` only, never a name or email.
 
-Every record has a public id: `arc_` archives, `cap_` captures, `art_` artifacts, `aud_` audit events. Routes hold the encoded id without the prefix; the pages and the API show the full id. Nothing exposes a database id.
+Every record has a public id: `arc_` archives, `cap_` captures, `art_` artifacts, `fol_` follows, `evt_` events to patch apps, `aud_` audit events. Routes hold the encoded id without the prefix; the pages and the API show the full id. Nothing exposes a database id.
 
 ## Agent sessions
 

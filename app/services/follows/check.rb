@@ -103,6 +103,7 @@ module Follows
         note: "Follow #{follow.public_id}")
       follow.update!(last_archive: archive, fingerprint: fingerprint, archives_count: follow.archives_count + 1)
       ArchiveJob.perform_later(archive)
+      Events.follow_archived(follow, archive)
       archive
     end
 

@@ -103,7 +103,7 @@ GET /api/v1/archives/arc_4k8xJm2pN9qW
 }
 ```
 
-`status` is one of `queued`, `running`, `done`, `partial` (some captures failed), `failed`. Poll until `completed_at` is set. A capture's `status` is `queued`, `running`, `done`, `failed` or `skipped`.
+`status` is one of `queued`, `running`, `done`, `partial` (some captures failed), `failed`. Poll until `completed_at` is set, or wait for the `archive.finished` event (see "Events"). A capture's `status` is `queued`, `running`, `done`, `failed` or `skipped`.
 
 `previous_revision` and `history` are for a git repository that Stash archived before. `previous_revision` is the commit of the newest earlier archive of the URL whose git capture was done before this one started, or `null` when there is none. The git capture sets both, so read them when `completed_at` is set.
 
@@ -232,6 +232,61 @@ DELETE /api/v1/follows/fol_4k8xJm2pN9qW
 The list has the follows of the URL, by any caller, newest first, at most 50. `DELETE` stops the follow and answers the follow; only the caller that started it can stop it (`403 {"error":"not_owner"}`). The archives stay.
 
 A token without a `client_id`, or with the `client_id` `stash` (the owner of the follows that archivists start), cannot start or stop a follow: `403 {"error":"client_not_allowed"}`.
+
+## Events
+
+Stash can tell a patch app at once when something changed, so the app does not have to wait for its next poll. Polling keeps working. An app that gets no events only learns later.
+
+The endpoint of each patch app and its signing secret are in Stash's environment (`deploy.md`). A request cannot name an endpoint: the API takes no callback URL. Ask Stash's operators to add the app's `client_id`, its URL and a secret. Staging and production have their own endpoints and secrets.
+
+Stash sends a `POST` with a JSON body:
+
+```json
+{
+  "id": "evt_4k8xJm2pN9qW",
+  "type": "archive.finished",
+  "created_at": "2026-12-22T05:01:12Z",
+  "data": { "archive": "arc_4k8xJm2pN9qW", "status": "partial", "problem": "not_public", "follow": null }
+}
+```
+
+The body holds ids and states only. Read the rest with `GET /api/v1/archives/<id>` or `GET /api/v1/follows/<id>`.
+
+| `type` | When | `data` |
+|---|---|---|
+| `archive.finished` | an archive of the app has all its captures, a follow's archive too. An archive that runs again sends a new event each time it finishes, with the same `archive` id | `archive`, `status` (`done`, `partial`, `failed`), `problem` (the `code` of the archive's `problem`, or `null`), `follow` (the follow that made it, or `null`) |
+| `follow.archived` | a follow of the app started a new archive. `archive.finished` comes when that archive has its captures | `follow`, `archive` |
+| `follow.history_rewritten` | an archive of a follow of the app finished, and its `history` is `rewritten`: the default branch no longer has the commit of the archive before it. It comes with `archive.finished`, once for each run whose git capture found the rewrite. `GET` the archive for `previous_revision` | `follow`, `archive` |
+| `follow.stopped` | a follow of the app stopped: the app stopped it, an admin did, its end time passed, or it reached the archive limit | `follow`, `state` (`stopped`, `ended`), `stop_reason` (`requested`, `ended`, `archive_limit`) |
+
+Events go only to the app whose `client_id` made the archive or the follow. Ignore a `type` that you do not know: more can come.
+
+| Header | Value |
+|---|---|
+| `Content-Type` | `application/json` |
+| `X-Stash-Event` | the `type` |
+| `X-Stash-Event-Id` | the `id`, the same on each try |
+| `X-Stash-Timestamp` | the Unix time of this try, in seconds |
+| `X-Stash-Signature` | `sha256=<hex HMAC-SHA256>` of `<timestamp>.<body>`, with the app's secret as the key. Weave's webhooks use the same format |
+
+### Verify an event
+
+1. Read the raw body before you parse it.
+2. Compute the HMAC of the timestamp, a dot and the raw body, and compare it with `X-Stash-Signature` in constant time.
+3. Refuse the request when the timestamp is more than 5 minutes from now.
+4. Drop an event whose `id` you already handled. An event can arrive twice.
+
+```ruby
+expected = "sha256=#{OpenSSL::HMAC.hexdigest("SHA256", secret, "#{timestamp}.#{raw_body}")}"
+valid = ActiveSupport::SecurityUtils.secure_compare(expected, signature) &&
+        (Time.now.to_i - timestamp.to_i).abs <= 300
+```
+
+Read the `type` and the `id` from the body. The signature covers the body and the timestamp, not the other headers.
+
+### Delivery
+
+Answer with a `2xx` status in less than 10 seconds, and do the slow work after the answer. Stash reads only the status code. Any other status (a redirect too), an error or a timeout is a failed try. Stash tries again after 1 minute, 5 minutes, 15 minutes, 1, 2, 4, 8 and 8 hours: 9 tries in about 23 hours. Then it gives up. So events can arrive late and out of order: take the present state from `GET`, not from the order of the events. After a long outage, poll once.
 
 ## Capture methods
 

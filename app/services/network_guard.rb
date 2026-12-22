@@ -12,6 +12,10 @@ require "socket"
 #     Capturers::EgressProxy, which checks each host the same way.
 #   - Archive validates the URL with #private_host?, so a person gets the error at once.
 #
+# One sender goes to the private network on purpose: Events::Sender, which posts signed events to
+# the patch apps that the environment names. It has its own, narrower address check, and nothing
+# that a person or a page sends reaches it.
+#
 # A host is refused when any of its addresses is not public. The list below is the IANA special
 # purpose registries for IPv4 and IPv6, plus the ranges that carry an IPv4 address inside IPv6.
 module NetworkGuard
