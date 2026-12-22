@@ -204,7 +204,7 @@ class Follows::CheckTest < ActiveSupport::TestCase
 
   test "an archive that never finished does not block the follow" do
     follow = follow_for(REPO)
-    add_archive(follow, status: "queued", revision: nil, at: Follows::Check.stuck_after.ago - 1.minute)
+    add_archive(follow, status: "queued", revision: nil, at: Archive.stuck_after.ago - 1.minute)
 
     assert Follows::Check.call(follow, fingerprint: "git:#{OLD}")
   end

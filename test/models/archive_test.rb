@@ -56,6 +56,24 @@ class ArchiveTest < ActiveSupport::TestCase
     assert_equal "queued", create_archive_with_captures({ "page" => "queued", "git" => "queued" }, url: "https://example.org/f").status
   end
 
+  test "an archive whose captures were all skipped is finished" do
+    archive = create_archive_with_captures({ "file" => "skipped", "page" => "skipped" })
+
+    assert_equal "failed", archive.status
+    assert_not_nil archive.completed_at
+  end
+
+  test "a capture that finishes is progress, also when the status stays the same" do
+    archive = create_archive_with_captures({ "page" => "running", "git" => "queued" })
+    archive.update_columns(updated_at: Archive.stuck_after.ago - 1.minute)
+    assert archive.stuck?
+
+    archive.refresh_status!
+
+    assert_equal "running", archive.status
+    assert_not archive.stuck?
+  end
+
   test "problem names the failed capture whose code matters most, and is nil without a failure" do
     archive = create_archive_with_captures({ "github" => "failed", "git" => "failed", "page" => "done" })
     archive.captures.find_by(method_name: "github").update!(error: "ToolFailed: GitHub answered 500", error_code: "tool_failed")

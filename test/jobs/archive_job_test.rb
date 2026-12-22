@@ -108,4 +108,88 @@ class ArchiveJobTest < ActiveJob::TestCase
     assert_nil archive.problem
     assert_equal 1, archive.captures.where(attempt: 1, status: "failed").count
   end
+
+  test "an error is tried again, and the last attempt fails the archive with the reason" do
+    archive = create_archive
+    runs = 0
+
+    stub_method(Capturers::Download, :content_type, ->(_url) { runs += 1; raise "the router broke" }) do
+      ArchiveJob.perform_later(archive)
+      4.times { perform_enqueued_jobs }
+      assert_equal "queued", archive.reload.status
+      # The last error is raised, so GoodJob records it.
+      assert_raises(RuntimeError) { perform_enqueued_jobs }
+    end
+
+    assert_equal 5, runs
+    assert_no_enqueued_jobs
+    assert_equal "failed", archive.reload.status
+    assert_not_nil archive.completed_at
+    assert_equal "unexpected", archive.problem[:code]
+    assert_equal "RuntimeError: the router broke", archive.problem[:message]
+  end
+
+  test "an attempt that works after an error plans the captures" do
+    archive = create_archive
+    runs = 0
+
+    stub_method(Capturers::Download, :content_type, ->(_url) { (runs += 1) == 1 ? raise("once") : nil }) do
+      perform_enqueued_jobs(only: ArchiveJob) { ArchiveJob.perform_later(archive) }
+    end
+
+    assert_equal %w[page], archive.captures.map(&:method_name)
+    assert_equal "queued", archive.reload.status
+  end
+
+  test "a capture job that cannot be enqueued leaves no capture row behind" do
+    archive = create_archive
+
+    stub_method(Capturers::Download, :content_type, nil) do
+      stub_method(CaptureJob, :perform_later, ->(*) { raise "no queue" }) { ArchiveJob.perform_now(archive) }
+    end
+
+    assert_empty archive.reload.captures
+    assert_enqueued_with(job: ArchiveJob, args: [ archive ])
+  end
+
+  test "the last attempt fails the archive also when the plan changed its kind" do
+    archive = create_archive(url: "https://example.org/download")
+
+    stub_method(Capturers::Download, :content_type, "application/pdf") do
+      stub_method(CaptureJob, :perform_later, ->(*) { raise "no queue" }) do
+        ArchiveJob.perform_later(archive)
+        4.times { perform_enqueued_jobs }
+        assert_raises(RuntimeError) { perform_enqueued_jobs }
+      end
+    end
+
+    assert_equal "failed", archive.reload.status
+    assert_equal "RuntimeError: no queue", archive.problem[:message]
+  end
+
+  test "an archive that cannot be loaded is tried again, then the job gives up" do
+    archive = create_archive
+    ArchiveJob.perform_later(archive)
+    archive.destroy!
+
+    4.times { perform_enqueued_jobs }
+    assert_enqueued_jobs 1
+    assert_raises(ActiveJob::DeserializationError) { perform_enqueued_jobs }
+    assert_no_enqueued_jobs
+  end
+
+  test "a rerun that never starts leaves the archive with the copy it has" do
+    archive = create_archive_with_captures({ "page" => "done" })
+    run = archive.start_rerun!
+
+    stub_method(Capturers::Download, :content_type, ->(_url) { raise "the router broke" }) do
+      ArchiveJob.perform_later(archive, **run)
+      4.times { perform_enqueued_jobs }
+      assert_equal "queued", archive.reload.status
+      assert_raises(RuntimeError) { perform_enqueued_jobs }
+    end
+
+    assert_equal "done", archive.reload.status
+    assert_not_nil archive.completed_at
+  end
 end

@@ -7,6 +7,10 @@ require "digest"
 # is done (the source is gone). Any other Capturers::Error becomes
 # failed with the message in `error`. An unexpected exception also fails the capture, and is
 # raised again so GoodJob records it.
+#
+# When the worker dies during a capture, GoodJob runs the job again on the next worker, and the
+# capture starts over. There is no limit on that, so StuckArchivesJob ends a capture that kills
+# its worker each time.
 class CaptureJob < ApplicationJob
   queue_as :captures
 
@@ -76,7 +80,11 @@ class CaptureJob < ApplicationJob
     # An error class that is not in CODES (a bare Capturers::Error, a new subclass) must not
     # leave the capture running on a validation error.
     error_code = "unexpected" if error_code && Capturers::CODES.exclude?(error_code)
+    # StuckArchivesJob can have failed the capture in the meantime. Its reason must not stay.
+    capture.error_will_change!
+    capture.error_code_will_change!
     capture.update!(status: status, error: error, error_code: error_code, finished_at: Time.current)
+    capture.archive.capture_page_instead! if status == "skipped"
     capture.archive.refresh_status!
   end
 end

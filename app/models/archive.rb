@@ -10,6 +10,9 @@
 # The status is derived from the current captures (see #refresh_status!). Only a rerun sets it by
 # hand, to queued (see #start_rerun!).
 #
+# Every archive finishes. When every capture is skipped, a page capture runs in their place
+# (#capture_page_instead!). When a job is lost, StuckArchivesJob ends the archive (#stuck?).
+#
 # Stash stores the requester's Weave sub only, never a name or email (member data rule).
 class Archive < CentralRecord
   # A short public id, for example arc_4k8xJm2pN9qW. The prefix "arc" is registered in
@@ -51,6 +54,8 @@ class Archive < CentralRecord
   before_validation :normalize
 
   scope :recent, -> { order(created_at: :desc) }
+  scope :unfinished, -> { where(status: %w[queued running]) }
+  scope :stuck, ->(now = Time.current) { unfinished.where(updated_at: ..now - stuck_after) }
   scope :for_url, ->(url) { where(normalized_url: UrlNormalizer.call(url)) }
   # The archives that hold a repository, with the list of its refs (Capturers::Git).
   scope :with_repository, -> { where(id: Capture.where(method_name: "git", status: "done").select(:archive_id)) }
@@ -90,6 +95,11 @@ class Archive < CentralRecord
     value.is_a?(String) && value.present? ? value.first(200) : nil
   end
 
+  # How long an unfinished archive can go without a change before its job counts as lost.
+  def self.stuck_after
+    (3 * Capturers.timeout) + 1.hour
+  end
+
   # Sets the status from the current captures. Call it after a capture changes. On the locked row: when the
   # last two captures end at the same time, only one of them sees the archive finish, so the patch
   # app gets one event.
@@ -98,11 +108,53 @@ class Archive < CentralRecord
       was_finished = finished?
       self.status = status_from_captures
       self.completed_at = finished? ? Time.current : nil
+      # Also when the status stays the same: a capture that finished is progress (#stuck?).
+      self.updated_at = Time.current
       save!
       tell_patch_app if finished? && !was_finished
     end
   rescue ActiveRecord::RecordNotFound
     nil # An admin deleted the archive while a capture ran.
+  end
+
+  # An archive changes (updated_at) each time a capture finishes, so a long quiet spell can mean a
+  # lost job. It can also mean a long queue: StuckArchivesJob looks at the jobs to tell.
+  def stuck?(now = Time.current)
+    !finished? && updated_at <= now - self.class.stuck_after
+  end
+
+  # When every current capture was skipped (a URL that ends in .pdf and serves HTML), a page capture
+  # of what the URL serves is still evidence. Returns the new capture, or nil when none is needed.
+  def capture_page_instead!
+    with_lock do
+      current = current_captures.to_a
+      page = current.find { |capture| capture.method_name == "page" }
+      # A page capture that a rerun dropped (ArchiveJob) never started. It can run after all.
+      next if current.empty? || current.any? { |capture| capture.status != "skipped" } || page&.started_at
+
+      attempt = current.map(&:attempt).max
+      attempt += 1 if page
+      # GoodJob is in the same database, so the row and its job are saved together.
+      captures.create!(method_name: "page", attempt: attempt, position: current.map(&:position).max + 1)
+        .tap { |capture| CaptureJob.perform_later(capture) }
+    end
+  rescue ActiveRecord::RecordNotFound
+    nil # An admin deleted the archive while a capture ran.
+  end
+
+  # Ends the archive: each current capture that has not finished fails with the reason. An archive
+  # with no captures gets a failed page capture, because #problem and the API read the reason from
+  # one. A rerun that has no captures of its own yet leaves the status of the earlier ones.
+  def fail_unfinished!(error)
+    with_lock do
+      next if finished?
+
+      captures.create!(method_name: "page") if captures.none?
+      current_captures.unfinished.each do |capture|
+        capture.update!(status: "failed", error: error, error_code: "unexpected", finished_at: Time.current)
+      end
+      refresh_status!
+    end
   end
 
   # Puts a finished archive back to queued and returns the arguments for the ArchiveJob of its next
@@ -174,10 +226,12 @@ class Archive < CentralRecord
   end
 
   def status_from_captures
-    states = current_captures.where.not(status: "skipped").pluck(:status)
-    if states.empty? || states.all?("queued") then "queued"
+    all = current_captures.pluck(:status)
+    states = all - %w[skipped]
+    if all.empty? then "queued"
+    elsif states.empty? || states.all?("failed") then "failed"
+    elsif states.all?("queued") then "queued"
     elsif states.all?("done") then "done"
-    elsif states.all?("failed") then "failed"
     elsif states.any?("running") || states.any?("queued") then "running"
     elsif states.any?("done") then "partial"
     else "failed"

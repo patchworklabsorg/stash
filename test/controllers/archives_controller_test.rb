@@ -45,6 +45,22 @@ class ArchivesControllerTest < ActionDispatch::IntegrationTest
     assert_includes response.body, "This page updates itself as they finish"
   end
 
+  test "an archive that a lost job ended does not poll, and says why" do
+    planned = create_archive_with_captures({ "document" => "running" })
+    unplanned = create_archive(url: "https://example.org/unplanned")
+    skipped = create_archive_with_captures({ "document" => "skipped", "page" => "skipped" }, url: "https://example.org/skipped")
+    [ planned, unplanned ].each { |archive| archive.fail_unfinished!("the job was lost") }
+    sign_in_as(:viewer)
+
+    [ planned, unplanned, skipped ].each do |archive|
+      get archive_path(archive)
+
+      assert_response :success
+      assert_select "[data-controller=poll]", count: 0
+      assert_includes response.body, "the job was lost" unless archive == skipped
+    end
+  end
+
   test "the list searches by URL, host and note" do
     create_archive(url: "https://example.org/alpha", note: "first")
     create_archive(url: "https://other.test/beta", note: "second")

@@ -1,6 +1,10 @@
 # Plans an archive: asks the server what the URL serves, picks the capture methods, makes the
 # capture rows and enqueues one CaptureJob per capture.
 #
+# An error is tried again, about six minutes in all. After the last attempt the archive fails with
+# the reason, so nobody waits for it forever. A rerun that never starts leaves the archive with the
+# status of the captures it has: the stored copy is still good.
+#
 # A rerun gives the next `attempt` number (Archive#start_rerun!). The captures of the earlier
 # attempts stay as they are. With `methods` (a rerun of the failed captures), those methods run and
 # the server is not asked. In a full rerun, a failed method that no longer applies gets a skipped
@@ -8,6 +12,14 @@
 # may be gone, and its files are the copy that matters.
 class ArchiveJob < ApplicationJob
   queue_as :captures
+
+  retry_on StandardError, wait: :polynomially_longer, attempts: 5 do |job, error|
+    # A fresh row: the last attempt can leave a change on the job's own copy, which cannot be locked
+    # then. Without a copy (the database was down, or the archive is deleted) there is nothing to do.
+    archive = job.arguments.first
+    archive&.reload&.fail_unfinished!("#{error.class}: #{error.message.to_s.first(500)}")
+    raise error # so GoodJob records it
+  end
 
   def perform(archive, attempt: 1, methods: nil)
     return if archive.captures.exists?(attempt: attempt)
@@ -26,8 +38,9 @@ class ArchiveJob < ApplicationJob
         captures.create!(method_name: method_name, position: position, status: "skipped",
           error: "does not apply to what the URL serves now")
       end
+      # GoodJob is in the same database, so the rows and their jobs are saved together.
+      captures.where(status: "queued").each { |capture| CaptureJob.perform_later(capture) }
     end
-    captures.where(status: "queued").each { |capture| CaptureJob.perform_later(capture) }
   end
 
   private
