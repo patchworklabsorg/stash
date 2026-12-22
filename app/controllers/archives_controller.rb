@@ -13,8 +13,7 @@ class ArchivesController < ApplicationController
     @captures = @archive.captures.includes(artifacts: { file_attachment: :blob })
   end
 
-  # Every archive of one URL, newest first, with the follows of the URL. GitHub repositories get
-  # a link to the commits between two archives.
+  # Every archive of one URL, newest first, with the follows of the URL.
   def timeline
     authorize Archive, :index?
     @url = params[:url].to_s
@@ -23,18 +22,18 @@ class ArchivesController < ApplicationController
     # A follow's timeline_url is known before its first archive, so a follow alone is enough.
     raise ActiveRecord::RecordNotFound if @archives.empty? && @follows.empty?
 
-    @github_repo = Capturers::Router.kind_for(@url) == "repo" ? Capturers::Router.github_repo(@url) : nil
+    @projects = (@archives + @follows).filter_map { |record| Project.of(record) }.uniq
   end
 
-  # A link can fill the form (?url=...&note=...), such as the bookmarklet on the help page.
-  # Nothing is saved until the person presses Archive.
+  # A link can fill the form (?url=...&note=...&app=...&project=...), such as the bookmarklet on the
+  # help page and the project page. Nothing is saved until the person presses Archive.
   def new
-    @archive = Archive.new(url: params[:url].to_s, note: params[:note].to_s)
+    @archive = Archive.new(url: params[:url].to_s, note: params[:note].to_s, **project_attributes(params))
     authorize @archive
   end
 
   def create
-    @archive = Archive.new(archive_params.merge(requested_by_sub: current_user.sub))
+    @archive = Archive.new(archive_params.merge(requested_by_sub: current_user.sub, **project_attributes(params[:archive])))
     authorize @archive
     if @archive.save
       ArchiveJob.perform_later(@archive)
@@ -81,5 +80,19 @@ class ArchivesController < ApplicationController
 
   def archive_params
     params.require(:archive).permit(:url, :note)
+  end
+
+  # The project that the form (or a link to it) names. An archive joins a project of an app through
+  # the app's client_id, the same as the archives the app makes. requested_by_sub shows that a person
+  # made it. An app that never sent a project is a 400: the form does not offer it.
+  def project_attributes(values)
+    id = values[:project].to_s.strip.first(Project::MAX_ID)
+    return {} if id.empty?
+
+    app = values[:app].presence
+    app = nil if app == Follow::STASH_OWNER
+    raise ActionController::BadRequest, "unknown app" if app && Project.apps.exclude?(app)
+
+    { client_id: app, reference: { "project" => id } }
   end
 end

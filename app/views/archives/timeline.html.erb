@@ -7,7 +7,13 @@
     <% end %>
   </p>
 
-  <%= page_header @url, lede: "Every archive of this URL, newest first." %>
+  <%= page_header @url, lede: "Every archive of this URL, newest first." do %>
+    <% @projects.each do |project| %>
+      <%= link_to project_path(app: project.app, project: project.id), class: "btn btn-secondary", title: "Project #{project.id} of #{project.app}" do %>
+        <%= icon(:folder) %>Project <%= project.id.truncate(24) %>
+      <% end %>
+    <% end %>
+  <% end %>
 
   <section class="card">
     <div class="card-header">
@@ -105,15 +111,7 @@
               <td><%= status_badge(archive.status) %></td>
 
               <td>
-                <% if archive.revision.present? %>
-                  <code class="code-chip"><%= archive.revision.first(12) %></code>
-
-                  <% if @github_repo && previous && previous.revision != archive.revision %>
-                    <%= external_link "changes", "https://github.com/#{@github_repo.join("/")}/compare/#{previous.revision}...#{archive.revision}" %>
-                  <% elsif previous && previous.revision == archive.revision %>
-                    <span class="text-xs text-ink-faint">same as before</span>
-                  <% end %>
-                <% end %>
+                <%= revision_change(archive, previous&.revision) %>
               </td>
 
               <td class="text-ink-soft"><%= archive.follow_id ? "follow" : "request" %></td>

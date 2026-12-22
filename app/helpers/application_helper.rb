@@ -21,4 +21,19 @@ module ApplicationHelper
 
     badge status.to_s, tone: STATUS_TONES.fetch(status.to_s, :neutral)
   end
+
+  # The commit an archive holds. When the archive of the same URL before it holds another commit, a
+  # GitHub repository also gets a link to the changes between the two.
+  def revision_change(archive, previous_revision)
+    return if archive.revision.blank?
+
+    repo = Capturers::Router.github_repo(archive.url)
+    change =
+      if previous_revision == archive.revision
+        tag.span("same as before", class: "text-xs text-ink-faint")
+      elsif previous_revision && repo
+        external_link("changes", "https://github.com/#{repo.join("/")}/compare/#{previous_revision}...#{archive.revision}")
+      end
+    safe_join([ tag.code(archive.revision.first(12), class: "code-chip"), change ].compact, " ")
+  end
 end

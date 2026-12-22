@@ -29,6 +29,10 @@ Rails.application.routes.draw do
   # The bookmarklet that opens the archive form: /archives/new?url=...
   get "help" => "help#show"
 
+  # Every archive and follow of one project of one app: /projects?app=<client_id>&project=<id>.
+  # The ids are the app's own, so the route holds no id of Stash.
+  get "projects" => "projects#show", as: :project
+
   # Follows that an archivist starts and stops on the timeline page (Follow).
   resources :follows, only: %i[create destroy]
 
