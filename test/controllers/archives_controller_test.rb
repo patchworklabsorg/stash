@@ -308,4 +308,63 @@ class ArchivesControllerTest < ActionDispatch::IntegrationTest
     assert_equal "/archives/#{archive.encoded_id}", archive_path(archive)
     assert_not_includes archive_path(archive), "arc_"
   end
+
+  # An archive of a repository with its refs.txt, as the git capture stores it.
+  def repository_archive(refs, at:, url: "https://github.com/someone/project", status: "done")
+    archive = create_archive(url: url, revision: "a" * 40, created_at: at)
+    capture = archive.captures.create!(method_name: "git", status: status, position: 0, finished_at: at)
+    text = "HEAD -> refs/heads/main\n" + refs.map { |name, sha| "#{sha * 40} refs/#{name}\n" }.join
+    artifact = capture.artifacts.build(role: "metadata", filename: "refs.txt", content_type: "text/plain",
+      byte_size: text.bytesize, sha256: Digest::SHA256.hexdigest(text))
+    artifact.file.attach(io: StringIO.new(text), filename: "refs.txt", content_type: "text/plain")
+    artifact.save!
+    archive
+  end
+
+  test "the timeline loads the branches and tags that moved since the archive before" do
+    first = repository_archive({ "heads/main" => "a", "heads/old" => "a" }, at: 3.days.ago)
+    same = repository_archive({ "heads/main" => "a", "heads/old" => "a" }, at: 2.days.ago)
+    failed = repository_archive({ "heads/main" => "c" }, at: 1.day.ago, status: "failed")
+    moved = repository_archive({ "heads/main" => "b", "heads/<i>x" => "b", "tags/v1" => "b", "heads/gh-pages" => "b" }, at: 1.hour.ago)
+    sign_in_as(:viewer)
+
+    get timeline_archives_path(url: moved.url)
+    assert_select "turbo-frame", count: 1
+    assert_select "turbo-frame[loading=lazy][src=?]", refs_archive_path(moved)
+
+    get refs_archive_path(moved)
+    assert_response :success
+    assert_select "turbo-frame#refs_#{moved.encoded_id} p", count: 4
+    text = css_select("turbo-frame p").map { |p| p.text.squish }
+    assert_equal [ "New branches: <i>x", "Branches moved: main", "Branches removed: old", "New tags: v1" ], text
+    assert_select "a[href=?]", "https://github.com/someone/project/compare/#{"a" * 40}...#{"b" * 40}", text: "main"
+
+    get refs_archive_path(same)
+    assert_select "turbo-frame", text: /No branch or tag that a follow watches moved/
+
+    [ first, failed ].each do |archive|
+      get refs_archive_path(archive)
+      assert_response :not_found
+    end
+  end
+
+  test "a long list of refs is cut, and a refs.txt that is too large is not read" do
+    repository_archive({ "heads/main" => "a" }, at: 2.days.ago)
+    moved = repository_archive((1..25).to_h { |i| [ "tags/v#{i}", "a" ] }, at: 1.day.ago)
+    sign_in_as(:viewer)
+
+    get refs_archive_path(moved)
+    assert_select "turbo-frame p", text: /and 5 more/
+
+    moved.artifacts.sole.update_columns(byte_size: ArchivesController::MAX_REFS_BYTES + 1)
+    get refs_archive_path(moved)
+    assert_select "turbo-frame", text: /Too many branches and tags/
+  end
+
+  test "signed out, the branches and tags go to sign-in" do
+    archive = repository_archive({ "heads/main" => "a" }, at: 1.day.ago)
+
+    get refs_archive_path(archive)
+    assert_redirected_to sign_in_path
+  end
 end

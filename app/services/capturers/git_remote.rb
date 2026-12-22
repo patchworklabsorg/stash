@@ -1,11 +1,11 @@
 module Capturers
   # The repository behind a URL, read over the network with `git ls-remote` and no clone: its
   # clone URL and its refs. Capturers::Git clones what #clone_url names, and
-  # Follows::Fingerprint reads #head_commit to see a push.
+  # Follows::Fingerprint reads #head_commit or #refs to see a push.
   #
   # Every call goes through Subprocess, so through the egress proxy of the thread: open one
   # (EgressProxy.open) around the calls. The whole object has `timeout` seconds, and one call
-  # has PROBE_TIMEOUT at most. The GitHub token is never used here.
+  # has PROBE_TIMEOUT at most. Only #refs sends the GitHub token, and only to github.com.
   #
   # A block, when given, runs the commands in place of Subprocess.run!, with the same arguments.
   # Capturers::Git passes its own run!, which writes to the capture's log.
@@ -82,11 +82,21 @@ module Capturers
       ls_remote("--symref", clone_url, "HEAD")[/^(\h{40,64})\tHEAD$/, 1]
     end
 
+    # The branches and tags (Refs) from one call, or nil when the answer passes
+    # Subprocess::OUTPUT_CAP (about 900 refs): a part of the refs must not look like all of them.
+    # A repository on github.com is read with pwlbot's token (GithubToken), so a private one works
+    # too. Raises Capturers::Error when the host gives no answer.
+    def refs
+      env = clone_url.start_with?(GithubToken::GIT_URL) ? GithubToken.git_env : {}
+      output = ls_remote(clone_url, "HEAD", "refs/heads/*", "refs/tags/*", env: env)
+      output.bytesize < Subprocess::OUTPUT_CAP ? Refs.parse(output) : nil
+    end
+
     # The output of `git ls-remote` with `args`, at most Subprocess::OUTPUT_CAP bytes. git's
     # warnings are in it too. Raises ToolFailed with git's own output, or Timeout.
-    def ls_remote(*args)
+    def ls_remote(*args, env: {})
       timeout = (@deadline - Time.current).to_i.clamp(1, PROBE_TIMEOUT)
-      @run.call("git", "ls-remote", *args, env: GIT_ENV, timeout: timeout).output.scrub
+      @run.call("git", "ls-remote", *args, env: GIT_ENV.merge(env), timeout: timeout).output.scrub
     end
 
     private

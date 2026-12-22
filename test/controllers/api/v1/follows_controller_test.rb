@@ -52,6 +52,19 @@ class Api::V1::FollowsControllerTest < ActionDispatch::IntegrationTest
     assert_response :unprocessable_content
   end
 
+  test "watch is default or all, and a renewal without it keeps it" do
+    assert_equal "default", api(:post, api_v1_follows_path, body: { url: URL })["watch"]
+    assert_equal "all", api(:post, api_v1_follows_path, body: { url: URL, watch: "all" })["watch"]
+    assert_equal "all", api(:post, api_v1_follows_path, body: { url: URL })["watch"]
+
+    [ "tags", "", [ "all" ], false ].each do |watch|
+      body = api(:post, api_v1_follows_path, body: { url: URL, watch: watch })
+      assert_response :unprocessable_content
+      assert_equal [ "Watch is not included in the list" ], body["details"]
+    end
+    assert_equal "all", Follow.sole.watch
+  end
+
   test "one follow, and the follows of a URL" do
     follow, = Follow.start!(url: URL, owner: "krater")
 

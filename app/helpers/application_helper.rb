@@ -67,4 +67,29 @@ module ApplicationHelper
         text_field_tag(name, value, id: id, type: type, class: "field", autocomplete: "off", **options)
     end
   end
+
+  # The timeline's frame for the branches and tags that moved (archives/refs). Not dom_id: that
+  # shows the primary key.
+  def refs_frame_id(archive)
+    "refs_#{archive.encoded_id}"
+  end
+
+  # The most names the timeline shows for one kind of change.
+  MAX_REF_NAMES = 20
+  REF_CHANGE_LABELS = {
+    branches_added: "New branches", branches_moved: "Branches moved", branches_removed: "Branches removed",
+    tags_added: "New tags", tags_moved: "Tags moved", tags_removed: "Tags removed"
+  }.freeze
+
+  # The ref names of one kind of change (Capturers::Refs::Changes). A moved branch links to the
+  # commits between its two heads, on a host that GitRemote knows.
+  def ref_names(archive, kind, refs)
+    names = refs.first(MAX_REF_NAMES).map do |name, value|
+      url = Capturers::GitRemote.compare_url(archive.url, *value) if kind == :branches_moved
+      chip = tag.code(name, class: "code-chip break-all")
+      url ? external_link(chip, url) : chip
+    end
+    names << "and #{refs.size - MAX_REF_NAMES} more" if refs.size > MAX_REF_NAMES
+    safe_join(names, " ")
+  end
 end

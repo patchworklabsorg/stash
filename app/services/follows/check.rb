@@ -85,7 +85,10 @@ module Follows
     end
 
     # What the source looked like at the last archive: the commit it holds, or what the follow saw.
+    # The commit does not say where the other branches and the tags were.
     def known_fingerprint(last)
+      return follow.fingerprint if follow.watch_all?
+
       Fingerprint.of_revision(last.revision) || follow.fingerprint
     end
 
@@ -101,6 +104,8 @@ module Follows
         # as the one the submission made.
         reference: follow.reference.except("submission"), follow: follow,
         note: "Follow #{follow.public_id}")
+      # A host that gave no answer once must not make the same refs look new at the next look.
+      fingerprint ||= follow.fingerprint if follow.watch_all?
       follow.update!(last_archive: archive, fingerprint: fingerprint, archives_count: follow.archives_count + 1)
       ArchiveJob.perform_later(archive)
       Events.follow_archived(follow, archive)

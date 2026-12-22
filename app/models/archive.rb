@@ -52,6 +52,8 @@ class Archive < CentralRecord
 
   scope :recent, -> { order(created_at: :desc) }
   scope :for_url, ->(url) { where(normalized_url: UrlNormalizer.call(url)) }
+  # The archives that hold a repository, with the list of its refs (Capturers::Git).
+  scope :with_repository, -> { where(id: Capture.where(method_name: "git", status: "done").select(:archive_id)) }
   # Archives whose URL, host, note or any reference value (project, member, submission ...) has the term.
   # Reference keys are not searched. A blank term matches all.
   scope :matching, lambda { |term|
@@ -119,6 +121,12 @@ class Archive < CentralRecord
 
   def finished?
     %w[done partial failed].include?(status)
+  end
+
+  # The refs.txt of these archives, by archive id. The newest one when an archive has more.
+  def self.refs_files(ids)
+    Artifact.joins(:capture).where(filename: "refs.txt", captures: { method_name: "git", status: "done", archive_id: ids })
+      .order("captures.finished_at").select("artifacts.*, captures.archive_id").index_by(&:archive_id)
   end
 
   # What stopped the archive, when something did: the failed capture whose error code matters

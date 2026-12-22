@@ -7,7 +7,8 @@ class FollowsController < ApplicationController
     ends_at = ends_on
     return redirect_to timeline_archives_path(url: url), alert: "Pick the day the follow ends." unless ends_at
 
-    follow, = Follow.start!(url: url, owner: Follow::STASH_OWNER, ends_at: ends_at, requested_by_sub: current_user.sub)
+    follow, = Follow.start!(url: url, owner: Follow::STASH_OWNER, ends_at: ends_at,
+      watch: params[:watch], requested_by_sub: current_user.sub)
     if follow.active?
       redirect_to timeline_archives_path(url: url), notice: "Following #{url}."
     else

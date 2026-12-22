@@ -20,12 +20,18 @@ class Follow < CentralRecord
   STASH_OWNER = "stash".freeze
   STOP_REASONS = %w[requested ended archive_limit].freeze
 
+  # What makes a new archive of a git repository. It changes nothing for any other source.
+  #   default  a new head commit on the default branch
+  #   all      any branch or tag that is added, moved or removed (Capturers::Refs)
+  WATCHES = %w[default all].freeze
+
   has_many :archives, -> { order(:created_at) }, dependent: :nullify, inverse_of: :follow
   belongs_to :last_archive, class_name: "Archive", optional: true
 
   validates :url, presence: true, length: { maximum: 2048 }
   validates :normalized_url, :host, :owner, :ends_at, :next_check_at, presence: true
   validates :stop_reason, inclusion: { in: STOP_REASONS }, allow_nil: true
+  validates :watch, inclusion: { in: WATCHES }
   validate :url_is_http
   validate :ends_at_in_range, if: -> { check_ends_at || will_save_change_to_ends_at? }
   validate :url_is_public, if: :will_save_change_to_url?
@@ -58,9 +64,10 @@ class Follow < CentralRecord
 
   # Starts a follow, or renews the one the owner already has for the URL and project. A renewal
   # moves the end time and starts a stopped or ended follow again, except one that stopped at
-  # FOLLOW_MAX_ARCHIVES: that stays stopped. Returns [follow, created?]. Raises
-  # ActiveRecord::RecordInvalid for a bad URL or end time.
-  def self.start!(url:, owner:, reference: {}, ends_at: nil, requested_by_sub: nil, now: Time.current)
+  # FOLLOW_MAX_ARCHIVES: that stays stopped. A renewal without `watch` keeps the one it has.
+  # Returns [follow, created?]. Raises ActiveRecord::RecordInvalid for a bad URL, end time or
+  # `watch`.
+  def self.start!(url:, owner:, reference: {}, ends_at: nil, watch: nil, requested_by_sub: nil, now: Time.current)
     reference = reference.is_a?(Hash) ? reference : {}
     ends_at ||= now + default_length
     transaction do
@@ -70,6 +77,7 @@ class Follow < CentralRecord
       # A renewal works on the locked row, so a FollowsJob that stops the follow at the same time
       # cannot leave it stopped behind an answer that says active.
       follow.lock! unless created
+      follow.watch = watch unless watch.nil?
       renew(follow, created: created, url: url, reference: reference, ends_at: ends_at,
         requested_by_sub: requested_by_sub, now: now)
       [ follow, created ]
@@ -117,6 +125,10 @@ class Follow < CentralRecord
 
   def active?
     stopped_at.nil?
+  end
+
+  def watch_all?
+    watch == "all"
   end
 
   # A GitHub repository: owner and repo, or nil. Its change check reads the GitHub API,

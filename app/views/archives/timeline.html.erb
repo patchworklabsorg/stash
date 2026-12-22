@@ -48,6 +48,10 @@
 
           <span class="text-ink-soft"><%= pluralize(follow.archives_count, "archive") %></span>
 
+          <% if follow.watch_all? %>
+            <span class="text-ink-soft">watches every branch and tag</span>
+          <% end %>
+
           <% if policy(follow).destroy? %>
             <%= form_with url: follow_path(follow), method: :delete, class: "inline-flex items-center gap-2" do |form| %>
               <% if policy(follow).needs_reason? %>
@@ -68,6 +72,13 @@
             <%= form.label :ends_on, "Follow until", class: "field-label" %>
             <%= form.date_field :ends_on, value: (Date.current + Follow.default_length).iso8601, min: Date.tomorrow.iso8601, max: (Date.current + Follow.max_length - 1.day).iso8601, required: true, class: "field" %>
           </div>
+
+          <% if Capturers::Router.kind_for(@url) == "repo" %>
+            <div class="field-group">
+              <%= form.label :watch, "Archive again when", class: "field-label" %>
+              <%= form.select :watch, [ [ "the default branch changes", "default" ], [ "any branch or tag changes", "all" ] ], {}, class: "field" %>
+            </div>
+          <% end %>
 
           <%= form.button type: :submit, class: "btn btn-primary" do %>
             <%= icon(:refresh_cw) %>Follow
@@ -134,6 +145,15 @@
                     <code class="code-chip"><%= previous.default_branch %></code> to
                     <code class="code-chip"><%= archive.default_branch %></code>
                   </p>
+                <% end %>
+
+                <% refs = @refs_files[archive.id] %>
+                <% previous_refs = refs && @archives[(index + 1)..].filter_map { |a| @refs_files[a.id] }.first %>
+
+                <% if previous_refs && previous_refs.sha256 != refs.sha256 %>
+                  <%= turbo_frame_tag refs_frame_id(archive), src: refs_archive_path(archive), loading: :lazy do %>
+                    <%= link_to "Branches and tags", refs_archive_path(archive), class: "link text-xs" %>
+                  <% end %>
                 <% end %>
               </td>
 

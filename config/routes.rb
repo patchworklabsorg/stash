@@ -22,6 +22,8 @@ Rails.application.routes.draw do
   # Archives by public id (arc_...). Archive#to_param gives the public id.
   resources :archives, only: %i[index show new create destroy] do
     post :rerun, on: :member
+    # The branches and tags that moved since the archive of the URL before it. The timeline loads it.
+    get :refs, on: :member
     # Every archive of one URL in time order, with its follows: /archives/timeline?url=...
     get :timeline, on: :collection
   end

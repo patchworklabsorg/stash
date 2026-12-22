@@ -67,6 +67,22 @@ class FollowsControllerTest < ActionDispatch::IntegrationTest
     assert_not_includes response.body, "default branch changed"
   end
 
+  test "an archivist picks what a follow of a repository watches; a page has no choice" do
+    create_archive(url: URL)
+    create_archive(url: "https://example.org/project")
+    sign_in_as(:archivist)
+
+    get timeline_archives_path(url: "https://example.org/project")
+    assert_select "select[name=watch]", count: 0
+    get timeline_archives_path(url: URL)
+    assert_select "select[name=watch] option", count: 2
+
+    post follows_path, params: { url: URL, ends_on: 30.days.from_now.to_date.iso8601, watch: "all" }
+    assert_equal "all", Follow.sole.watch
+    follow_redirect!
+    assert_includes response.body, "watches every branch and tag"
+  end
+
   test "a URL with no archive has no timeline" do
     sign_in_as(:viewer)
 

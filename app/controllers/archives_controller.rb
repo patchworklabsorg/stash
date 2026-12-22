@@ -1,7 +1,10 @@
 # The archive list, one archive's page, the "archive a URL" form (archivist), "run again"
 # (archivist) and delete (admin, with a reason). ArchivePolicy holds the rules.
 class ArchivesController < ApplicationController
-  before_action :set_archive, only: %i[show rerun destroy]
+  # The largest refs.txt that the timeline reads.
+  MAX_REFS_BYTES = 2.megabytes
+
+  before_action :set_archive, only: %i[show refs rerun destroy]
 
   def index
     @filter = ArchiveFilter.new(params)
@@ -26,6 +29,24 @@ class ArchivesController < ApplicationController
     raise ActiveRecord::RecordNotFound if @archives.empty? && @follows.empty?
 
     @projects = (@archives + @follows).filter_map { |record| Project.of(record) }.uniq
+    @refs_files = Archive.refs_files(@archives.map(&:id))
+  end
+
+  # The branches and tags that moved between the archive of the same URL before this one and this
+  # one. Each row of the timeline loads it in a frame when it comes into view, because it reads two
+  # files from the storage.
+  def refs
+    authorize @archive, :show?
+    earlier = policy_scope(Archive).for_url(@archive.url).where(created_at: ...@archive.created_at)
+    after = Archive.refs_files(@archive.id)[@archive.id]
+    before_id = earlier.with_repository.recent.pick(:id)
+    raise ActiveRecord::RecordNotFound unless after && before_id
+
+    files = [ Archive.refs_files(before_id)[before_id], after ]
+    return if files.any? { |file| file.byte_size > MAX_REFS_BYTES }
+
+    before, now = files.map { |file| Capturers::Refs.parse(file.file.download.force_encoding(Encoding::UTF_8).scrub) }
+    @changes = now.changes_since(before)
   end
 
   # A link can fill the form (?url=...&note=...&app=...&project=...), such as the bookmarklet on the
