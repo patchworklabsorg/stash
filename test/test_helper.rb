@@ -42,9 +42,11 @@ module ActiveSupport
     end
 
     # Replaces a module or class method for the block. `value` is returned, or called when it is a proc.
+    # A block reaches the stand-in too, because Subprocess.run gives its block every line of the
+    # output and GitRemote#refs reads the refs from it.
     def stub_method(target, name, value)
       original = target.method(name)
-      target.define_singleton_method(name) { |*args| value.respond_to?(:call) ? value.call(*args) : value }
+      target.define_singleton_method(name) { |*args, &block| value.respond_to?(:call) ? value.call(*args, &block) : value }
       yield
     ensure
       target.define_singleton_method(name, original)

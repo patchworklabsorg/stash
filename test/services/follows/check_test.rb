@@ -252,9 +252,15 @@ class Follows::CheckTest < ActiveSupport::TestCase
 
   test "with watch all, a new tag gets a new archive, and the same refs get none" do
     follow = follow_for("https://gitlab.com/group/project", watch: "all")
+    # Subprocess.run gives its block every line, and GitRemote#refs reads the refs from there, so
+    # the stand-in must do the same.
     answer = lambda do |*tags|
       lines = [ "#{OLD}\tHEAD", "#{OLD}\trefs/heads/main", *tags.map { |tag| "#{OLD}\trefs/tags/#{tag}" } ]
-      Capturers::Subprocess::Result.new(status: Struct.new(:success?).new(true), output: lines.join("\n") + "\n")
+      output = lines.join("\n") + "\n"
+      lambda do |*_args, &on_line|
+        output.each_line { |line| on_line&.call(line) }
+        Capturers::Subprocess::Result.new(status: Struct.new(:success?).new(true), output: output)
+      end
     end
     now = Time.current
     look = lambda do |at, *tags|
