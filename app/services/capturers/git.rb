@@ -36,6 +36,10 @@ module Capturers
     WORKDIR_FACTOR = 4
     # Seconds a step needs at least. With less time left, an optional step is skipped.
     MIN_STEP_SECONDS = 10
+    # The name a file of a submodule holds in source.zip while merge_zip copies its bytes. It has
+    # no slash, and git archive puts every file of the repository under the zip's root, so it can
+    # never be the name of a file that the repository holds.
+    MERGE_PLACEHOLDER = ".stash-merge-part"
     # Seconds the history check may take at most.
     HISTORY_SECONDS = 60
     # A pointer file, as the LFS spec writes it: the version line first, then the keys in order,
@@ -439,25 +443,46 @@ module Capturers
 
     # Copies the files of a submodule's zip into source.zip, with their file modes. A symbolic
     # link becomes a small file that holds its target. rubyzip writes each file inflated to a
-    # temporary file first, so all of them together may take the disk that is left and no more,
-    # counted as they are read: the sizes in the zip headers do not bound it. Past that, source.zip
-    # stays as it was. (Zip::File.open with a block would commit the half of it that was copied.)
+    # temporary file first, so `left` counts the inflated bytes as they are read and stops at the
+    # disk that is left: the sizes in the zip headers do not bound it. Past that, source.zip stays
+    # as it was. (Zip::File.open with a block would commit the half of it that was copied.) The
+    # temporary files go to Dir.tmpdir, not to the work directory, so `left` is a budget for the
+    # work directory's file system and not a measure of it.
+    #
+    # rubyzip names that temporary file after the base name of the zip entry, and the repository
+    # names the entry. A base name past the file system's limit raised Errno::ENAMETOOLONG and
+    # failed the whole capture, so the bytes go under MERGE_PLACEHOLDER and the entry takes its
+    # full name after (#100). git archive writes every entry under the zip's root, so a name with
+    # no slash in it never collides with a file of the repository.
     def merge_zip(zip_name)
       budget = left = disk_limit - Subprocess.dir_size(workdir)
       main = Zip::File.open(path("source.zip"))
       Zip::File.open(path(zip_name)) do |part|
         part.each do |entry|
-          next if entry.directory?
+          next if skip_entry?(entry)
 
-          main.get_output_stream(entry.name, permissions: entry.unix_perms) do |out|
+          main.get_output_stream(MERGE_PLACEHOLDER, permissions: entry.unix_perms) do |out|
             left -= entry.get_input_stream { |input| IO.copy_stream(input, out, [ left, 0 ].max + 1) }
           end
+          # find_entry answers an Array with Zip.allow_duplicate_entry_names, and an empty Array is
+          # truthy, so remove would raise Errno::ENOENT for a name that is not there.
+          main.remove(entry.name) if main.find_entry(entry.name).present?
+          main.rename(MERGE_PLACEHOLDER, entry.name)
           raise TooLarge, "its files inflate past the #{budget} bytes left" if left.negative?
         end
       end
       main.commit
     ensure
       main&.each(&:clean_up)
+    end
+
+    # Entries that do not go into source.zip. A name that ends in "/" is a directory to every
+    # reader of the zip, whatever the entry says it is, so a file under such a name would promise
+    # bytes that an extractor drops. git archive writes no such file entry; rubyzip makes one when
+    # it reads an entry back, because it turns "\\" in a name into "/" (Zip::Entry#name), so a
+    # repository with a file named "x\\" reaches here as "x/".
+    def skip_entry?(entry)
+      entry.directory? || entry.name.end_with?("/")
     end
 
     def zip_entry?(name)
