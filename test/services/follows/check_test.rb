@@ -250,16 +250,24 @@ class Follows::CheckTest < ActiveSupport::TestCase
     assert_equal "git:#{NEW}", follow.reload.fingerprint
   end
 
+  # The repository has 2,000 refs, far past Subprocess::OUTPUT_CAP, which holds about 900. This is
+  # the acceptance check of #102: a change to one tag of such a repository starts an archive.
   test "with watch all, a new tag gets a new archive, and the same refs get none" do
     follow = follow_for("https://gitlab.com/group/project", watch: "all")
+    padding = Array.new(2_000) { |i| "#{OLD}\trefs/heads/#{"b" * 50}-#{i}" }
     # Subprocess.run gives its block every line, and GitRemote#refs reads the refs from there, so
-    # the stand-in must do the same.
+    # the stand-in must do the same. Its result keeps the first OUTPUT_CAP bytes only, as the real
+    # one does, so this test fails if anything reads the refs from the result.
     answer = lambda do |*tags|
-      lines = [ "#{OLD}\tHEAD", "#{OLD}\trefs/heads/main", *tags.map { |tag| "#{OLD}\trefs/tags/#{tag}" } ]
+      lines = [ "#{OLD}\tHEAD", "#{OLD}\trefs/heads/main", *padding, *tags.map { |tag| "#{OLD}\trefs/tags/#{tag}" } ]
       output = lines.join("\n") + "\n"
       lambda do |*_args, &on_line|
-        output.each_line { |line| on_line&.call(line) }
-        Capturers::Subprocess::Result.new(status: Struct.new(:success?).new(true), output: output)
+        kept = +""
+        output.each_line do |line|
+          on_line&.call(line)
+          kept << line if kept.bytesize < Capturers::Subprocess::OUTPUT_CAP
+        end
+        Capturers::Subprocess::Result.new(status: Struct.new(:success?).new(true), output: kept)
       end
     end
     now = Time.current

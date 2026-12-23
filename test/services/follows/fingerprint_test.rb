@@ -147,6 +147,32 @@ class Follows::FingerprintTest < ActiveSupport::TestCase
                "a part of the refs must not look like all of them"
   end
 
+  # A branch name is bytes. One saved in latin-1 raised in the reader thread of Subprocess, which
+  # left git's pipe undrained: the call hung to its timeout and the follow got no archive at all,
+  # at every look (#102). The fake calls the block on this thread, so it shows the raise, not the
+  # hang.
+  test "watch all reads a repository whose ref name is not valid UTF-8" do
+    url = "https://gitlab.com/group/project"
+    answer = "#{SHA}\tHEAD\n#{SHA}\trefs/heads/caf\xE9\n#{SHA}\trefs/heads/main\n"
+
+    value = fingerprint(url, watch: "all") { [ 0, answer ] }
+
+    assert_match(/\Arefs:\h{64}\z/, value)
+    # The other branch is still in it, so one bad name costs no ref.
+    assert_not_equal value, fingerprint(url, watch: "all") { [ 0, answer.sub("#{SHA}\trefs/heads/main\n", "") ] }
+  end
+
+  test "watch all gives no fingerprint for a repository past the byte limit of its ref names" do
+    url = "https://gitlab.com/group/project"
+    name = "n" * 20_000
+    count = (Capturers::Refs::MAX_REF_BYTES / 20_000) + 2
+    answer = +"#{SHA}\tHEAD\n"
+    count.times { |i| answer << "#{SHA}\trefs/heads/#{name}-#{i}\n" }
+
+    assert_operator count, :<, Capturers::Refs::MAX_REFS, "the ref count alone would let this through"
+    assert_nil fingerprint(url, watch: "all") { [ 0, answer ] }
+  end
+
   test "watch all reads GitHub with the token, in the environment only, and sends it to no other host" do
     with_env("GITHUB_TOKEN" => "ghp_test") do
       assert fingerprint("https://github.com/someone/project/tree/main", watch: "all") { [ 0, "#{SHA}\tHEAD\n" ] }
