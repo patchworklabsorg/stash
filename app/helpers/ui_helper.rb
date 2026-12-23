@@ -73,6 +73,13 @@ module UiHelper
     end
   end
 
+  # True when a list has a page number past its last page. Kaminari's own out_of_range? is also
+  # true for the first page of a list with no rows at all on a `without_count` relation (the audit
+  # log), so the first page never counts as past the end.
+  def past_the_end?(records)
+    records.current_page > 1 && records.out_of_range?
+  end
+
   # The validation summary above a form. Renders nothing without errors.
   def form_errors(record)
     return if record.errors.empty?

@@ -8,7 +8,7 @@ class ArchivesController < ApplicationController
 
   def index
     @filter = ArchiveFilter.new(params)
-    @archives = @filter.apply(policy_scope(Archive)).recent.includes(:current_captures).page(params[:page])
+    @archives = @filter.apply(policy_scope(Archive)).recent.includes(:current_captures).page(page_number)
     @apps = policy_scope(Archive).where.not(client_id: nil).distinct.order(:client_id).pluck(:client_id)
     @followed = Follow.watching.where(normalized_url: @archives.map(&:normalized_url)).distinct.pluck(:normalized_url).to_set
   end
