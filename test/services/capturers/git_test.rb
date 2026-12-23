@@ -59,6 +59,11 @@ class Capturers::GitTest < ActiveSupport::TestCase
     end
   end
 
+  # One entry for the fake zip, with its file mode.
+  def zip_entry(file, name, mode = nil)
+    Zip::Entry.new(file, name).tap { |entry| entry.unix_perms = mode }
+  end
+
   # Overwrites the uncompressed size of an entry in its local header and in the central directory.
   def claim_size(file, name, size)
     data = File.binread(file)
@@ -129,12 +134,17 @@ class Capturers::GitTest < ActiveSupport::TestCase
         @attributes[gitdir] = File.read(File.join(@workdir, gitdir, "info/attributes"))
         root = prefix.delete_prefix("--prefix=")
         tree = gitdir == "repo.git" ? files : sub_files
+        # A lambda gives each submodule clone its own tree, so a test can tell them apart.
+        tree = tree.call(gitdir) if tree.respond_to?(:call)
         target = File.expand_path(output_option.delete_prefix("--output="), File.join(@workdir, gitdir))
-        Zip::File.open(target, create: true) do |zip|
-          zip.mkdir(root.chomp("/"))
+        # Zip::OutputStream, not Zip::File#get_output_stream: rubyzip names a temporary file after
+        # the base name of the entry, so a name past the file system's limit cannot be written
+        # that way at all. The real git archive has no such limit (#100).
+        Zip::OutputStream.open(target) do |zip|
+          zip.put_next_entry(zip_entry(target, root, 0o755))
           tree.each do |name, content|
-            mode = (gitdir == "repo.git" ? modes : sub_modes)[name]
-            zip.get_output_stream("#{root}#{name}", permissions: mode) { |file| file.write(content) }
+            zip.put_next_entry(zip_entry(target, "#{root}#{name}", (gitdir == "repo.git" ? modes : sub_modes)[name]))
+            zip.write(content)
           end
         end
         claimed_sizes.each { |name, size| claim_size(target, "#{root}#{name}", size) if tree.key?(name) }
@@ -280,6 +290,61 @@ class Capturers::GitTest < ActiveSupport::TestCase
     assert_includes file_list, "submodule vendor/lib #{SUB_COMMIT} ../lib.git: included"
     assert_equal Capturers::Git::NEUTRAL_ATTRIBUTES, @attributes["submodule-0.git"]
     assert_not File.exist?(File.join(@workdir, "submodule-0.git")), "the submodule clone is removed"
+  end
+
+  test "a submodule file with a name longer than the file system takes is in the zip in full" do
+    long = "l" * 300
+    outputs = run_git(files: { ".gitmodules" => "[submodule]\n" }, gitmodules: GITMODULES,
+                      sub_files: { "lib.c" => "int x;\n", long => "long\n" }, sub_modes: { long => 0o644 })
+
+    assert_equal "long\n", zip_files["#{ROOT}/vendor/lib/#{long}"], "the zip holds the file under its full name"
+    assert_equal "int x;\n", zip_files["#{ROOT}/vendor/lib/lib.c"], "the other files of the submodule are still there"
+    assert_includes file_list, "submodule vendor/lib #{SUB_COMMIT} ../lib.git: included"
+    assert_not_includes zip_files.keys, Capturers::Git::MERGE_PLACEHOLDER, "no placeholder is left in the zip"
+    assert_equal %w[original metadata rendition metadata], outputs.map(&:role), "the capture keeps the zip"
+  end
+
+  # rubyzip turns a "\\" in an entry name into "/" when it reads the entry, so a submodule file
+  # named "x\\" comes back as "x/". Every reader of a zip takes a name that ends in "/" for a
+  # directory, so such an entry must not go in as a file: it would promise bytes that an extractor
+  # drops. Before #100 it raised ArgumentError and failed the whole capture.
+  test "a submodule file whose name reads back as a directory stays out, and the capture succeeds" do
+    outputs = run_git(files: { ".gitmodules" => "x" }, gitmodules: GITMODULES,
+                      sub_files: { "lib.c" => "int x;\n", "trap\\" => "dropped\n" })
+
+    assert_equal "int x;\n", zip_files["#{ROOT}/vendor/lib/lib.c"]
+    assert_not_includes zip_files.keys, "#{ROOT}/vendor/lib/trap/"
+    assert_not_includes zip_files.keys, "#{ROOT}/vendor/lib/trap"
+    assert_not_includes file_list, "trap", "a name a reader cannot deliver is in no file list"
+    assert_includes file_list, "submodule vendor/lib #{SUB_COMMIT} ../lib.git: included"
+    assert_equal %w[original metadata rendition metadata], outputs.map(&:role)
+  end
+
+  # merge_zip may use a placeholder name with no slash in it only because every entry of the zip is
+  # under the zip's root. Lose the prefix in archive_tree and the placeholder could be a file of
+  # the repository, so this holds the invariant that the placeholder rests on.
+  test "every entry of the zip is under the zip's root, in the repository and in a submodule" do
+    placeholder = Capturers::Git::MERGE_PLACEHOLDER
+    run_git(files: { ".gitmodules" => "x", placeholder => "mine\n" }, gitmodules: GITMODULES,
+            sub_files: { placeholder => "theirs\n", "lib.c" => "int x;\n" })
+
+    assert_operator zip_files.size, :>=, 4
+    zip_files.each_key { |name| assert name.start_with?("#{ROOT}/"), "#{name} is not under #{ROOT}/" }
+    # So a file named like the placeholder, on either side, keeps its own bytes.
+    assert_equal "mine\n", zip_files["#{ROOT}/#{placeholder}"], "the repository's own file"
+    assert_equal "theirs\n", zip_files["#{ROOT}/vendor/lib/#{placeholder}"], "the submodule's file"
+    assert_includes file_list, "submodule vendor/lib #{SUB_COMMIT} ../lib.git: included"
+  end
+
+  test "two submodule sections on one path merge, and the last write wins" do
+    modules = "submodule.a.path vendor/lib\nsubmodule.a.url ../lib.git\n" \
+              "submodule.b.path vendor/lib\nsubmodule.b.url ../lib.git\n"
+    # Each clone writes its own bytes, so the assert below says which write the zip kept.
+    trees = ->(gitdir) { { "lib.c" => "from #{gitdir}\n" } }
+    run_git(files: { ".gitmodules" => "x" }, gitmodules: modules, sub_files: trees)
+
+    assert_equal "from submodule-1.git\n", zip_files["#{ROOT}/vendor/lib/lib.c"], "the second section wins"
+    assert_equal 2, file_list.lines.count { |line| line.include?("../lib.git: included") }
   end
 
   test "a host that does not serve a commit by its id gets a fetch of its branches" do
