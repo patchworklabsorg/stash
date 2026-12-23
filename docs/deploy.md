@@ -74,10 +74,11 @@ EVENTS_KRATER_SECRET=YOUR_SIGNING_SECRET_HERE
 ## What the infra module must provide
 
 1. **The database role and schema.** A login role `stash` in `patchwork-central`, and a schema `stash` that the role owns (hosts/central-db-schema.nix).
-2. **The files.** Either a host directory for the `disk` service, bind-mounted into both containers at the same path and owned by uid 1000 (the `rails` user in the image), with a backup; or an S3-compatible bucket and a key pair with read and write on it. The first deploy (hank, `modules/stash` in infra) uses the directory.
-3. **The Weave app.** An OAuth application in Weave with the redirect URI, the scopes `openid profile email roles` for sign-in, and `introspect` so that Stash can check patch apps' tokens. App roles `viewer`, `archivist`, `admin`.
-4. **A Traefik router on alastor** for the hostname, to the host's nginx on the tailnet, as for Quilt and Krater.
-5. **The env file** as an agenix secret, with the variables above.
+2. **The pg_trgm extension**, in the `stash` schema of `patchwork-central`: `CREATE EXTENSION IF NOT EXISTS pg_trgm SCHEMA stash;`. The database's admin role is `NOLOGIN`, so this runs as `postgres` over the local socket on the database host: `sudo -u postgres psql -p <port> -d patchwork_central -c 'CREATE EXTENSION IF NOT EXISTS pg_trgm SCHEMA stash;'`. Better, declare it in the central-db module so nobody runs it by hand. The role `stash` has `CONNECT` on the database and nothing else, so it cannot add an extension itself. The schema matters: an extension lives in one schema, and `gin_trgm_ops` has to be on the role's `search_path`, which holds `stash` alone. When pg_trgm is already in `public`, move it with `ALTER EXTENSION pg_trgm SET SCHEMA stash` after checking that no other app uses it there. The archive search indexes need it, and the migration that adds them stops with a message when it is not usable. Deploy the database host before the app.
+3. **The files.** Either a host directory for the `disk` service, bind-mounted into both containers at the same path and owned by uid 1000 (the `rails` user in the image), with a backup; or an S3-compatible bucket and a key pair with read and write on it. The first deploy (hank, `modules/stash` in infra) uses the directory.
+4. **The Weave app.** An OAuth application in Weave with the redirect URI, the scopes `openid profile email roles` for sign-in, and `introspect` so that Stash can check patch apps' tokens. App roles `viewer`, `archivist`, `admin`.
+5. **A Traefik router on alastor** for the hostname, to the host's nginx on the tailnet, as for Quilt and Krater.
+6. **The env file** as an agenix secret, with the variables above.
 
 ## Patch apps
 

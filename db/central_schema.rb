@@ -10,11 +10,12 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_22_135445) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_23_170000) do
   create_schema "stash"
 
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
+  enable_extension "pg_trgm"
   enable_extension "pgcrypto"
 
   create_table "active_storage_attachments", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
@@ -69,14 +70,18 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_22_135445) do
     t.datetime "source_state_since"
     t.string "source_pending_state"
     t.datetime "source_next_check_at"
+    t.index "((reference)::text) gin_trgm_ops", name: "index_archives_on_reference_trgm", using: :gin
     t.index "client_id, ((reference ->> 'project'::text))", name: "index_archives_on_project", where: "(char_length((reference ->> 'project'::text)) <= 200)"
     t.index ["client_id", "submission_ref", "normalized_url"], name: "index_archives_idempotency", unique: true, where: "((client_id IS NOT NULL) AND (submission_ref IS NOT NULL))"
     t.index ["created_at"], name: "index_archives_on_created_at"
     t.index ["follow_id"], name: "index_archives_on_follow_id"
+    t.index ["host"], name: "index_archives_on_host_trgm", opclass: :gin_trgm_ops, using: :gin
     t.index ["normalized_url"], name: "index_archives_on_normalized_url"
+    t.index ["note"], name: "index_archives_on_note_trgm", opclass: :gin_trgm_ops, using: :gin
     t.index ["requested_by_sub"], name: "index_archives_on_requested_by_sub"
     t.index ["source_next_check_at"], name: "index_archives_on_source_next_check_at"
     t.index ["status"], name: "index_archives_on_status"
+    t.index ["url"], name: "index_archives_on_url_trgm", opclass: :gin_trgm_ops, using: :gin
   end
 
   create_table "artifacts", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|

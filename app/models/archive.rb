@@ -70,23 +70,56 @@ class Archive < CentralRecord
   scope :for_url, ->(url) { where(normalized_url: UrlNormalizer.call(url)) }
   # The archives that hold a repository, with the list of its refs (Capturers::Git).
   scope :with_repository, -> { where(id: Capture.where(method_name: "git", status: "done").select(:archive_id)) }
+  # The exact test for "a reference value has the term". jsonb_each_text is a set-returning
+  # function, so no index answers it; REFERENCE_NARROWS_TO narrows the rows first.
+  REFERENCE_HAS_TERM = <<~SQL.squish.freeze
+    EXISTS (
+      SELECT 1 FROM jsonb_each_text(
+        CASE WHEN jsonb_typeof(archives.reference) = 'object' THEN archives.reference ELSE '{}'::jsonb END
+      ) AS ref(key, value)
+      WHERE ref.value ILIKE :p
+    )
+  SQL
+  # The whole JSON text of the reference, which has its own trigram index. It narrows the rows
+  # before the exact test, which still decides: a row it lets through can still be rejected (a
+  # piece that sits across two values, or in a key), and it drops no row the exact test would keep.
+  REFERENCE_NARROWS_TO = "archives.reference::text ILIKE :piece".freeze
+  # jsonb writes these escaped in its text form ("a\"b" for a"b, "a\\\\b" for a\\b), so the JSON
+  # text does not hold them as they were typed.
+  ESCAPED_IN_JSON_TEXT = /["\\\u0000-\u001F]/
+  # Below three characters there is no whole trigram to look up, so an index does not help.
+  MIN_TRIGRAM = 3
+
   # Archives whose URL, host, note or any reference value (project, member, submission ...) has the term.
   # Reference keys are not searched. A blank term matches all.
+  #
+  # Each field has a trigram index (pg_trgm), so Postgres answers the ILIKE from an index instead
+  # of reading every row. For a term with many matches it still walks created_at and stops at the
+  # first page, which is faster; the planner chooses.
   scope :matching, lambda { |term|
     term = term.to_s.strip.first(200)
     next all if term.empty?
 
-    pattern = "%#{sanitize_sql_like(term)}%"
-    where(<<~SQL.squish, p: pattern)
-      archives.url ILIKE :p OR archives.host ILIKE :p OR archives.note ILIKE :p
-      OR EXISTS (
-        SELECT 1 FROM jsonb_each_text(
-          CASE WHEN jsonb_typeof(archives.reference) = 'object' THEN archives.reference ELSE '{}'::jsonb END
-        ) AS ref(key, value)
-        WHERE ref.value ILIKE :p
-      )
-    SQL
+    piece = reference_piece(term)
+    reference = piece ? "#{REFERENCE_NARROWS_TO} AND #{REFERENCE_HAS_TERM}" : REFERENCE_HAS_TERM
+    binds = { p: "%#{sanitize_sql_like(term)}%" }
+    binds[:piece] = "%#{sanitize_sql_like(piece)}%" if piece
+    where("archives.url ILIKE :p OR archives.host ILIKE :p OR archives.note ILIKE :p OR (#{reference})", **binds)
   }
+
+  # The longest piece of the term that jsonb writes as it is: the term without its escaped
+  # characters. A reference value that holds the term holds this piece too, and so does the JSON
+  # text of the reference, so REFERENCE_NARROWS_TO with this piece drops no matching row. nil when
+  # no piece is long enough for a trigram, and the exact test then runs alone: such a term reads
+  # every row, so a search of one or two characters that matches nothing stays slow.
+  #
+  # This holds for a libc collation, which the central database uses. Under an ICU collation a
+  # character next to an escape can lowercase differently inside the JSON text than in the piece
+  # (a Greek sigma at the end of a word), and the narrowing would then drop a matching row.
+  def self.reference_piece(term)
+    piece = term.split(ESCAPED_IN_JSON_TEXT).max_by(&:length).to_s
+    piece.length >= MIN_TRIGRAM ? piece : nil
+  end
 
   # Archives whose #problem has the code. The same choice as #problem, in SQL: of the current
   # captures, the first failed one in the order of Capturers::CODES. A failure without a code is
