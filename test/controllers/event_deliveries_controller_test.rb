@@ -37,4 +37,24 @@ class EventDeliveriesControllerTest < ActionDispatch::IntegrationTest
       assert_not_includes response.body, event_deliveries_path
     end
   end
+
+  test "a page past the end says so, and offers the first page" do
+    create_delivery
+    sign_in_as(:admin)
+
+    get event_deliveries_path(page: 3)
+
+    assert_response :success
+    assert_includes response.body, "Nothing on this page"
+    assert_not_includes response.body, "No events yet"
+  end
+
+  test "a page number too large for the database does not answer 500" do
+    create_delivery
+    sign_in_as(:admin)
+
+    get event_deliveries_path(page: "99999999999999999999")
+
+    assert_response :success
+  end
 end

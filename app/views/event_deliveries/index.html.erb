@@ -20,7 +20,9 @@
     </div>
   <% end %>
 
-  <% if @deliveries.empty? %>
+  <% if past_the_end?(@deliveries) %>
+    <%= render "shared/past_the_end" %>
+  <% elsif @deliveries.empty? %>
     <div class="card">
       <%= empty_state "No events yet", body: "Stash sends events to the patch apps that have an endpoint in its environment.", icon: :webhook %>
     </div>

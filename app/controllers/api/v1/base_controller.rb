@@ -12,6 +12,8 @@ module Api
     # Never log the token. The Authorization header is filtered (filter_parameter_logging.rb)
     # and Logstop scrubs bearer tokens.
     class BaseController < ActionController::API
+      include Paged
+
       SCOPE = "stash".freeze
 
       before_action :authenticate_client!

@@ -126,6 +126,27 @@ class ArchivesControllerTest < ActionDispatch::IntegrationTest
     assert_select "a[href='/archives?kind=repo&page=2']"
   end
 
+  test "a page number too large for the database does not answer 500" do
+    create_archive
+    sign_in_as(:viewer)
+
+    get archives_path(page: "99999999999999999999")
+
+    assert_response :success
+  end
+
+  test "a page past the end says so, and offers the first page, with the filter kept" do
+    create_archive(url: "https://github.com/a/r")
+    sign_in_as(:viewer)
+
+    get archives_path(kind: "repo", page: 5)
+
+    assert_response :success
+    assert_not_includes response.body, "Nothing is archived yet"
+    assert_includes response.body, "Nothing on this page"
+    assert_select "a[href='?kind=repo']", text: "First page"
+  end
+
   test "a filter value that is not valid shows an error and no archive" do
     archive = create_archive
     sign_in_as(:viewer)

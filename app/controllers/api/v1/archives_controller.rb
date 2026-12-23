@@ -88,11 +88,6 @@ module Api
 
       private
 
-      # Kept below the largest offset that Postgres takes.
-      def page_number
-        params[:page].to_s.to_i.clamp(1, 1_000_000)
-      end
-
       # `follow` is in the answer only when the request asked for one.
       def render_archive(archive, follow, status:)
         body = ArchiveSerializer.new(archive).as_json

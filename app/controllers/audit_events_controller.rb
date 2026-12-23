@@ -9,7 +9,7 @@ class AuditEventsController < ApplicationController
     events = events.where(action: @event) if @event
     events = events.where(actor_sub: @actor) if @actor
     # Without a count, which would read every row for each page.
-    @events = events.page(params[:page]).without_count
+    @events = events.page(page_number).without_count
   end
 
   private
