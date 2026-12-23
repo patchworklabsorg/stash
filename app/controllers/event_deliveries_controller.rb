@@ -2,7 +2,7 @@
 class EventDeliveriesController < ApplicationController
   def index
     authorize EventDelivery
-    @deliveries = policy_scope(EventDelivery).recent.page(params[:page])
+    @deliveries = policy_scope(EventDelivery).recent.page(page_number)
     @problems = Events::Endpoints.problems
   end
 end

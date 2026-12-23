@@ -5,7 +5,7 @@ class ProjectsController < ApplicationController
     authorize Archive, :index?
     @project = Project.new(app: params[:app].to_s, id: params[:project].to_s)
     archives = policy_scope(@project.archives)
-    @archives = archives.order(created_at: :desc, id: :desc).page(params[:page]).per(50)
+    @archives = archives.order(created_at: :desc, id: :desc).page(page_number).per(50)
     @follows = @project.follows.index_by(&:normalized_url)
     @newest = archives.select("DISTINCT ON (archives.normalized_url) archives.*")
       .order(:normalized_url, created_at: :desc, id: :desc).index_by(&:normalized_url)

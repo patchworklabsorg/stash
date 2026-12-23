@@ -22,7 +22,9 @@
     <% end %>
   <% end %>
 
-  <% if @events.empty? %>
+  <% if past_the_end?(@events) %>
+    <%= render "shared/past_the_end" %>
+  <% elsif @events.empty? %>
     <div class="card">
       <% if @event || @actor %>
         <%= empty_state "No event matches", body: "The actor must be the full Weave id.", icon: :search_x %>
