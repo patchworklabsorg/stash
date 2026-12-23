@@ -473,7 +473,7 @@ module Capturers
     end
 
     def clone_url
-      @clone_url ||= GitRemote.new(url, timeout: time_left) { |*command, **options| run!(*command, **options) }.clone_url
+      @clone_url ||= GitRemote.new(url, timeout: time_left) { |*command, **options, &on_line| run!(*command, **options, &on_line) }.clone_url
     end
 
     def repo_name

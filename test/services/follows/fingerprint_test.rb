@@ -10,11 +10,18 @@ class Follows::FingerprintTest < ActiveSupport::TestCase
 
   # Runs Fingerprint.for on `url` with a fake git. The block answers [exit status, output].
   def fingerprint(url, watch: "default", &git)
-    run = lambda do |*args|
+    run = lambda do |*args, &on_line|
       options = args.pop
       @calls << [ args, options ]
       status, output = git.call(*args)
-      Capturers::Subprocess::Result.new(status: Struct.new(:exitstatus) { def success? = exitstatus.zero? }.new(status), output: output)
+      # As Subprocess.run does it: the block gets every line, and the result keeps the first
+      # OUTPUT_CAP bytes only.
+      kept = +""
+      output.each_line do |line|
+        on_line&.call(line)
+        kept << line if kept.bytesize < Capturers::Subprocess::OUTPUT_CAP
+      end
+      Capturers::Subprocess::Result.new(status: Struct.new(:exitstatus) { def success? = exitstatus.zero? }.new(status), output: kept)
     end
     stub_method(Capturers::Subprocess, :run, run) { Follows::Fingerprint.for(Follow.new(url: url, watch: watch)) }
   end
@@ -105,17 +112,65 @@ class Follows::FingerprintTest < ActiveSupport::TestCase
     assert_equal before, fingerprints("refs/pull/1/head" => OTHER)
   end
 
-  test "watch all asks once, and an answer cut at the output cap gives no fingerprint" do
+  test "watch all asks once, and no answer gives no fingerprint" do
     url = "https://gitlab.com/group/project"
-    line = "#{SHA}\trefs/heads/#{"b" * 58}\n"
-    lines = Capturers::Subprocess::OUTPUT_CAP / line.bytesize
 
-    assert fingerprint(url, watch: "all") { [ 0, line * lines ] }
+    assert fingerprint(url, watch: "all") { [ 0, "#{SHA}\tHEAD\n" ] }
     assert_equal [ %W[git ls-remote #{url} HEAD refs/heads/* refs/tags/*] ], @calls.map(&:first)
-    assert_nil fingerprint(url, watch: "all") { [ 0, line * (lines + 1) ] }
     assert_nil fingerprint(url, watch: "all") { [ 0, "" ] }, "no refs"
     assert_nil fingerprint(url, watch: "all") { [ 128, "fatal: 502" ] }
     assert_nil fingerprint("https://example.org/demo", watch: "all") { flunk }
+  end
+
+  test "watch all reads every ref of a repository whose answer passes the output cap" do
+    url = "https://gitlab.com/group/project"
+    branches = ->(count) { Array.new(count) { |i| "#{SHA}\trefs/heads/#{"b" * 50}-#{i}\n" }.join }
+    # 2,000 refs are far past the cap, which holds about 900.
+    answer = "#{SHA}\tHEAD\n#{branches.call(2_000)}"
+
+    assert_operator answer.bytesize, :>, Capturers::Subprocess::OUTPUT_CAP, "the answer passes the cap"
+    value = fingerprint(url, watch: "all") { [ 0, answer ] }
+
+    assert_match(/\Arefs:\h{64}\z/, value)
+    # One more tag on the same repository is a change, so the follow sees a push to any ref.
+    moved = fingerprint(url, watch: "all") { [ 0, "#{answer}#{SHA}\trefs/tags/v9\n" ] }
+    assert_not_equal value, moved
+  end
+
+  test "watch all gives no fingerprint for a repository past the ref limit" do
+    url = "https://gitlab.com/group/project"
+    over = Capturers::Refs::MAX_REFS + 1
+    answer = +"#{SHA}\tHEAD\n"
+    over.times { |i| answer << "#{SHA}\trefs/heads/b#{i}\n" }
+
+    assert_nil fingerprint(url, watch: "all") { [ 0, answer ] },
+               "a part of the refs must not look like all of them"
+  end
+
+  # A branch name is bytes. One saved in latin-1 raised in the reader thread of Subprocess, which
+  # left git's pipe undrained: the call hung to its timeout and the follow got no archive at all,
+  # at every look (#102). The fake calls the block on this thread, so it shows the raise, not the
+  # hang.
+  test "watch all reads a repository whose ref name is not valid UTF-8" do
+    url = "https://gitlab.com/group/project"
+    answer = "#{SHA}\tHEAD\n#{SHA}\trefs/heads/caf\xE9\n#{SHA}\trefs/heads/main\n"
+
+    value = fingerprint(url, watch: "all") { [ 0, answer ] }
+
+    assert_match(/\Arefs:\h{64}\z/, value)
+    # The other branch is still in it, so one bad name costs no ref.
+    assert_not_equal value, fingerprint(url, watch: "all") { [ 0, answer.sub("#{SHA}\trefs/heads/main\n", "") ] }
+  end
+
+  test "watch all gives no fingerprint for a repository past the byte limit of its ref names" do
+    url = "https://gitlab.com/group/project"
+    name = "n" * 20_000
+    count = (Capturers::Refs::MAX_REF_BYTES / 20_000) + 2
+    answer = +"#{SHA}\tHEAD\n"
+    count.times { |i| answer << "#{SHA}\trefs/heads/#{name}-#{i}\n" }
+
+    assert_operator count, :<, Capturers::Refs::MAX_REFS, "the ref count alone would let this through"
+    assert_nil fingerprint(url, watch: "all") { [ 0, answer ] }
   end
 
   test "watch all reads GitHub with the token, in the environment only, and sends it to no other host" do

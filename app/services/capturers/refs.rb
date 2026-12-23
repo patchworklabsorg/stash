@@ -13,6 +13,15 @@ module Capturers
     IGNORED_BRANCHES = %w[gh-pages dependabot/* renovate/*].freeze
     # "<sha> <ref>" in refs.txt, "<sha>\t<ref>" from ls-remote.
     LINE = %r{\A(\h{40,64})[ \t](?:(HEAD)|refs/(heads|tags)/(.+))\z}
+    # The most branches and tags that one repository may name, and the most bytes of the names and
+    # commit ids that the collector keeps. The refs of a repository come from whoever made it, and every one of them stays in
+    # memory, so these bound what a follow can ask for. A count alone does not: git puts no limit
+    # on the length of a ref name, so 99,999 names of 20 KB each would be 2 GB. Real repositories
+    # stay far below both: the largest public ones have tens of thousands of short names.
+    MAX_REFS = 100_000
+    MAX_REF_BYTES = 8.megabytes
+    # The characters that no valid ref name holds, replaced in a name before it is used.
+    CONTROL = "\u0000-\u001F\u007F"
 
     # What changed between two Refs. The values of the *_moved hashes are [from, to].
     Changes = Data.define(:branches_added, :branches_moved, :branches_removed, :tags_added, :tags_moved, :tags_removed) do
@@ -25,21 +34,82 @@ module Capturers
     # and { name => sha }. A tag with a message has the sha of its tag object.
     attr_reader :head, :default, :tags
 
+    # No limit: the caller already holds the whole text in memory, and a part of it must never
+    # pass as the whole. ArchivesController caps the bytes it reads from a refs.txt.
     def self.parse(text)
-      head = nil
-      default = text[%r{^HEAD -> refs/heads/(.+)$}, 1]
-      branches = {}
-      tags = {}
-      text.each_line(chomp: true) do |line|
-        sha, head_ref, kind, name = line.match(LINE)&.captures
-        if sha.nil? then next
-        elsif head_ref then head = sha
-        elsif kind == "heads" then branches[name] = sha
-        # ls-remote adds a "<tag>^{}" line with the commit behind the tag object.
-        elsif !name.end_with?("^{}") then tags[name] = sha
-        end
+      collector = Collector.new(limit: nil, byte_limit: nil)
+      text.each_line(chomp: true) { |line| collector << line }
+      collector.refs
+    end
+
+    # Reads the lines of `git ls-remote` or of a refs.txt one at a time, so a repository with many
+    # refs needs no copy of the whole output. GitRemote#refs streams into it, because the output of
+    # a command stops at Subprocess::OUTPUT_CAP and a part of the refs must not look like all of
+    # them (#102). `limit` and `byte_limit` bound the memory a repository can ask
+    # for; past either the collector is `full?` and keeps no more. Both take nil for no limit.
+    class Collector
+      attr_reader :count, :bytes
+
+      def initialize(limit: MAX_REFS, byte_limit: MAX_REF_BYTES)
+        @limit = limit
+        @byte_limit = byte_limit
+        @count = 0
+        @bytes = 0
+        @head = nil
+        @default = nil
+        @branches = {}
+        @tags = {}
       end
-      new(head: head, default: default, branches: branches, tags: tags)
+
+      def <<(line)
+        # A ref name is bytes: git takes any byte above 0x7F, so a branch name saved in latin-1 is
+        # not valid UTF-8 and a regexp on it would raise. GitRemote reads the lines in the reader
+        # thread of Subprocess, where a raise would stop the drain of git's pipe and hang the call
+        # to its timeout (#102). scrub answers the same bytes as the scrub of the whole output that
+        # GitRemote::ls_remote did before, so no stored digest changes.
+        line = line.scrub
+        if (default = line[%r{\AHEAD -> refs/heads/(.+)\z}, 1])
+          @default = default
+          return self
+        end
+
+        sha, head_ref, kind, name = line.match(LINE)&.captures
+        # git's check-ref-format refuses a control character, but a hostile host can still send
+        # one, and File.fnmatch in `ignored?` raises on a NUL. That raise would leave the reader
+        # thread, like the one above. Marking it keeps the ref, so a change to it is still seen.
+        name = name.tr(CONTROL, "\uFFFD") if name
+        if sha.nil? then nil
+        elsif head_ref then @head = sha
+        elsif full? then @count += 1
+        elsif kind == "heads" then store(@branches, name, sha)
+        # ls-remote adds a "<tag>^{}" line with the commit behind the tag object.
+        elsif !name.end_with?("^{}") then store(@tags, name, sha)
+        end
+        self
+      end
+
+      # True once the repository has named more refs than the limit, or more bytes of names and
+      # commit ids than the byte limit. The refs collected so far are then a part of the refs, so
+      # GitRemote#refs gives no fingerprint. Exactly the limit is not full: nothing was dropped.
+      def full?
+        (@limit && @count > @limit) || (@byte_limit && @bytes > @byte_limit) || false
+      end
+
+      def refs
+        Refs.new(head: @head, default: @default, branches: @branches, tags: @tags)
+      end
+
+      private
+
+      # Counts what is kept, not what was read: the name and its sha. A peel line, a duplicate name
+      # or a git warning is read and dropped, so it costs no budget.
+      def store(into, name, sha)
+        unless into.key?(name)
+          @count += 1
+          @bytes += name.bytesize + sha.bytesize
+        end
+        into[name] = sha
+      end
     end
 
     def self.ignored?(branch)
