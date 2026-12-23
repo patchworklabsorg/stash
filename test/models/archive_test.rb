@@ -128,4 +128,51 @@ class ArchiveTest < ActiveSupport::TestCase
 
     assert_equal archive, Archive.find_by_public_id!(archive.public_id)
   end
+  # --- the free-text search (Archive.matching) ---
+
+  test "the search matches the url, the host, the note and any reference value, and no key" do
+    url = create_archive(url: "https://github.com/a/needle")
+    host = create_archive(url: "https://needle.example.org/x")
+    note = create_archive(url: "https://example.org/n", note: "the needle is here")
+    value = create_archive(url: "https://example.org/v", reference: { "project" => "needle-1" })
+    # A value that is not a top-level string. jsonb_each_text gives the JSON text of a nested
+    # object or an array, and the digits of a number, which is what the narrowing reads too.
+    nested = create_archive(url: "https://example.org/d", reference: { "a" => { "b" => "needle-2" } })
+    list = create_archive(url: "https://example.org/l", reference: { "tags" => %w[x needle-3] })
+    create_archive(url: "https://example.org/k", reference: { "needle" => "prj_1" })
+    create_archive(url: "https://example.org/none", note: "nothing")
+
+    found = [ url, host, note, value, nested, list ].map(&:id).sort
+    assert_equal found, Archive.matching("needle").pluck(:id).sort
+  end
+
+  test "the search matches a reference value that is a number" do
+    counted = create_archive(url: "https://example.org/c", reference: { "count" => 12_345 })
+
+    assert_equal [ counted.id ], Archive.matching("12345").pluck(:id)
+  end
+
+  # The reference is narrowed by its whole JSON text, which jsonb writes with " and \ escaped. A
+  # term with one of those must still find its archive.
+  test "the search finds a reference value that holds a quote, a backslash or a newline" do
+    quote = create_archive(url: "https://example.org/q", reference: { "project" => 'say "hi" now' })
+    backslash = create_archive(url: "https://example.org/b", reference: { "project" => "a\\b" })
+    newline = create_archive(url: "https://example.org/n", reference: { "project" => "one\ntwo" })
+
+    assert_equal [ quote.id ], Archive.matching('say "hi" now').pluck(:id)
+    assert_equal [ backslash.id ], Archive.matching("a\\b").pluck(:id)
+    assert_equal [ newline.id ], Archive.matching("one\ntwo").pluck(:id)
+  end
+
+  # The narrowing reads the whole JSON text, so it lets such a term through; the exact
+  # jsonb_each_text test is what rejects it. jsonb sorts keys by length then bytes, so the stored
+  # text is {"member": "beta", "project": "alpha"} and the term has to cross it in that order.
+  test "the search does not match a term that only the whole reference text holds" do
+    create_archive(url: "https://example.org/s", reference: { "project" => "alpha", "member" => "beta" })
+
+    stored = Archive.connection.select_value("SELECT reference::text FROM archives LIMIT 1")
+    assert_equal %q({"member": "beta", "project": "alpha"}), stored,
+                 "the term below must really be in the JSON text, or this tests nothing"
+    assert_empty Archive.matching('beta", "project')
+  end
 end
