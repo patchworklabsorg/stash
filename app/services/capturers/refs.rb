@@ -13,6 +13,10 @@ module Capturers
     IGNORED_BRANCHES = %w[gh-pages dependabot/* renovate/*].freeze
     # "<sha> <ref>" in refs.txt, "<sha>\t<ref>" from ls-remote.
     LINE = %r{\A(\h{40,64})[ \t](?:(HEAD)|refs/(heads|tags)/(.+))\z}
+    # The most branches and tags that one repository may name. The refs of a repository come from
+    # whoever made it, and every one of them stays in memory, so this bounds what a follow can ask
+    # for. Real repositories stay far below it: the largest public ones have tens of thousands.
+    MAX_REFS = 100_000
 
     # What changed between two Refs. The values of the *_moved hashes are [from, to].
     Changes = Data.define(:branches_added, :branches_moved, :branches_removed, :tags_added, :tags_moved, :tags_removed) do
@@ -26,20 +30,61 @@ module Capturers
     attr_reader :head, :default, :tags
 
     def self.parse(text)
-      head = nil
-      default = text[%r{^HEAD -> refs/heads/(.+)$}, 1]
-      branches = {}
-      tags = {}
-      text.each_line(chomp: true) do |line|
-        sha, head_ref, kind, name = line.match(LINE)&.captures
-        if sha.nil? then next
-        elsif head_ref then head = sha
-        elsif kind == "heads" then branches[name] = sha
-        # ls-remote adds a "<tag>^{}" line with the commit behind the tag object.
-        elsif !name.end_with?("^{}") then tags[name] = sha
-        end
+      collector = Collector.new
+      text.each_line(chomp: true) { |line| collector << line }
+      collector.refs
+    end
+
+    # Reads the lines of `git ls-remote` or of a refs.txt one at a time, so a repository with many
+    # refs needs no copy of the whole output. GitRemote#refs streams into it, because the output of
+    # a command stops at Subprocess::OUTPUT_CAP and a part of the refs must not look like all of
+    # them (#102). `limit` bounds the memory a repository can ask for; past it the collector is
+    # `full?` and keeps no more.
+    class Collector
+      attr_reader :count
+
+      def initialize(limit: MAX_REFS)
+        @limit = limit
+        @count = 0
+        @head = nil
+        @default = nil
+        @branches = {}
+        @tags = {}
       end
-      new(head: head, default: default, branches: branches, tags: tags)
+
+      def <<(line)
+        if (default = line[%r{\AHEAD -> refs/heads/(.+)\z}, 1])
+          @default = default
+          return self
+        end
+
+        sha, head_ref, kind, name = line.match(LINE)&.captures
+        if sha.nil? then nil
+        elsif head_ref then @head = sha
+        elsif full? then @count += 1
+        elsif kind == "heads" then store(@branches, name, sha)
+        # ls-remote adds a "<tag>^{}" line with the commit behind the tag object.
+        elsif !name.end_with?("^{}") then store(@tags, name, sha)
+        end
+        self
+      end
+
+      # True once the repository has named more refs than the limit. The refs collected so far are
+      # then a part of the refs, so GitRemote#refs gives no fingerprint.
+      def full?
+        @count >= @limit
+      end
+
+      def refs
+        Refs.new(head: @head, default: @default, branches: @branches, tags: @tags)
+      end
+
+      private
+
+      def store(into, name, sha)
+        @count += 1 unless into.key?(name)
+        into[name] = sha
+      end
     end
 
     def self.ignored?(branch)

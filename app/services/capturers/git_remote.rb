@@ -7,7 +7,8 @@ module Capturers
   # (EgressProxy.open) around the calls. The whole object has `timeout` seconds, and one call
   # has PROBE_TIMEOUT at most. Only #refs sends the GitHub token, and only to github.com.
   #
-  # A block, when given, runs the commands in place of Subprocess.run!, with the same arguments.
+  # A block, when given, runs the commands in place of Subprocess.run!, with the same arguments,
+  # and must pass a block of its own on to Subprocess, because #refs reads the lines of ls-remote.
   # Capturers::Git passes its own run!, which writes to the capture's log.
   class GitRemote
     # The protocols git may use. Never file://, ssh or ext:: from a URL or a .gitmodules.
@@ -62,7 +63,7 @@ module Capturers
     def initialize(url, timeout: PROBE_TIMEOUT, &run)
       @url = url
       @deadline = Time.current + timeout
-      @run = run || ->(*command, **options) { Subprocess.run!(*command, chdir: Dir.tmpdir, **options) }
+      @run = run || ->(*command, **options, &on_line) { Subprocess.run!(*command, chdir: Dir.tmpdir, **options, &on_line) }
     end
 
     # github.com/o/r/tree/main/x clones github.com/o/r. A GitLab path stops at "/-/", so a project
@@ -82,21 +83,26 @@ module Capturers
       ls_remote("--symref", clone_url, "HEAD")[/^(\h{40,64})\tHEAD$/, 1]
     end
 
-    # The branches and tags (Refs) from one call, or nil when the answer passes
-    # Subprocess::OUTPUT_CAP (about 900 refs; a tag with a message counts as two): a part of the refs must not look like all of them.
+    # The branches and tags (Refs) from one call, or nil when the repository names more than
+    # Refs::MAX_REFS of them: a part of the refs must not look like all of them. The lines are read
+    # as git writes them, not from the result, because the result stops at Subprocess::OUTPUT_CAP
+    # (about 900 refs, and a tag with a message counts as two), and a repository with many branches
+    # and tags passes that (#102).
     # A repository on github.com is read with pwlbot's token (GithubToken), so a private one works
     # too. Raises Capturers::Error when the host gives no answer.
     def refs
       env = clone_url.start_with?(GithubToken::GIT_URL) ? GithubToken.git_env : {}
-      output = ls_remote(clone_url, "HEAD", "refs/heads/*", "refs/tags/*", env: env)
-      output.bytesize < Subprocess::OUTPUT_CAP ? Refs.parse(output) : nil
+      collector = Refs::Collector.new
+      ls_remote(clone_url, "HEAD", "refs/heads/*", "refs/tags/*", env: env) { |line| collector << line.chomp }
+      collector.full? ? nil : collector.refs
     end
 
     # The output of `git ls-remote` with `args`, at most Subprocess::OUTPUT_CAP bytes. git's
-    # warnings are in it too. Raises ToolFailed with git's own output, or Timeout.
-    def ls_remote(*args, env: {})
+    # warnings are in it too. A block gets every line as git writes it, past that cap as well.
+    # Raises ToolFailed with git's own output, or Timeout.
+    def ls_remote(*args, env: {}, &on_line)
       timeout = (@deadline - Time.current).to_i.clamp(1, PROBE_TIMEOUT)
-      @run.call("git", "ls-remote", *args, env: GIT_ENV.merge(env), timeout: timeout).output.scrub
+      @run.call("git", "ls-remote", *args, env: GIT_ENV.merge(env), timeout: timeout, &on_line).output.scrub
     end
 
     private
