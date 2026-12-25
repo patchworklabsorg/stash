@@ -8,6 +8,12 @@ on:
   # trigger the required checks never report and the queue stops.
   merge_group:
 
+# A new push to a pull request stops the run of the push before it. Runs on main and in the merge
+# queue have a group of their own (run_id), so nothing stops them.
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   scan_ruby:
     runs-on: ubuntu-latest
