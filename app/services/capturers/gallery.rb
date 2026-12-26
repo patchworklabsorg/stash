@@ -41,10 +41,13 @@ module Capturers
     # The fields that every gallery-dl extractor fills in, from the first sidecar, plus the files.
     def normalize(media, sidecars)
       first = sidecars.first ? JSON.parse(::File.read(sidecars.first)) : {}
+      # Reddit gives the author as a name, other sites as a record.
+      author = first["author"]
+      author = author["name"] if author.is_a?(Hash)
       {
         "url" => url,
         "captured_at" => Time.current.iso8601,
-        "author" => first["username"] || first["author"]&.dig("name") || first["uploader"] || first["owner"],
+        "author" => first["username"] || author || first["uploader"] || first["owner"],
         "caption" => first["description"] || first["content"] || first["title"] || first["caption"],
         "posted_at" => first["date"],
         "likes" => first["likes"] || first["favorite_count"] || first["like_count"],
