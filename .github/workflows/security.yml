@@ -1,12 +1,11 @@
 name: Security
 
+# The scan_ruby job in ci.yml runs both checks on each pull request, in the merge queue and on
+# main. This one looks for advisories that come out while nobody pushes.
 on:
-  push:
-    branches: [main]
-  pull_request:
-    branches: [main]
   schedule:
     - cron: '0 6 * * 1' # Weekly on Monday at 6am
+  workflow_dispatch:
 
 jobs:
   bundler-audit:
