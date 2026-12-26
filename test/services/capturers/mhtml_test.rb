@@ -40,6 +40,16 @@ class Capturers::MhtmlTest < ActiveSupport::TestCase
     assert_equal "#{DATA_PNG} 1x, #{DATA_PNG} 2x", @doc.at_css("img[alt=two]")["srcset"]
   end
 
+  test "the note is the first thing in the head, also when the page has no head tag" do
+    [ "<html><head><title>x</title></head><body>x</body></html>", "<html><body>x</body></html>", "<p>x</p>", "",
+      "<html><frameset></frameset></html>" ].each do |body|
+      note = inline_body(body).at_css("head").children.first
+
+      assert_predicate note, :comment?, body
+      assert_includes note.content, "Archived by Stash"
+    end
+  end
+
   test "links are absolute, open in a new tab and send no referrer" do
     links = @doc.css("a")
     assert_equal [ "https://example.org/next", "https://other.example/x" ], links.map { |a| a["href"] }

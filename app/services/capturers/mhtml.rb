@@ -179,12 +179,7 @@ module Capturers
 
       def note(doc)
         text = " Archived by Stash. A copy of #{@base.to_s.gsub("--", "%2D%2D")}; styles and images are inlined, scripts are removed and do not run. "
-        comment = Nokogiri::XML::Comment.new(doc, text)
-        if (head = doc.at_css("head"))
-          head.prepend_child(comment)
-        else
-          doc.root&.prepend_child(comment)
-        end
+        doc.at_css("head").prepend_child(Nokogiri::XML::Comment.new(doc, text))
       end
     end
 
