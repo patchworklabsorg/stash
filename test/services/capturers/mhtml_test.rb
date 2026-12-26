@@ -147,7 +147,6 @@ class Capturers::MhtmlTest < ActiveSupport::TestCase
 
   test "a hostile stylesheet does not stall the rewrite" do
     css = "a { background: " + ("url(" * 20_000) + " }"
-    doc = nil
     started = Process.clock_gettime(Process::CLOCK_MONOTONIC)
     doc = inline_body(%(<html><head><style>#{css}</style></head><body></body></html>))
     elapsed = Process.clock_gettime(Process::CLOCK_MONOTONIC) - started

@@ -22,13 +22,12 @@ class Capturers::PageTest < ActiveSupport::TestCase
   end
 
   class FakePage
-    attr_reader :events, :files, :network
+    attr_reader :events, :network
     attr_accessor :scroll_y, :text
 
     def initialize(height:, idle: true, frames: 1)
       @height = height
       @events = []
-      @files = []
       @network = FakeNetwork.new(idle)
       @frames = Array.new(frames) { FakeFrame.new(self) }
       @scroll_y = nil
@@ -73,7 +72,6 @@ class Capturers::PageTest < ActiveSupport::TestCase
 
     def write(path)
       File.write(path, "x")
-      @files << File.basename(path)
       @events << [ :write, File.basename(path) ]
     end
   end
@@ -128,8 +126,6 @@ class Capturers::PageTest < ActiveSupport::TestCase
     assert_equal [ 900, 1800, 2700, 3600, 0 ], page.scrolls
     assert_includes @capture.log, "scrolling 3000px in 4 steps"
     assert_includes @capture.log, "page is 3000px tall after the scroll"
-    scroll = page.events.find { |event| event[0] == :scroll }
-    assert scroll, "scrolls through scrollTo"
   end
 
   test "caps the walk on a very long page, and the screenshot at the Chromium limit" do
