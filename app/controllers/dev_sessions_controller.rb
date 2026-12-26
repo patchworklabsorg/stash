@@ -18,7 +18,6 @@ class DevSessionsController < ApplicationController
 
   def create
     sub = params.require(:sub).to_s.strip
-    raise ActionController::BadRequest, "sub is required" if sub.blank?
 
     start_session(sub: sub, name: params[:name].to_s.strip, email: "#{sub.downcase}@dev.invalid",
       roles: Array(params[:roles]))

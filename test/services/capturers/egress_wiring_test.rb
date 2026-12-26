@@ -74,12 +74,4 @@ class Capturers::EgressWiringTest < ActiveSupport::TestCase
       assert_match %r{oor:name="ooInetNoProxy"[^>]*><value></value>}, xml
     end
   end
-
-  def with_env(values)
-    before = values.keys.to_h { |key| [ key, ENV[key] ] }
-    values.each { |key, value| ENV[key] = value }
-    yield
-  ensure
-    before.each { |key, value| ENV[key] = value }
-  end
 end

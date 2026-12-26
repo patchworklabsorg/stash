@@ -63,18 +63,6 @@ module ActiveSupport
       archive.refresh_status!
       archive
     end
-
-    def admin_user
-      SessionUser.new(sub: "PWLADMIN0001", name: "Ada", email: "", roles: %w[admin], signed_in_at: Time.current)
-    end
-
-    def viewer_user
-      SessionUser.new(sub: "PWLVIEWER001", name: "Vic", email: "", roles: %w[viewer], signed_in_at: Time.current)
-    end
-
-    def archivist_user
-      SessionUser.new(sub: "PWLARCHIV001", name: "Archie", email: "", roles: %w[archivist], signed_in_at: Time.current)
-    end
   end
 end
 

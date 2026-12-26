@@ -23,7 +23,7 @@ class PageComparison
   def diff
     return @diff if defined?(@diff)
 
-    @diff = texts? ? TextDiff.new(older.text.file.download, newer.text.file.download) : nil
+    @diff = without_text.empty? ? TextDiff.new(older.text.file.download, newer.text.file.download) : nil
   rescue Capturers::Error, ActiveStorage::FileNotFoundError => e
     Rails.logger.warn("Compare #{older.archive.public_id} and #{newer.archive.public_id}: #{e.class}: #{e.message}")
     @diff_failed = true
@@ -40,10 +40,6 @@ class PageComparison
   end
 
   private
-
-  def texts?
-    without_text.empty?
-  end
 
   def side(archive)
     capture = archive.captures.where(method_name: "page", status: "done").reorder(attempt: :desc).first

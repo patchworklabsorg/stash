@@ -32,10 +32,6 @@ class Artifact < CentralRecord
     content_type == "application/pdf"
   end
 
-  def text?
-    content_type.start_with?("text/") || content_type == "application/json"
-  end
-
   def view?
     role == "view"
   end

@@ -20,14 +20,6 @@
       }
 
       @font-face {
-        font-family: "Geist";
-        font-style: normal;
-        font-weight: 600;
-        font-display: swap;
-        src: url("/fonts/geist-600-latin.woff2") format("woff2");
-      }
-
-      @font-face {
         font-family: "Shantell Sans";
         font-style: normal;
         font-weight: 600;
@@ -139,34 +131,6 @@
         line-height: 1.65;
         color: var(--ink-soft);
         max-width: 42ch;
-      }
-
-      .btn {
-        display: inline-flex;
-        align-items: center;
-        justify-content: center;
-        margin-top: 28px;
-        background-color: var(--lead);
-        color: var(--on-lead);
-        font-weight: 600;
-        font-size: 15px;
-        text-decoration: none;
-        border-radius: 0.375rem;
-        padding: 0.65rem 1.25rem;
-        transition: background-color 0.15s ease;
-      }
-
-      .btn:hover {
-        background-color: var(--lead-deep);
-      }
-
-      .btn:focus-visible {
-        outline: 3px solid var(--sky);
-        outline-offset: 2px;
-      }
-
-      @media (prefers-reduced-motion: reduce) {
-        .btn { transition: none; }
       }
 
       @media (max-width: 600px) {

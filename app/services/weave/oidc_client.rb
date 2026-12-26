@@ -5,9 +5,6 @@ module Weave
   # exchanges the code for tokens, and verifies the id_token: RS256 signature against
   # the JWKS, `iss`, `aud`, `exp`, `iat` and `nonce`. The roles come from the
   # `roles` claim in the id_token.
-  #
-  # The roles in the session are for display and for reading pages. A person's action
-  # that moves money (approving a top-up) re-checks the person live with Weave::Directory.
   class OidcClient
     include Http
 
