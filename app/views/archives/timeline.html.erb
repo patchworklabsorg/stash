@@ -89,7 +89,12 @@
           <% if @archives.empty? %>
             <tr>
               <td colspan="5" class="table-empty">
-                No archive yet. The follow makes its first one at its next look.
+                No archive yet.
+                <% if @follows.any?(&:active?) %>
+                  The follow makes its first one at its next look.
+                <% else %>
+                  No follow of this URL is active, so none is coming.
+                <% end %>
               </td>
             </tr>
           <% end %>
