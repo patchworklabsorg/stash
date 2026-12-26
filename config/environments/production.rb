@@ -3,16 +3,13 @@ require "active_support/core_ext/integer/time"
 Rails.application.configure do
   # Settings specified here will take precedence over those in config/application.rb.
 
-  # Code is not reloaded between requests.
   config.enable_reloading = false
 
   # Eager load code on boot for better performance and memory savings (ignored by Rake tasks).
   config.eager_load = true
 
-  # Full error reports are disabled.
   config.consider_all_requests_local = false
 
-  # Turn on fragment caching in view templates.
   config.action_controller.perform_caching = true
 
   # Cache assets for far-future expiry since they are all digest stamped.
@@ -37,7 +34,6 @@ Rails.application.configure do
   # Prevent health checks from clogging up the logs.
   config.silence_healthcheck_path = "/up"
 
-  # Don't log any deprecations.
   config.active_support.report_deprecations = false
 
   # Weave introspection answers are cached in each process. Nothing else needs a shared cache.
@@ -50,10 +46,8 @@ Rails.application.configure do
   # the I18n.default_locale when a translation cannot be found).
   config.i18n.fallbacks = true
 
-  # Do not dump schema after migrations.
   config.active_record.dump_schema_after_migration = false
 
-  # Only use :id for inspections in production.
   config.active_record.attributes_for_inspect = [ :id ]
 
   # The proxy on the host sets the Host header. Allow the deployed names and the health check.
