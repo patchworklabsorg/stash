@@ -58,6 +58,11 @@ module Capturers
       log("GET #{uri.path}")
       response = Download.start(uri) { |http| http.request(request) }
       case response
+      # Before HTTPSuccess, which 202 and 204 are too.
+      when Net::HTTPNoContent, Net::HTTPAccepted, Net::HTTPConflict
+        # An empty repository: 409 for its commits, 204 for its contributors.
+        return [] if allow_empty
+        raise ToolFailed, "GitHub answered #{response.code} for #{uri.path}"
       when Net::HTTPSuccess then raw ? response.body : JSON.parse(response.body)
       when Net::HTTPMovedPermanently, Net::HTTPFound, Net::HTTPTemporaryRedirect, Net::HTTPPermanentRedirect
         target = redirect_route(response["location"])
@@ -73,10 +78,6 @@ module Capturers
         error = NotPublic.new("GitHub answered 404 for #{uri.path}: the repository is private or gone. #{GithubToken.advice}")
         error.http_status = 404
         raise error
-      when Net::HTTPNoContent, Net::HTTPAccepted, Net::HTTPConflict
-        # 409 is an empty repository: it has no commits to list.
-        return [] if allow_empty
-        raise ToolFailed, "GitHub answered #{response.code} for #{uri.path}"
       when Net::HTTPUnauthorized
         # GitHub answers 404, not 401, for a repository the token cannot read, so a 401 means
         # GITHUB_TOKEN itself is bad (expired or revoked), not the source.
