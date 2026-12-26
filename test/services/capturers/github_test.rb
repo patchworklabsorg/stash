@@ -19,11 +19,11 @@ class Capturers::GithubTest < ActiveSupport::TestCase
   end
 
   # Answers for every route of one repository, under `base`.
-  def stub_repo(base, commits: json([ { "sha" => "abc" } ]))
+  def stub_repo(base, commits: json([ { "sha" => "abc" } ]), contributors: json([]))
     stub_request(:get, "#{API}#{base}").to_return(json({ "full_name" => "someone/project" }))
     stub_request(:get, "#{API}#{base}/releases?per_page=100").to_return(json([]))
     stub_request(:get, "#{API}#{base}/commits?per_page=100").to_return(commits)
-    stub_request(:get, "#{API}#{base}/contributors?per_page=100").to_return(json([]))
+    stub_request(:get, "#{API}#{base}/contributors?per_page=100").to_return(contributors)
     stub_request(:get, "#{API}#{base}/readme").to_return(status: 200, body: "# Project\n")
   end
 
@@ -42,11 +42,21 @@ class Capturers::GithubTest < ActiveSupport::TestCase
   end
 
   test "an empty repository has no commits, and the capture still succeeds" do
-    stub_repo("/repos/someone/project", commits: json({ "message" => "Git Repository is empty." }, status: 409))
+    stub_repo("/repos/someone/project", commits: json({ "message" => "Git Repository is empty." }, status: 409),
+      contributors: { status: 204 })
 
     Capturers::Github.new(@capture, @workdir).call
 
     assert_equal [], record["commits"]
+    assert_equal [], record["contributors"]
+  end
+
+  test "a list that GitHub still computes fails the capture, and is not stored as empty" do
+    stub_repo("/repos/someone/project", contributors: json({}, status: 202))
+
+    error = assert_raises(Capturers::ToolFailed) { Capturers::Github.new(@capture, @workdir).call }
+
+    assert_includes error.message, "202"
   end
 
   test "a renamed repository follows GitHub's redirect" do

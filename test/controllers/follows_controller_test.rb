@@ -171,7 +171,18 @@ class FollowsControllerTest < ActionDispatch::IntegrationTest
     get timeline_archives_path(url: URL)
 
     assert_response :success
+    assert_includes response.body, "The follow makes its first one at its next look"
+  end
+
+  test "a follow that stopped before its first archive promises no next look" do
+    follow, = Follow.start!(url: URL, owner: "krater")
+    follow.stop!("requested")
+    sign_in_as(:viewer)
+
+    get timeline_archives_path(url: URL)
+
     assert_includes response.body, "No archive yet"
+    assert_not_includes response.body, "next look"
   end
 
   test "an archivist cannot stop an app's follow" do

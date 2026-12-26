@@ -38,6 +38,18 @@ class SessionsControllerTest < ActionDispatch::IntegrationTest
     end
   end
 
+  test "an id_token from a Weave clock that is a few seconds ahead signs a person in" do
+    with_fake_weave do
+      post auth_weave_path
+      query = Rack::Utils.parse_query(URI(response.location).query)
+
+      stub_token_endpoint(id_token: id_token_for(nonce: query["nonce"], iat: 10.seconds.from_now.to_i))
+      get "/auth/callback", params: { code: "abc", state: query["state"] }
+
+      assert_redirected_to archives_path
+    end
+  end
+
   test "a wrong state fails the sign-in" do
     with_fake_weave do
       post auth_weave_path

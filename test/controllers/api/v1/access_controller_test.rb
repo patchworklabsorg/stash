@@ -23,6 +23,15 @@ class Api::V1::AccessControllerTest < ActionDispatch::IntegrationTest
     assert_response :unauthorized
   end
 
+  test "a connection that Weave closes is 503, not 500" do
+    with_fake_weave do
+      stub_request(:post, INTROSPECT_URL).to_raise(EOFError)
+      get api_v1_access_path, params: { url: "https://github.com/someone/secret" }, headers: { "Authorization" => "Bearer #{TOKEN}" }
+    end
+
+    assert_response :service_unavailable
+  end
+
   test "a repository that GitHub shows to the token is readable" do
     stub_request(:get, REPO_API).with(headers: { "Authorization" => "Bearer ghp_test" }).to_return(status: 200, body: "{}")
 

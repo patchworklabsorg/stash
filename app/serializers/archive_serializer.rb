@@ -59,6 +59,6 @@ class ArchiveSerializer
   end
 
   def default_host
-    Rails.application.routes.default_url_options[:host] || "localhost:3000"
+    Stash::Deployment.public_host || "localhost:3000"
   end
 end

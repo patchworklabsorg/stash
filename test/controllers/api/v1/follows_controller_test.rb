@@ -25,14 +25,16 @@ class Api::V1::FollowsControllerTest < ActionDispatch::IntegrationTest
   end
 
   test "a follow starts, and the same call again renews it" do
-    body = api(:post, api_v1_follows_path, body: { url: URL, reference: { project: "prj_1" }, ends_at: 30.days.from_now.iso8601 })
+    body = with_env("STASH_HOSTS" => "stash.example.org") do
+      api(:post, api_v1_follows_path, body: { url: URL, reference: { project: "prj_1" }, ends_at: 30.days.from_now.iso8601 })
+    end
 
     assert_response :created
     assert_match(/\Afol_/, body["id"])
     assert_equal "active", body["state"]
     assert_equal({ "project" => "prj_1" }, body["reference"])
     assert_equal 0, body["archives_count"]
-    assert_includes body["timeline_url"], "/archives/timeline?url="
+    assert_equal timeline_archives_url(url: URL, host: "stash.example.org"), body["timeline_url"]
 
     again = api(:post, api_v1_follows_path, body: { url: URL, reference: { project: "prj_1" } })
     assert_response :ok

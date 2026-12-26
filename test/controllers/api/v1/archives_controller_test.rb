@@ -210,11 +210,14 @@ class Api::V1::ArchivesControllerTest < ActionDispatch::IntegrationTest
 
     with_fake_weave do
       stub_introspection(token: TOKEN, scope: "stash")
-      get api_v1_archive_path(archive.public_id), headers: { "Authorization" => "Bearer #{TOKEN}" }
+      with_env("STASH_HOSTS" => "stash.example.org, other.example.org") do
+        get api_v1_archive_path(archive.public_id), headers: { "Authorization" => "Bearer #{TOKEN}" }
+      end
     end
 
     assert_response :success
     body = response.parsed_body
+    assert_equal archive_url(archive, host: "stash.example.org"), body["page_url"]
     assert_equal "done", body["status"]
     assert_nil body["problem"]
     capture = body["captures"].sole
@@ -222,7 +225,7 @@ class Api::V1::ArchivesControllerTest < ActionDispatch::IntegrationTest
     assert_nil capture["error_code"]
     art = capture["artifacts"].sole
     assert_equal artifact.public_id, art["id"]
-    assert_includes art["download_url"], "/artifacts/#{artifact.encoded_id}"
+    assert_equal artifact_url(artifact, host: "stash.example.org"), art["download_url"]
   end
 
   test "show says that the history of a repository was rewritten" do

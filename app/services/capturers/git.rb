@@ -224,7 +224,8 @@ module Capturers
     end
 
     # The entry count from the zip's end record, read without loading the central directory.
-    # Zip64 when the classic record says 0xFFFF. nil when the file is not a zip it can read.
+    # 0xFFFF there means that a zip64 record has the count, or, with no locator in front of the
+    # classic record, exactly 65,535 entries. nil when the file is not a zip it can read.
     def zip_entry_count(file)
       ::File.open(file, "rb") do |io|
         tail_size = [ io.size, 65_535 + 22 + 20 ].min
@@ -234,7 +235,9 @@ module Capturers
         count = tail.byteslice(at + 10, 2).unpack1("v")
         return count unless count == 0xFFFF
 
-        locator = tail.rindex("PK\x06\x07".b) or return nil
+        locator = at - 20
+        return count unless locator >= 0 && tail.byteslice(locator, 4) == "PK\x06\x07".b
+
         io.seek(tail.byteslice(locator + 8, 8).unpack1("Q<"))
         record = io.read(56)
         record&.start_with?("PK\x06\x06".b) ? record.byteslice(32, 8).unpack1("Q<") : nil
