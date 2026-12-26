@@ -14,6 +14,8 @@ module Weave
     SCOPES = "openid profile email roles".freeze
     # Discovery and JWKS answers are kept this long in each process.
     CACHE_TTL = 1.hour
+    # Seconds that Weave's clock may be ahead of this host's.
+    CLOCK_LEEWAY = 30
 
     Identity = Data.define(:sub, :name, :email, :roles)
 
@@ -87,7 +89,7 @@ module Weave
         jwks: method(:jwks_for),
         iss: Config.issuer, verify_iss: true,
         aud: Config.client_id, verify_aud: true,
-        verify_iat: true,
+        verify_iat: { leeway: CLOCK_LEEWAY },
         required_claims: %w[sub iss aud exp iat nonce]
       )
       unless ActiveSupport::SecurityUtils.secure_compare(claims["nonce"].to_s, nonce.to_s)
