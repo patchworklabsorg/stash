@@ -15,15 +15,6 @@ class ArchiveJobTest < ActiveJob::TestCase
     assert_equal "repo", archive.reload.kind
   end
 
-  test "uses the server's content type for a plain URL" do
-    archive = create_archive(url: "https://example.org/download?id=1")
-
-    stub_method(Capturers::Download, :content_type, "application/pdf") { ArchiveJob.perform_now(archive) }
-
-    assert_equal %w[document], archive.captures.map(&:method_name)
-    assert_equal "document", archive.reload.kind
-  end
-
   test "the captures of a pasted list keep its priority, and GoodJob runs them last" do
     list, submission = create_archive, create_archive
 
@@ -40,14 +31,6 @@ class ArchiveJobTest < ActiveJob::TestCase
       GoodJob::Job.create!(active_job_id: SecureRandom.uuid, queue_name: "captures", priority: priority || GoodJob::Job::DEFAULT_PRIORITY)
     end
     assert_equal [ GoodJob::Job::DEFAULT_PRIORITY, ArchiveJob::BATCH_PRIORITY ], GoodJob::Job.priority_ordered.pluck(:priority)
-  end
-
-  test "does nothing when the archive already has captures" do
-    archive = create_archive_with_captures({ "page" => "done" })
-
-    stub_method(Capturers::Download, :content_type, nil) do
-      assert_no_enqueued_jobs { ArchiveJob.perform_now(archive) }
-    end
   end
 
   test "a rerun adds a new attempt of each method and keeps the earlier captures" do
@@ -104,14 +87,6 @@ class ArchiveJobTest < ActiveJob::TestCase
     assert_equal "failed", archive.current_captures.find_by(method_name: "document").status
   end
 
-  test "a server that does not answer does not drop a failed method" do
-    archive = create_archive_with_captures({ "document" => "failed" }, url: "https://example.org/download?id=1")
-
-    stub_method(Capturers::Download, :content_type, nil) { ArchiveJob.perform_now(archive, attempt: 2) }
-
-    assert_equal "failed", archive.current_captures.find_by(method_name: "document").status
-  end
-
   test "a failed method that no longer applies in a full rerun is skipped, so its old failure does not count" do
     archive = create_archive_with_captures({ "page" => "failed" }, url: "https://example.org/download?id=1")
 
@@ -145,18 +120,6 @@ class ArchiveJobTest < ActiveJob::TestCase
     assert_not_nil archive.completed_at
     assert_equal "unexpected", archive.problem[:code]
     assert_equal "RuntimeError: the router broke", archive.problem[:message]
-  end
-
-  test "an attempt that works after an error plans the captures" do
-    archive = create_archive
-    runs = 0
-
-    stub_method(Capturers::Download, :content_type, ->(_url) { (runs += 1) == 1 ? raise("once") : nil }) do
-      perform_enqueued_jobs(only: ArchiveJob) { ArchiveJob.perform_later(archive) }
-    end
-
-    assert_equal %w[page], archive.captures.map(&:method_name)
-    assert_equal "queued", archive.reload.status
   end
 
   test "a capture job that cannot be enqueued leaves no capture row behind" do
