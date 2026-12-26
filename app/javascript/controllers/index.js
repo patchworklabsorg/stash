@@ -1,9 +1,6 @@
 // Stimulus controllers are registered here. Run ./bin/rails stimulus:manifest:update after you add one.
 import { application } from "./application"
 
-import ClipboardController from "./clipboard_controller"
-application.register("clipboard", ClipboardController)
-
 import CommandBarController from "./command_bar_controller"
 application.register("command-bar", CommandBarController)
 
