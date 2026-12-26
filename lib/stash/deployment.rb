@@ -16,6 +16,11 @@ module Stash
 
     def self.staging?(env)
       env.to_s == "staging"
+
+    # The host for the links in the API: the first name in STASH_HOSTS. Nil when it is not set.
+    def self.public_host
+      ENV["STASH_HOSTS"].to_s.split(",").map(&:strip).find(&:present?)
+    end
     end
   end
 end

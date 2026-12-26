@@ -38,7 +38,7 @@ flowchart LR
 | `RAILS_ENV` | `production` | `staging` (the construction border on every page) |
 | `SECRET_KEY_BASE` | a long random string | the same, its own |
 | `CENTRAL_DATABASE_URL` | `postgres://stash:<password>@skein.wildebeest-stargazer.ts.net:5432/patchwork_central` | the staging cluster on hem:5432 |
-| `STASH_HOSTS` | `stash.patchworklabs.org` | `stash-staging.patchworklabs.org` |
+| `STASH_HOSTS` (the names that Stash answers to; the first one is in the links that the API gives) | `stash.patchworklabs.org` | `stash-staging.patchworklabs.org` |
 | `WEAVE_ISSUER`, `WEAVE_CLIENT_ID`, `WEAVE_CLIENT_SECRET` | the Stash app in Weave, redirect URI `https://stash.patchworklabs.org/auth/callback` | the Stash app in Weave staging |
 | `STASH_STORAGE_SERVICE` | `disk` (the infra module sets it) or `s3` | the same |
 | `STASH_STORAGE_PATH` | with `disk`: the host directory bind-mounted into both containers, `/data/stash` | `/data/stash-staging` |
