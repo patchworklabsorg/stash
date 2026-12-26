@@ -51,6 +51,14 @@ class Capturers::GithubTest < ActiveSupport::TestCase
     assert_equal [], record["contributors"]
   end
 
+  test "a list that GitHub still computes fails the capture, and is not stored as empty" do
+    stub_repo("/repos/someone/project", contributors: json({}, status: 202))
+
+    error = assert_raises(Capturers::ToolFailed) { Capturers::Github.new(@capture, @workdir).call }
+
+    assert_includes error.message, "202"
+  end
+
   test "a renamed repository follows GitHub's redirect" do
     [ "", "/releases?per_page=100", "/commits?per_page=100", "/contributors?per_page=100", "/readme" ].each do |suffix|
       stub_request(:get, "#{API}/repos/someone/project#{suffix}")

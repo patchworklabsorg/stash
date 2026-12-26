@@ -59,10 +59,12 @@ module Capturers
       response = Download.start(uri) { |http| http.request(request) }
       case response
       # Before HTTPSuccess, which 202 and 204 are too.
-      when Net::HTTPNoContent, Net::HTTPAccepted, Net::HTTPConflict
+      when Net::HTTPNoContent, Net::HTTPConflict
         # An empty repository: 409 for its commits, 204 for its contributors.
         return [] if allow_empty
         raise ToolFailed, "GitHub answered #{response.code} for #{uri.path}"
+      when Net::HTTPAccepted
+        raise ToolFailed, "GitHub is still computing #{uri.path} (202). Run the archive again later."
       when Net::HTTPSuccess then raw ? response.body : JSON.parse(response.body)
       when Net::HTTPMovedPermanently, Net::HTTPFound, Net::HTTPTemporaryRedirect, Net::HTTPPermanentRedirect
         target = redirect_route(response["location"])
