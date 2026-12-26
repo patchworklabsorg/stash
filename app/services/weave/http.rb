@@ -12,7 +12,8 @@ module Weave
     def http_for(uri, &)
       Net::HTTP.start(uri.host, uri.port, use_ssl: uri.scheme == "https",
         open_timeout: OPEN_TIMEOUT, read_timeout: READ_TIMEOUT, &)
-    rescue SocketError, SystemCallError, Timeout::Error, OpenSSL::SSL::SSLError, Net::HTTPBadResponse => e
+    rescue SocketError, SystemCallError, IOError, Timeout::Error, OpenSSL::SSL::SSLError,
+           Net::HTTPBadResponse, Net::ProtocolError => e
       raise UnavailableError, "could not reach Weave at #{uri.host}: #{e.class}"
     end
 
