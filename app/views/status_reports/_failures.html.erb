@@ -13,15 +13,7 @@
 
   <div class="table-wrap">
     <table class="table">
-      <thead>
-        <tr>
-          <th>Archives</th>
-
-          <% windows.each do |window| %>
-            <th class="num whitespace-nowrap w-1/4"><%= window["days"] %> days</th>
-          <% end %>
-        </tr>
-      </thead>
+      <%= render "failures_head", title: "Archives", windows: windows %>
 
       <tbody>
         <% %w[failed partial].each do |status| %>
@@ -42,15 +34,7 @@
   <% if (names = failure_names(windows, "methods", "failed")).any? %>
     <div class="table-wrap">
       <table class="table">
-        <thead>
-          <tr>
-            <th>Capture method</th>
-
-            <% windows.each do |window| %>
-              <th class="num whitespace-nowrap w-1/4"><%= window["days"] %> days</th>
-            <% end %>
-          </tr>
-        </thead>
+        <%= render "failures_head", title: "Capture method", windows: windows %>
 
         <tbody>
           <% names.each do |name| %>
@@ -74,15 +58,7 @@
   <% if (names = failure_names(windows, "problems", "count")).any? %>
     <div class="table-wrap">
       <table class="table">
-        <thead>
-          <tr>
-            <th>Problem</th>
-
-            <% windows.each do |window| %>
-              <th class="num whitespace-nowrap w-1/4"><%= window["days"] %> days</th>
-            <% end %>
-          </tr>
-        </thead>
+        <%= render "failures_head", title: "Problem", windows: windows %>
 
         <tbody>
           <% names.each do |name| %>
