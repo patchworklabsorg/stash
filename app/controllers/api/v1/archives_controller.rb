@@ -15,7 +15,6 @@ module Api
     class ArchivesController < BaseController
       include FollowRequests
 
-      MAX_BODY_BYTES = 16.kilobytes
       PER_PAGE = 50
 
       def index
@@ -114,13 +113,6 @@ module Api
         return nil if archive.submission_ref.blank? || archive.normalized_url.blank?
 
         Archive.find_by(client_id: current_client_id, submission_ref: archive.submission_ref, normalized_url: archive.normalized_url)
-      end
-
-      def parse_body
-        value = JSON.parse(request.raw_post.to_s)
-        value.is_a?(Hash) ? value : {}
-      rescue JSON::ParserError
-        {}
       end
     end
   end

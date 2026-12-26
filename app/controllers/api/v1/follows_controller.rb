@@ -10,8 +10,6 @@ module Api
     class FollowsController < BaseController
       include FollowRequests
 
-      MAX_BODY_BYTES = 16.kilobytes
-
       def index
         url = params[:url].to_s
         return render json: { error: "url_required" }, status: :unprocessable_content if url.blank?
@@ -49,15 +47,6 @@ module Api
 
         follow.stop!("requested")
         render json: FollowSerializer.new(follow).as_json
-      end
-
-      private
-
-      def parse_body
-        value = JSON.parse(request.raw_post.to_s)
-        value.is_a?(Hash) ? value : {}
-      rescue JSON::ParserError
-        {}
       end
     end
   end
