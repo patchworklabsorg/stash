@@ -1,0 +1,9 @@
+<thead>
+  <tr>
+    <th><%= title %></th>
+
+    <% windows.each do |window| %>
+      <th class="num whitespace-nowrap w-1/4"><%= window["days"] %> days</th>
+    <% end %>
+  </tr>
+</thead>

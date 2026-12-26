@@ -25,6 +25,9 @@ class StatusReportsControllerTest < ActionDispatch::IntegrationTest
     assert_select "a[href=?]", archives_path(failed_method: "git", from: from), text: "100% (1 of 1)"
     assert_select "a[href=?]", archives_path(error_code: "tool_failed", from: from)
     assert_select "a[href=?]", archives_path(kind: archive.kind)
+    heads = css_select("section[aria-labelledby=failures-title] thead").map { |head| head.css("th").map { |th| th.text.strip } }
+    days = StatusReport.find_by!(name: "failures").data["windows"].map { |window| "#{window["days"]} days" }
+    assert_equal [ [ "Archives", *days ], [ "Capture method", *days ], [ "Problem", *days ] ], heads
     assert_select ".badge", text: "old"
     assert_select ".badge", text: "missing"
     assert_select ".badge", text: "not set"
