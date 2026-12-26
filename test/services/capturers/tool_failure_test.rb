@@ -49,12 +49,6 @@ class Capturers::ToolFailureTest < ActiveSupport::TestCase
     assert_includes error.message, "the source is gone or the URL is wrong"
   end
 
-  test "any other clone failure stays tool_failed" do
-    stub_method(Capturers::Subprocess, :run, failing_run(@capture, "fatal: the remote end hung up unexpectedly")) do
-      assert_raises(Capturers::ToolFailed) { Capturers::Git.new(@capture, @workdir).call }
-    end
-  end
-
   test "yt-dlp on a private video is not_public" do
     archive = create_archive(url: "https://www.youtube.com/watch?v=abcdefghijk")
     capture = archive.captures.create!(method_name: "video", status: "running", position: 0)

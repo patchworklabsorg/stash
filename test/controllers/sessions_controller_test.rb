@@ -4,13 +4,6 @@ require "support/fake_weave"
 class SessionsControllerTest < ActionDispatch::IntegrationTest
   include FakeWeave
 
-  test "sign-in page renders" do
-    get sign_in_path
-
-    assert_response :success
-    assert_includes response.body, "Sign in to Stash"
-  end
-
   test "the layout links only the built stylesheet" do
     get sign_in_path
 

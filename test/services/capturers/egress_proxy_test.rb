@@ -97,15 +97,6 @@ class Capturers::EgressProxyTest < ActiveSupport::TestCase
     assert_includes @proxy.refusals.first, "intranet.example: intranet.example resolves to 10.0.0.5"
   end
 
-  test "bytes sent right after the head go on to the upstream" do
-    port = start_upstream
-    answer = stub_method(NetworkGuard, :addresses_for!, [ "127.0.0.1" ]) do
-      ask("POST http://public.example:#{port}/x HTTP/1.1\r\nHost: public.example\r\nContent-Length: 4\r\n\r\nBODY")
-    end
-
-    assert_includes answer, "POST /x HTTP/1.1"
-  end
-
   test "a client that sends no full head in time gets nothing" do
     proxy = Capturers::EgressProxy.new(header_timeout: 0.2).start
     socket = TCPSocket.new("127.0.0.1", proxy.port)

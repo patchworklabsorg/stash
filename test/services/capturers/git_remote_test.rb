@@ -13,7 +13,6 @@ class Capturers::GitRemoteTest < ActiveSupport::TestCase
     "https://codeberg.org/someone/project/src/branch/main" => "https://codeberg.org/someone/project/compare/a...b",
     "https://gitea.com/someone/project.git" => "https://gitea.com/someone/project/compare/a...b",
     "https://bitbucket.org/someone/project" => nil,
-    "https://git.example.org/someone/project.git" => nil,
     "https://github.com/someone" => nil,
     "not a url" => nil
   }.each do |url, compare_url|

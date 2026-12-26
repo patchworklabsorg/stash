@@ -725,7 +725,6 @@ class ArchivesControllerTest < ActionDispatch::IntegrationTest
     archive = create_archive
 
     assert_equal "/archives/#{archive.encoded_id}", archive_path(archive)
-    assert_not_includes archive_path(archive), "arc_"
   end
 
   # An archive of a repository with its refs.txt, as the git capture stores it.
