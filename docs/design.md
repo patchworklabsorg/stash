@@ -357,7 +357,7 @@ Sign-in is Weave OIDC, as in Quilt. The roles come from the `roles` claim:
 
 Patch apps use the API with a Weave `client_credentials` token with scope `stash`. `Weave::Introspection` checks it, as Quilt's patch API does. The token's `client_id` is stored on the archive.
 
-Stash stores the requester's Weave `sub` only, never a name or email (the member data rule in internal-docs). Pages fetch display names from Weave's directory on demand.
+Stash stores the requester's Weave `sub` only, never a name or email (the member data rule in internal-docs). Pages show the `sub`. A later version can fetch display names from Weave's directory on demand.
 
 Nothing in Stash is public. An archived page may hold a member's personal data, and an archive exists for review. A share link for one archive, with an expiry, is a later feature.
 

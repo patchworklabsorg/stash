@@ -27,7 +27,7 @@ flowchart LR
 | Process | Command | Notes |
 |---|---|---|
 | web | `./bin/rails server -b 0.0.0.0 -p 3000` (the default `CMD`) | Listens on port 3000. Health check: `GET /up` answers 200 |
-| worker | `bundle exec good_job start` (the same as `bin/jobs`) | Runs the captures. Two at a time (`GOOD_JOB_MAX_THREADS=2`). In production, the web process runs no jobs |
+| worker | `bundle exec good_job start` | Runs the captures. Two at a time (`GOOD_JOB_MAX_THREADS=2`). In production, the web process runs no jobs |
 
 `bin/docker-entrypoint` runs `./bin/rails db:migrate` before the web server starts. It does not migrate for any other command, so the worker never migrates. Start the worker after the web container, or let systemd restart it until the schema is there.
 
