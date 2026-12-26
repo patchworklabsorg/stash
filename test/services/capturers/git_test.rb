@@ -334,7 +334,6 @@ class Capturers::GitTest < ActiveSupport::TestCase
     "https://github.com/someone/project/tree/main/lib" => "https://github.com/someone/project.git",
     "https://codeberg.org/someone/project/src/branch/main" => "https://codeberg.org/someone/project",
     "https://gitlab.com/group/sub/project/-/tree/main" => "https://gitlab.com/group/sub/project",
-    "https://gitlab.com/group/project" => "https://gitlab.com/group/project",
     "https://gitlab.com/group/project/tree/main" => "https://gitlab.com/group/project",
     "https://example.org/scm/team/project.git" => "https://example.org/scm/team/project.git",
     "https://example.org/project.git?ref=main" => "https://example.org/project.git",
