@@ -20,6 +20,10 @@ class WorkerConfigTest < ActiveSupport::TestCase
     assert_equal "events", EventDeliveryJob.new.queue_name
   end
 
+  test "Active Storage makes no image variants" do
+    assert_equal :disabled, ActiveStorage.variant_processor
+  end
+
   test "the worker's cron looks at the follows every five minutes" do
     entry = Rails.application.config.good_job[:cron][:follows]
 
