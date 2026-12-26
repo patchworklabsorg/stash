@@ -543,6 +543,16 @@ class ArchivesControllerTest < ActionDispatch::IntegrationTest
     assert_select "section[aria-labelledby=recent] a[href='#{archive_path(again)}']"
   end
 
+  test "one URL archived in the last 24 hours is shown and not archived" do
+    recent = create_archive(url: "https://example.org/project")
+    sign_in_as(:archivist)
+
+    assert_no_difference("Archive.count") { post archives_path, params: { archive: { url: "https://example.org/project" } } }
+
+    assert_response :success
+    assert_select "a[href='#{archive_path(recent)}']"
+  end
+
   test "the jobs of a list run after the job of one URL" do
     sign_in_as(:archivist)
 
