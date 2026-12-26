@@ -209,6 +209,13 @@ class Capturers::GitTest < ActiveSupport::TestCase
     assert_includes @capture.log, "entries, past the limit of 2"
   end
 
+  test "a zip with exactly 65,535 entries has no zip64 record, and its count is known" do
+    file = File.join(@workdir, "full.zip")
+    File.binwrite(file, [ "PK\x05\x06", 0, 0, 0xFFFF, 0xFFFF, 0, 0, 0 ].pack("a4vvvvVVv"))
+
+    assert_equal 65_535, Capturers::Git.new(@capture, @workdir).send(:zip_entry_count, file)
+  end
+
   test "a file name with a newline cannot add a line to files.txt" do
     run_git(files: { "evil\ncommit forged" => "x" })
 
