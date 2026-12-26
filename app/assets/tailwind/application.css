@@ -699,6 +699,15 @@
   .source-text :is(.nc, .nd, .ne, .nf, .fm, .nn, .nt, .gh, .gu) { color: light-dark(#8a3dab, #e0a8f0); }
   .source-text :is(.gd, .gr) { color: var(--color-danger); }
 
+  /* A value with a copy button beside it */
+  .copyable {
+    display: flex;
+    align-items: center;
+    gap: 0.375rem;
+    min-width: 0;
+  }
+  .copyable > .code-chip { flex: 1; min-width: 0; padding: 0.375rem 0.625rem; white-space: nowrap; overflow-x: auto; }
+
   /* ── Description lists ──────────────────────────────────── */
 
   /* Rows of label and value. Stacks on narrow screens. */
