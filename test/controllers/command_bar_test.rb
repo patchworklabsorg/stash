@@ -22,7 +22,7 @@ class CommandBarTest < ActionDispatch::IntegrationTest
   end
 
   test "a page without a session has no command bar" do
-    get sign_in_path
+    get sign_in_path(manual: 1)
 
     assert_select ".cmdk, [data-command-bar-trigger]", count: 0
   end
