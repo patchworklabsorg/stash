@@ -31,7 +31,7 @@ class Capturers::HuggingFaceTest < ActiveSupport::TestCase
   end
 
   def run_capture(capture = @capture)
-    Capturers::HuggingFace.new(capture, @workdir).call
+    stub_method(Capturers::HuggingFace, :pause, nil) { Capturers::HuggingFace.new(capture, @workdir).call }
   end
 
   test "keeps each large file under its path, and the record of the repository" do
@@ -179,6 +179,7 @@ class Capturers::HuggingFaceReuseTest < ActiveJob::TestCase
     captures = %w[huggingface git].map { |method| create_archive.captures.create!(method_name: method) }
 
     assert_equal %w[huggingface captures], captures.map { |capture| CaptureJob.new(capture).queue_name }
+    assert_equal "captures", FollowPageJob.new(Follow.new).queue_name
   end
 
   test "a file of another repository is not shared" do

@@ -27,6 +27,7 @@ module Capturers
 
     # The tests swap this (stub_method).
     def self.max_files = MAX_FILES
+    def self.pause(seconds) = sleep(seconds)
 
     def call
       type, @id = Router.hugging_face(url)
@@ -128,6 +129,7 @@ module Capturers
         raise if tries >= TRIES
 
         log("huggingface: #{e.message}; trying again")
+        self.class.pause(5 * tries)
         retry
       end
     end

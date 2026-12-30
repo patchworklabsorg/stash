@@ -40,12 +40,11 @@ module Capturers
       api blog buckets chat collections docs enterprise inference join learn login models new oauth organizations papers
       posts pricing search settings storage support tasks
     ].freeze
-    # Second path segments that are a page of an account, or a page of a repository with an old name
-    # of one part (huggingface.co/gpt2/tree/main). The new name is behind a redirect.
-    HUGGING_FACE_ROUTES = %w[
-      activity blame blob collections commit commits datasets discussions edit followers following likes models papers
-      raw resolve settings spaces tree viewer
-    ].freeze
+    # Pages of a repository with an old name of one part (huggingface.co/gpt2/tree/main). The new
+    # name is behind a redirect.
+    HUGGING_FACE_ROUTES = %w[blame blob commit commits discussions edit raw resolve settings tree viewer].freeze
+    # Pages of an account (huggingface.co/google/models). A dataset or a Space can have these names.
+    HUGGING_FACE_ACCOUNT_PAGES = %w[activity collections datasets followers following likes models papers spaces].freeze
     GIT_HOSTS = %w[gitlab.com codeberg.org bitbucket.org git.sr.ht gitea.com].freeze
     GOOGLE_DOC_PATH = %r{\A/(document|presentation|spreadsheets|drawings)/d/([\w-]+)}
     VIDEO_HOSTS = %w[
@@ -142,7 +141,8 @@ module Capturers
       segments = uri.path.split("/").reject(&:empty?)
       type = %w[datasets spaces].include?(segments.first) ? segments.shift : "models"
       owner, name, route = segments
-      return nil if name.nil? || HUGGING_FACE_ROUTES.include?(name) || route == "resolve" || (type == "models" && HUGGING_FACE_RESERVED.include?(owner))
+      return nil if name.nil? || HUGGING_FACE_ROUTES.include?(name) || route == "resolve"
+      return nil if type == "models" && (HUGGING_FACE_RESERVED.include?(owner) || HUGGING_FACE_ACCOUNT_PAGES.include?(name))
       return nil unless [ owner, name ].all? { |part| part.match?(/\A[\w.-]+\z/) && !part.match?(/\A\.+\z/) }
 
       [ type, "#{owner}/#{name.delete_suffix(".git")}" ]

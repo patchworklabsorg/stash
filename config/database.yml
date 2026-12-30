@@ -11,7 +11,9 @@
 default: &default
   adapter: postgresql
   encoding: unicode
-  pool: <%= ENV.fetch("RAILS_MAX_THREADS") { 5 } %>
+  # The worker needs the most: a connection for each job thread (config/initializers/good_job.rb),
+  # and some for GoodJob itself. A pool opens only the connections that it uses.
+  pool: <%= ENV.fetch("RAILS_MAX_THREADS") { 8 } %>
   schema_search_path: stash
 
 local: &local

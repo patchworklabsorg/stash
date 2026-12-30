@@ -19,6 +19,7 @@ class Capturers::RouterTest < ActiveSupport::TestCase
     { "https://huggingface.co/someone/model" => %w[models someone/model],
       "https://huggingface.co/someone/model/blob/main/paper.pdf" => %w[models someone/model],
       "https://hf.co/datasets/someone/data-1.5/tree/main" => %w[datasets someone/data-1.5],
+      "https://huggingface.co/datasets/someone/papers" => %w[datasets someone/papers],
       "https://huggingface.co/spaces/someone/app" => %w[spaces someone/app] }.each do |url, repository|
       assert_equal %w[huggingface git page], Router.methods_for(url), url
       assert_equal repository, Router.hugging_face(url)
