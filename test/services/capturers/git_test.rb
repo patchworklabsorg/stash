@@ -335,6 +335,13 @@ class Capturers::GitTest < ActiveSupport::TestCase
     assert_not @commands.any? { |command| command.include?("--blob") }
   end
 
+  test "the LFS files of a Hugging Face repository stay pointers, and files.txt says where they are" do
+    run_git(capture_for("https://huggingface.co/someone/project"), files: { "model.bin" => LFS_POINTER })
+
+    assert_equal LFS_POINTER, zip_files["#{ROOT}/model.bin"]
+    assert_includes file_list, "the huggingface capture has the files"
+  end
+
   # --- The clone URL ---
 
   {
@@ -342,6 +349,8 @@ class Capturers::GitTest < ActiveSupport::TestCase
     "https://codeberg.org/someone/project/src/branch/main" => "https://codeberg.org/someone/project",
     "https://gitlab.com/group/sub/project/-/tree/main" => "https://gitlab.com/group/sub/project",
     "https://gitlab.com/group/project/tree/main" => "https://gitlab.com/group/project",
+    "https://hf.co/datasets/someone/project/tree/main" => "https://huggingface.co/datasets/someone/project",
+    "https://huggingface.co/someone/project/blob/main/a.bin" => "https://huggingface.co/someone/project",
     "https://example.org/scm/team/project.git" => "https://example.org/scm/team/project.git",
     "https://example.org/project.git?ref=main" => "https://example.org/project.git",
     "https://gitlab.com/g/p/-/blob/main/vendor/x.git" => "https://gitlab.com/g/p"

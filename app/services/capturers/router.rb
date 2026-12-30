@@ -2,24 +2,26 @@ module Capturers
   # Picks the capture methods for a URL. The rules, in order:
   #
   #   1. github.com/<owner>/<repo>                   github, git, page
-  #   2. a repo on another git host, or a .git URL    git, page
-  #   3. Google Docs, Slides, Sheets or Drawings      document, page
-  #   4. a video host that yt-dlp knows               video, page
-  #   5. a post URL on a gallery host                 gallery, page
-  #   6. a file: by extension, or by the Content-Type  document (office or PDF) or file
+  #   2. a model, dataset or Space on Hugging Face   huggingface, git, page
+  #   3. a repo on another git host, or a .git URL    git, page
+  #   4. Google Docs, Slides, Sheets or Drawings      document, page
+  #   5. a video host that yt-dlp knows               video, page
+  #   6. a post URL on a gallery host                 gallery, page
+  #   7. a file: by extension, or by the Content-Type  document (office or PDF) or file
   #      of a HEAD request (ArchiveJob passes it in)
-  #   7. everything else                              page
+  #   8. everything else                              page
   #
   # The router never pulls a whole account: a profile URL on a gallery host is a page, and a
   # GitHub owner URL is a page. The table here is the contract; change the design doc too.
   module Router
     KINDS = %w[page repo document video gallery file].freeze
-    METHODS = %w[page git github document video gallery file].freeze
+    METHODS = %w[page git github huggingface document video gallery file].freeze
 
     CAPTURERS = {
       "page" => "Capturers::Page",
       "git" => "Capturers::Git",
       "github" => "Capturers::Github",
+      "huggingface" => "Capturers::HuggingFace",
       "document" => "Capturers::Document",
       "video" => "Capturers::Video",
       "gallery" => "Capturers::Gallery",
@@ -31,6 +33,12 @@ module Capturers
       about apps blog collections contact customer-stories enterprise events explore features
       issues login marketplace new nonprofit notifications orgs organizations pricing pulls
       security settings site sponsors team topics trending users
+    ].freeze
+    HUGGING_FACE_HOSTS = %w[huggingface.co hf.co].freeze
+    # First path segments on huggingface.co that are not users or organizations.
+    HUGGING_FACE_RESERVED = %w[
+      api blog buckets chat collections docs enterprise inference join learn login models new organizations papers
+      posts pricing search settings storage support tasks
     ].freeze
     GIT_HOSTS = %w[gitlab.com codeberg.org bitbucket.org git.sr.ht gitea.com].freeze
     GOOGLE_DOC_PATH = %r{\A/(document|presentation|spreadsheets|drawings)/d/([\w-]+)}
@@ -72,7 +80,11 @@ module Capturers
     # The methods for a URL, in run order. `content_type` is what a HEAD request said, or nil.
     def self.methods_for(url, content_type: nil)
       case kind_for(url, content_type: content_type)
-      when "repo" then github?(url) ? %w[github git page] : %w[git page]
+      when "repo"
+        if github?(url) then %w[github git page]
+        elsif hugging_face(url) then %w[huggingface git page]
+        else %w[git page]
+        end
       when "document" then google_document?(url) ? %w[document page] : %w[document]
       when "video" then %w[video page]
       when "gallery" then %w[gallery page]
@@ -86,7 +98,7 @@ module Capturers
       uri = parse(url)
       return "page" unless uri
 
-      return "repo" if github?(url) || git_host?(uri) || uri.path.end_with?(".git")
+      return "repo" if github?(url) || hugging_face(url) || git_host?(uri) || uri.path.end_with?(".git")
       return "document" if google_document?(url) || document_extension?(uri)
       return "video" if host_in?(uri, VIDEO_HOSTS)
       return "gallery" if gallery_post?(uri)
@@ -113,6 +125,21 @@ module Capturers
 
       owner, repo = parse(url).path.split("/").reject(&:empty?).first(2)
       [ owner, repo.delete_suffix(".git") ]
+    end
+
+    # ["models", "datasets" or "spaces", "owner/name"] for a repository on Hugging Face, or nil. A
+    # "resolve" URL is the download of one file, so it is not the repository.
+    def self.hugging_face(url)
+      uri = parse(url)
+      return nil unless uri && host_in?(uri, HUGGING_FACE_HOSTS)
+
+      segments = uri.path.split("/").reject(&:empty?)
+      type = %w[datasets spaces].include?(segments.first) ? segments.shift : "models"
+      owner, name, route = segments
+      return nil if name.nil? || route == "resolve" || (type == "models" && HUGGING_FACE_RESERVED.include?(owner))
+      return nil unless [ owner, name ].all? { |part| part.match?(/\A[\w.-]+\z/) && !part.match?(/\A\.+\z/) }
+
+      [ type, "#{owner}/#{name.delete_suffix(".git")}" ]
     end
 
     def self.google_document?(url)

@@ -87,8 +87,11 @@ module Capturers
     error
   end
 
-  # One file for CaptureJob to store. `path` is inside the work directory.
-  Output = Data.define(:role, :path, :filename, :content_type)
+  # One file for CaptureJob to store. `path` is inside the work directory. A file that storage has
+  # already comes with its `blob` in place of a path.
+  Output = Data.define(:role, :path, :filename, :content_type, :blob) do
+    def initialize(blob: nil, **) = super
+  end
 
   # Limits, read from the environment each time so tests can change them.
   def self.timeout
@@ -97,5 +100,14 @@ module Capturers
 
   def self.max_bytes
     ENV.fetch("CAPTURE_MAX_BYTES", 2.gigabytes).to_i
+  end
+
+  # The limits of Capturers::HuggingFace, for all the files of a repository together.
+  def self.hugging_face_timeout
+    ENV.fetch("HUGGINGFACE_TIMEOUT", 3600).to_i.seconds
+  end
+
+  def self.hugging_face_max_bytes
+    ENV.fetch("HUGGINGFACE_MAX_BYTES", 10.gigabytes).to_i
   end
 end

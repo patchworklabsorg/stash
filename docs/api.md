@@ -110,7 +110,7 @@ GET /api/v1/archives/arc_4k8xJm2pN9qW
 
 `status` is one of `queued`, `running`, `done`, `partial` (some captures failed), `failed`. Poll until `completed_at` is set, or wait for the `archive.finished` event (see "Events"). A capture's `status` is `queued`, `running`, `done`, `failed` or `skipped`.
 
-`completed_at` is always set in the end, so a client can poll without a limit of its own. When Stash loses a job, the archive finishes as `failed` or `partial` once it has gone without progress for three capture timeouts and an hour (an hour and a half with the default `CAPTURE_TIMEOUT`), with the code `unexpected`. Time that a job waits for a worker comes on top: such an archive is late, not lost. When no method applies to the URL, Stash adds a `page` capture, so the list of captures can grow while the archive runs.
+`completed_at` is always set in the end, so a client can poll without a limit of its own. When Stash loses a job, the archive finishes as `failed` or `partial` once it has gone without progress for three times `CAPTURE_TIMEOUT` or once `HUGGINGFACE_TIMEOUT`, whichever is longer, and an hour (two hours with the defaults), with the code `unexpected`. Time that a job waits for a worker comes on top: such an archive is late, not lost. When no method applies to the URL, Stash adds a `page` capture, so the list of captures can grow while the archive runs.
 
 `previous_revision` and `history` are for a git repository that Stash archived before. `previous_revision` is the commit of the newest earlier archive of the URL whose git capture was done before this one started, or `null` when there is none. The git capture sets both, so read them when `completed_at` is set.
 
@@ -154,8 +154,8 @@ When Stash has a GitHub token (`deploy.md`), the `not_public` hint also says: fo
 | `not_found` | nothing is at the URL: 404, 410, a deleted video, a repository that is gone (with a GitHub token, a gone GitHub repository is `not_public`: GitHub answers the same for both) | the submitter: send the right URL |
 | `private_address` | the URL, or a redirect or a link the capture followed, points to a private or internal address (`NetworkGuard`) | the submitter: send a public URL |
 | `blocked` | the host refused the archiver: 403, 429, an anti-bot wall | nobody; try again later |
-| `too_large` | the file passed `CAPTURE_MAX_BYTES` | Stash's operators, or a smaller source |
-| `timeout` | the capture ran past `CAPTURE_TIMEOUT` | try again; then Stash's operators |
+| `too_large` | the file passed `CAPTURE_MAX_BYTES`, or a Hugging Face repository passed `HUGGINGFACE_MAX_BYTES` or 500 large files | Stash's operators, or a smaller source |
+| `timeout` | the capture ran past `CAPTURE_TIMEOUT` (`HUGGINGFACE_TIMEOUT` for `huggingface`) | try again; then Stash's operators |
 | `tool_failed` | the tool failed and nothing more specific is known | try again; then Stash's operators |
 | `unexpected` | Stash itself hit an error | Stash's operators |
 
@@ -185,7 +185,7 @@ Newest first, 50 on a page. `total` counts every match, and `page` (from 1) gets
 | `kind` | `page`, `repo`, `document`, `video`, `gallery` or `file` |
 | `status` | `queued`, `running`, `done`, `partial` or `failed` |
 | `error_code` | the `code` of the archive's `problem` (the table above) |
-| `failed_method` | a capture method whose newest attempt failed: `page`, `git`, `github`, `document`, `video`, `gallery` or `file` |
+| `failed_method` | a capture method whose newest attempt failed: `page`, `git`, `github`, `huggingface`, `document`, `video`, `gallery` or `file` |
 | `host` | a host name. `youtube.com` and `www.youtube.com` find the same archives; other subdomains do not match |
 | `app` | the `client_id` of the patch app. An archive that a person added to a project of the app has it too |
 | `via` | what made the archive: `request` (a patch app sent it), `person` (on a Stash page) or `follow` |
@@ -319,7 +319,8 @@ Answer with a `2xx` status in less than 10 seconds, and do the slow work after t
 |---|---|
 | `page` | the rendered page as MHTML, the same page as one HTML file (`view`, shown in Stash's viewer), a full-page PNG, a print PDF, the visible text (`page.txt`, role `metadata`; left out when the page shows no text) |
 | `github` | the repository record, README, releases, last 100 commits and contributors, from the GitHub API |
-| `git` | a mirror clone as a git bundle, the list of refs, a zip of the files at HEAD (with Git LFS files and submodules filled in) and the list of those files |
+| `huggingface` | each large file (weights, Parquet shards) of a Hugging Face model, dataset or Space at the head of the default branch, as an `original` with its path as the filename, and the Hub's record with the list of all files (`huggingface.json`). All large files or none: a repository past the limit fails with `too_large` |
+| `git` | a mirror clone as a git bundle, the list of refs, a zip of the files at HEAD (with Git LFS files and submodules filled in; for Hugging Face, the LFS files are in the `huggingface` capture) and the list of those files |
 | `document` | the document as served (`.pptx`, `.docx`, `.pdf`, a Google export) and a PDF rendition |
 | `video` | the media file, yt-dlp's info JSON and the poster |
 | `gallery` | a ZIP of a post's photos and sidecars, and a normalized post record |

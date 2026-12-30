@@ -67,6 +67,8 @@ class CaptureJob < ApplicationJob
 
   def store(capture, outputs)
     outputs.each do |out|
+      next store_shared(capture, out) if out.blob
+
       sha = Digest::SHA256.file(out.path).hexdigest
       artifact = capture.artifacts.build(role: out.role, filename: out.filename, content_type: out.content_type,
         byte_size: File.size(out.path), sha256: sha)
@@ -75,6 +77,17 @@ class CaptureJob < ApplicationJob
       artifact.save!
       capture.log!("stored #{out.role} #{out.filename} (#{artifact.byte_size} bytes, sha256 #{sha.first(12)})")
     end
+  end
+
+  # An artifact for a file that storage has already. Active Storage deletes a blob only when its last
+  # attachment is gone, so each artifact can be deleted by itself.
+  def store_shared(capture, out)
+    earlier = Artifact.joins(:file_attachment).find_by!(active_storage_attachments: { blob_id: out.blob.id })
+    artifact = capture.artifacts.build(role: out.role, filename: out.filename, content_type: out.content_type,
+      byte_size: earlier.byte_size, sha256: earlier.sha256)
+    artifact.file.attach(out.blob)
+    artifact.save!
+    capture.log!("kept #{out.role} #{out.filename} (#{artifact.byte_size} bytes, sha256 #{artifact.sha256.first(12)})")
   end
 
   def finish(capture, status, error: nil, error_code: nil)

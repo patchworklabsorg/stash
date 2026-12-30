@@ -15,6 +15,24 @@ class Capturers::RouterTest < ActiveSupport::TestCase
     assert_equal %w[page], Router.methods_for("https://github.com/orgs/patchworklabsorg/repositories")
   end
 
+  test "a model, a dataset or a Space on Hugging Face gets huggingface, git and page" do
+    { "https://huggingface.co/someone/model" => %w[models someone/model],
+      "https://huggingface.co/someone/model/blob/main/paper.pdf" => %w[models someone/model],
+      "https://hf.co/datasets/someone/data-1.5/tree/main" => %w[datasets someone/data-1.5],
+      "https://huggingface.co/spaces/someone/app" => %w[spaces someone/app] }.each do |url, repository|
+      assert_equal %w[huggingface git page], Router.methods_for(url), url
+      assert_equal repository, Router.hugging_face(url)
+    end
+  end
+
+  test "any other Hugging Face URL is a page, and a resolve URL is the file" do
+    %w[someone datasets/someone docs/hub blog/someone/post papers/2401.00001 datasets collections/someone/x ../..].each do |path|
+      assert_equal %w[page], Router.methods_for("https://huggingface.co/#{path}"), path
+    end
+    assert_equal %w[document], Router.methods_for("https://huggingface.co/someone/model/resolve/main/paper.pdf")
+    assert_equal %w[file], Router.methods_for("https://huggingface.co/someone/model/resolve/main/m.bin", content_type: "application/octet-stream")
+  end
+
   test "other git hosts and .git URLs get git and page" do
     assert_equal %w[git page], Router.methods_for("https://gitlab.com/group/project")
     assert_equal %w[git page], Router.methods_for("https://codeberg.org/user/repo")

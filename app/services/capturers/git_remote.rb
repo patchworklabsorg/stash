@@ -70,7 +70,7 @@ module Capturers
     # example.org/scm/team/app.git keeps all three. On gitlab.com without "/-/", a longer path can
     # be a project in a subgroup or a page in a project, so git asks the host, longest path first.
     # Any other URL clones its first two segments: codeberg.org/o/r/src/branch/main clones
-    # codeberg.org/o/r.
+    # codeberg.org/o/r. A Hugging Face dataset or Space has its type in front of those two.
     def clone_url
       @clone_url ||= find_clone_url
     end
@@ -104,6 +104,10 @@ module Capturers
     def find_clone_url
       if (owner_repo = Router.github_repo(@url))
         return "https://github.com/#{owner_repo.join("/")}.git"
+      end
+
+      if (type, id = Router.hugging_face(@url))
+        return "https://huggingface.co/#{"#{type}/" unless type == "models"}#{id}"
       end
 
       uri = URI.parse(@url)

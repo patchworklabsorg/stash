@@ -127,7 +127,7 @@ class Archive < CentralRecord
 
   # How long an unfinished archive can go without a change before its job counts as lost.
   def self.stuck_after
-    (3 * Capturers.timeout) + 1.hour
+    [ 3 * Capturers.timeout, Capturers.hugging_face_timeout ].max + 1.hour
   end
 
   # Sets the status from the current captures. Call it after a capture changes. On the locked row: when the

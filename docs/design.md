@@ -57,7 +57,7 @@ erDiagram
   Capture {
     uuid id PK
     string public_id "cap_..."
-    string method "page, git, github, document, video, gallery, file"
+    string method "page, git, github, huggingface, document, video, gallery, file"
     int attempt "1, and one more for each rerun"
     string status "queued, running, done, failed, skipped"
     text log
@@ -105,8 +105,9 @@ Each capturer is one class in `app/services/capturers/`, with one public method 
 | Method | Tool | Applies to | Artifacts |
 |---|---|---|---|
 | `page` | headless Chromium (Ferrum), one load | every `http(s)` URL that serves HTML | `original`: MHTML of the rendered page, `view`: the same page as one HTML file for the viewer, `screenshot`: full-page PNG, `rendition`: print PDF, `metadata`: the visible text (`page.txt`) |
-| `git` | `git clone --mirror`, `git bundle`, `git archive`, the LFS batch API | GitHub, GitLab, Codeberg, Bitbucket, sr.ht, any `.git` URL | `original`: `.bundle`, `rendition`: `.zip` of the files at HEAD with LFS files and submodules filled in (left out past `CAPTURE_MAX_BYTES` or 200,000 entries, or for an empty repository, which has no bundle either), `metadata`: refs and HEAD, the file list with a line per submodule and for LFS |
+| `git` | `git clone --mirror`, `git bundle`, `git archive`, the LFS batch API | GitHub, Hugging Face, GitLab, Codeberg, Bitbucket, sr.ht, any `.git` URL | `original`: `.bundle`, `rendition`: `.zip` of the files at HEAD with LFS files and submodules filled in (left out past `CAPTURE_MAX_BYTES` or 200,000 entries, or for an empty repository, which has no bundle either), `metadata`: refs and HEAD, the file list with a line per submodule and for LFS |
 | `github` | GitHub REST API | `github.com/<owner>/<repo>` | `metadata`: repo JSON, releases, last 100 commits, contributors; README as served |
+| `huggingface` | Hugging Face Hub API, HTTP download | a model, dataset or Space on `huggingface.co` or `hf.co` | `original`: each large file, `metadata`: the Hub's record with the list of all files |
 | `document` | HTTP download, Google export URLs, LibreOffice | Google Docs, Slides, Sheets, Drawings; direct `.pdf`, `.pptx`, `.docx`, `.xlsx`, `.odp`, `.odt`, `.key` and others | `original`: the file as served; `rendition`: PDF |
 | `video` | `yt-dlp` | YouTube, Vimeo, TikTok, Loom, Twitch, and the other hosts in the router | `original`: media file, `metadata`: info JSON, `screenshot`: poster |
 | `gallery` | `gallery-dl` | post URLs on Instagram, X, Reddit, Bluesky, Tumblr, Flickr, Imgur, Pinterest, DeviantArt, ArtStation | `original`: ZIP of the post's media and sidecars, `metadata`: normalized post JSON |
@@ -115,16 +116,30 @@ Each capturer is one class in `app/services/capturers/`, with one public method 
 `Capturers::Router.methods_for(url, content_type:)` returns the list of methods for a URL. `ArchiveJob` first asks the server with a `HEAD` request and passes the answer in. The rules, in order:
 
 1. A `github.com/<owner>/<repo>` URL: `github`, `git`, `page`.
-2. A URL that ends in `.git`, or a repository on a known git host: `git`, `page`.
-3. A Google Docs, Slides, Sheets or Drawings URL: `document`, `page`.
-4. A video host: `video`, `page`.
-5. A post URL on a gallery host: `gallery`, `page`.
-6. A file, by extension or by the `HEAD` content type: `document` when it is an office or PDF type, else `file`.
-7. Everything else: `page`.
+2. A model, dataset or Space on Hugging Face: `huggingface`, `git`, `page`. A `/resolve/` URL is one file, so rule 7 takes it.
+3. A URL that ends in `.git`, or a repository on a known git host: `git`, `page`.
+4. A Google Docs, Slides, Sheets or Drawings URL: `document`, `page`.
+5. A video host: `video`, `page`.
+6. A post URL on a gallery host: `gallery`, `page`.
+7. A file, by extension or by the `HEAD` content type: `document` when it is an office or PDF type, else `file`.
+8. Everything else: `page`.
 
 The router never pulls a whole account: a profile URL on a gallery host is a page, not a gallery. A GitHub owner URL is a page, not a repo.
 
 Each capturer has a timeout (`CAPTURE_TIMEOUT`, default 10 minutes) and a size limit (`CAPTURE_MAX_BYTES`, default 2 GB). A capture past either limit fails with that reason in `error`. Nothing is deleted on failure: the other captures of the archive still run. A tool that downloads can also run with a size watch (`max_dir_bytes`): `Capturers::Subprocess` measures the work directory each second and stops the tool when it passes the limit, so a large repository cannot fill the disk before the size check.
+
+### Hugging Face
+
+The Hub keeps large files (weights, Parquet shards) outside git, and git has a pointer for each one. So an archive has two parts:
+
+- The `git` capture keeps the history, the small files and the pointers. Its zip leaves the pointers as they are.
+- The `huggingface` capture keeps the bytes behind the pointers, at the head of the default branch. Each file is one artifact with its path as the filename, because one zip of a model would pass every limit. `huggingface.json` has the path, the size and the SHA-256 of each file, so the repository can be put together again. The large files of other branches and of older commits are not kept.
+
+The capture keeps every large file or fails, so a copy without some of its weights never looks complete. The total comes from the Hub's record and is checked before the first download: at most `HUGGINGFACE_MAX_BYTES` (default 10 GB) and 500 files, in `HUGGINGFACE_TIMEOUT` (default one hour). `CAPTURE_MAX_BYTES` does not apply to these files. Each file must match its SHA-256, and a download that breaks is tried three times.
+
+A follow makes a new archive for each push, and most pushes leave the weights alone. A file that an earlier archive of the same URL holds is not downloaded again: the new artifact shares the stored blob. Only the same URL counts, because the hash comes from the Hub's record, and the owner of another repository could name the hash of a file that they never had. The admin status page counts a shared file once for each artifact, so it can show more bytes than the disk holds.
+
+Stash has no Hugging Face token. A private or gated repository fails with `not_public`.
 
 ### The files of a git repository
 
@@ -446,7 +461,7 @@ Every archive reaches a finished status, and `completed_at` is set then:
 - **Every capture skipped.** A URL that ends in `.pdf` and serves HTML gets a `document` capture only, and that capture skips. A `page` capture then runs in its place, because a copy of what the URL serves is still evidence.
 - **`ArchiveJob` fails.** It is tried five times in about six minutes. After the last attempt the archive is `failed`, with a failed `page` capture that carries the reason. A rerun that never starts gives the archive back the status of the captures it has, because the stored copy is still good. The capture rows and their jobs are saved in one transaction, so there is never one without the other.
 - **A worker dies during a capture.** The lock on the job goes away with the worker's database connection, so the next worker that polls runs the job again and the capture starts over. GoodJob does this without a limit; the next rule ends a capture that kills its worker each time.
-- **A job is lost.** `StuckArchivesJob` (cron, every ten minutes, the `default` queue) takes the archives with no change for `Archive.stuck_after` (three capture timeouts and an hour) and sets their unfinished captures to `failed` (`unexpected`, "the job was lost"). A change is the end of a capture. The job rows of GoodJob tell a lost job from a late one: an archive is left alone while one of its jobs waits for a worker (a long queue, or a worker that was down) or has run for less than `Archive.stuck_after`. A job that has started more than five times and never finished kills its worker, and counts as lost. A good capture that shared the worker with it each time can end the same way; run that archive again.
+- **A job is lost.** `StuckArchivesJob` (cron, every ten minutes, the `default` queue) takes the archives with no change for `Archive.stuck_after` (three times `CAPTURE_TIMEOUT` or once `HUGGINGFACE_TIMEOUT`, whichever is longer, and an hour) and sets their unfinished captures to `failed` (`unexpected`, "the job was lost"). A change is the end of a capture. The job rows of GoodJob tell a lost job from a late one: an archive is left alone while one of its jobs waits for a worker (a long queue, or a worker that was down) or has run for less than `Archive.stuck_after`. A job that has started more than five times and never finished kills its worker, and counts as lost. A good capture that shared the worker with it each time can end the same way; run that archive again.
 
 ## Environments
 

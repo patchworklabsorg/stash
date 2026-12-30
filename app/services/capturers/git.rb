@@ -6,7 +6,8 @@ module Capturers
   # The zip holds the files as committed. Git LFS files are downloaded and put in place of their
   # pointer files. Submodules are fetched at the commit the tree records and put in at their
   # paths, one level deep. A part that cannot be fetched stays out of the zip, with the reason in
-  # files.txt; the capture still succeeds.
+  # files.txt; the capture still succeeds. The LFS files of a Hugging Face repository stay pointers
+  # here, because Capturers::HuggingFace keeps them.
   #
   # The archived repository is untrusted. Its .gitmodules, .gitattributes, .lfsconfig, LFS
   # pointers and file names all come from whoever made it, so:
@@ -279,6 +280,8 @@ module Capturers
     def add_lfs_files
       pointers = lfs_pointers
       return [] if pointers.empty?
+      # Capturers::HuggingFace keeps them, one by one, with a limit that fits models and datasets.
+      return [ "lfs #{pointers.size} files are pointer files here; the huggingface capture has the files" ] if Router.hugging_face(url)
 
       objects = {}
       begin
