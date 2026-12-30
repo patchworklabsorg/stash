@@ -12,7 +12,9 @@ class ArtifactsController < ApplicationController
     artifact = Artifact.includes(:capture).find_by_public_param!(params[:id])
     authorize artifact.archive, :show?
     disposition = artifact.image? || artifact.pdf? ? :inline : :attachment
-    redirect_to artifact.file.url(expires_in: 10.minutes, disposition: disposition), allow_other_host: true
+    # The name of the artifact, not of the blob: an artifact with another name can share the blob.
+    redirect_to artifact.file.url(expires_in: 10.minutes, disposition: disposition,
+      filename: ActiveStorage::Filename.new(artifact.filename)), allow_other_host: true
   end
 
   def view

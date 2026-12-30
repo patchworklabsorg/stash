@@ -37,8 +37,14 @@ module Capturers
     HUGGING_FACE_HOSTS = %w[huggingface.co hf.co].freeze
     # First path segments on huggingface.co that are not users or organizations.
     HUGGING_FACE_RESERVED = %w[
-      api blog buckets chat collections docs enterprise inference join learn login models new organizations papers
+      api blog buckets chat collections docs enterprise inference join learn login models new oauth organizations papers
       posts pricing search settings storage support tasks
+    ].freeze
+    # Second path segments that are a page of an account, or a page of a repository with an old name
+    # of one part (huggingface.co/gpt2/tree/main). The new name is behind a redirect.
+    HUGGING_FACE_ROUTES = %w[
+      activity blame blob collections commit commits datasets discussions edit followers following likes models papers
+      raw resolve settings spaces tree viewer
     ].freeze
     GIT_HOSTS = %w[gitlab.com codeberg.org bitbucket.org git.sr.ht gitea.com].freeze
     GOOGLE_DOC_PATH = %r{\A/(document|presentation|spreadsheets|drawings)/d/([\w-]+)}
@@ -136,7 +142,7 @@ module Capturers
       segments = uri.path.split("/").reject(&:empty?)
       type = %w[datasets spaces].include?(segments.first) ? segments.shift : "models"
       owner, name, route = segments
-      return nil if name.nil? || route == "resolve" || (type == "models" && HUGGING_FACE_RESERVED.include?(owner))
+      return nil if name.nil? || HUGGING_FACE_ROUTES.include?(name) || route == "resolve" || (type == "models" && HUGGING_FACE_RESERVED.include?(owner))
       return nil unless [ owner, name ].all? { |part| part.match?(/\A[\w.-]+\z/) && !part.match?(/\A\.+\z/) }
 
       [ type, "#{owner}/#{name.delete_suffix(".git")}" ]

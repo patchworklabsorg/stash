@@ -16,7 +16,8 @@ Rails.application.configure do
     poll_interval: ENV.fetch("GOOD_JOB_POLL_INTERVAL", 5).to_i,
     # Events to patch apps (EventDeliveryJob) have one thread of their own: an app that does not
     # answer never holds a capture thread, and a long capture never holds an event.
-    queues: ENV.fetch("GOOD_JOB_QUEUES", "-events;events:1"),
+    # Large Hugging Face repositories have one too (CaptureJob).
+    queues: ENV.fetch("GOOD_JOB_QUEUES", "-events,huggingface;events:1;huggingface:1"),
     # Cron runs in the worker (good_job start). Tests run no cron.
     enable_cron: !Rails.env.test?,
     cron: {

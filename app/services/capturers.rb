@@ -88,9 +88,9 @@ module Capturers
   end
 
   # One file for CaptureJob to store. `path` is inside the work directory. A file that storage has
-  # already comes with its `blob` in place of a path.
-  Output = Data.define(:role, :path, :filename, :content_type, :blob) do
-    def initialize(blob: nil, **) = super
+  # already comes with its `blob` and its `sha256` in place of a path.
+  Output = Data.define(:role, :path, :filename, :content_type, :blob, :sha256) do
+    def initialize(blob: nil, sha256: nil, **) = super
   end
 
   # Limits, read from the environment each time so tests can change them.

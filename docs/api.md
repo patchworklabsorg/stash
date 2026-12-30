@@ -154,7 +154,7 @@ When Stash has a GitHub token (`deploy.md`), the `not_public` hint also says: fo
 | `not_found` | nothing is at the URL: 404, 410, a deleted video, a repository that is gone (with a GitHub token, a gone GitHub repository is `not_public`: GitHub answers the same for both) | the submitter: send the right URL |
 | `private_address` | the URL, or a redirect or a link the capture followed, points to a private or internal address (`NetworkGuard`) | the submitter: send a public URL |
 | `blocked` | the host refused the archiver: 403, 429, an anti-bot wall | nobody; try again later |
-| `too_large` | the file passed `CAPTURE_MAX_BYTES`, or a Hugging Face repository passed `HUGGINGFACE_MAX_BYTES` or 500 large files | Stash's operators, or a smaller source |
+| `too_large` | the file passed `CAPTURE_MAX_BYTES`, or a Hugging Face repository passed `HUGGINGFACE_MAX_BYTES` or 1,000 large files | Stash's operators, or a smaller source |
 | `timeout` | the capture ran past `CAPTURE_TIMEOUT` (`HUGGINGFACE_TIMEOUT` for `huggingface`) | try again; then Stash's operators |
 | `tool_failed` | the tool failed and nothing more specific is known | try again; then Stash's operators |
 | `unexpected` | Stash itself hit an error | Stash's operators |

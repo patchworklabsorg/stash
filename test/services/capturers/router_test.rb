@@ -26,10 +26,12 @@ class Capturers::RouterTest < ActiveSupport::TestCase
   end
 
   test "any other Hugging Face URL is a page, and a resolve URL is the file" do
-    %w[someone datasets/someone docs/hub blog/someone/post papers/2401.00001 datasets collections/someone/x ../..].each do |path|
+    %w[someone datasets/someone docs/hub blog/someone/post papers/2401.00001 datasets collections/someone/x ../..
+       google/models google/collections gpt2/tree/main datasets/squad/viewer oauth/authorize].each do |path|
       assert_equal %w[page], Router.methods_for("https://huggingface.co/#{path}"), path
     end
     assert_equal %w[document], Router.methods_for("https://huggingface.co/someone/model/resolve/main/paper.pdf")
+    assert_equal %w[file], Router.methods_for("https://huggingface.co/gpt2/resolve/main/m.bin", content_type: "application/octet-stream")
     assert_equal %w[file], Router.methods_for("https://huggingface.co/someone/model/resolve/main/m.bin", content_type: "application/octet-stream")
   end
 

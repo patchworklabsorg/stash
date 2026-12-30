@@ -42,12 +42,19 @@ module Follows
     end
 
     # A partial archive whose git capture failed counts as failed too: it does not hold the commit
-    # that the follow saw, and the fingerprint shows no change until the next push. A source with
-    # no fingerprint stays on the daily schedule for its page.
+    # that the follow saw, and the fingerprint shows no change until the next push. So does one
+    # without the large files of a Hugging Face repository, unless the next try would fail the same
+    # way. A source with no fingerprint stays on the daily schedule for its page.
     def self.failed?(archive, fingerprint)
       archive.status == "failed" || !archive.finished? ||
-        fingerprint.present? && archive.current_captures.any? { |capture| capture.method_name == "git" && capture.status == "failed" }
+        fingerprint.present? && archive.current_captures.any? { |capture| capture.status == "failed" && holds_repository?(capture) }
     end
+
+    def self.holds_repository?(capture)
+      capture.method_name == "git" ||
+        capture.method_name == "huggingface" && %w[too_large not_public].exclude?(capture.error_code)
+    end
+    private_class_method :holds_repository?
 
     def initialize(follow, now, fingerprint)
       @follow = follow

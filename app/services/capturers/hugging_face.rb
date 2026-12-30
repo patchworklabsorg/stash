@@ -21,8 +21,8 @@ module Capturers
     HOST = "https://huggingface.co".freeze
     MAX_INFO_BYTES = 20.megabytes
     # Each file is a row on the archive page and in the API.
-    MAX_FILES = 500
-    # A long download can lose its connection.
+    MAX_FILES = 1000
+    # A long download can lose its connection, and the Hub can have a bad minute.
     TRIES = 3
 
     # The tests swap this (stub_method).
@@ -49,7 +49,7 @@ module Capturers
     def read_info(type)
       address = "#{HOST}/api/#{type}/#{@id}?blobs=true"
       log("GET #{address}")
-      Download.fetch(address, to: path("info.json"), max_bytes: MAX_INFO_BYTES, deadline: @deadline)
+      with_tries { Download.fetch(address, to: path("info.json"), max_bytes: MAX_INFO_BYTES, deadline: @deadline) }
       info = JSON.parse(::File.read(path("info.json")))
       raise ToolFailed, "Hugging Face answered without a list of files" unless info.is_a?(Hash) && info["siblings"].is_a?(Array)
       if info["gated"]
@@ -66,9 +66,10 @@ module Capturers
 
     # [{ path:, sha256:, size: }] for the files that git has only a pointer for, one for each
     # content. An entry that does not have the right shape fails the capture: it is a file that
-    # would be missing.
+    # would be missing. So does one without a size: the Hub then left the details out, and nothing
+    # says which files are large.
     def large_files(info)
-      entries = info["siblings"].select { |entry| !entry.is_a?(Hash) || entry["lfs"] }
+      entries = info["siblings"].select { |entry| !entry.is_a?(Hash) || entry["lfs"] || !entry["size"].is_a?(Integer) }
       files = entries.map do |entry|
         lfs = entry["lfs"] if entry.is_a?(Hash)
         name, sha256, size = entry["rfilename"], lfs["sha256"], lfs["size"] if lfs.is_a?(Hash)
@@ -108,22 +109,32 @@ module Capturers
       address = "#{base}/#{file[:path].split("/").map { |segment| ERB::Util.url_encode(segment) }.join("/")}"
       target = path(file[:sha256])
       log("GET #{address}")
+      with_tries do
+        Download.fetch(address, to: target, max_bytes: file[:size], deadline: @deadline)
+        raise ToolFailed, "#{filename(file)} did not match its hash" unless Digest::SHA256.file(target).hexdigest == file[:sha256]
+      rescue TooLarge
+        # Not a limit of Stash: the server sent more than the Hub's record says, so it is another file.
+        raise ToolFailed, "#{filename(file)} is larger than its record says"
+      end
+      large_file(file, path: target)
+    end
+
+    def with_tries
       tries = 0
       begin
         tries += 1
-        Download.fetch(address, to: target, max_bytes: file[:size], deadline: @deadline)
-        raise ToolFailed, "#{filename(file)} did not match its hash" unless Digest::SHA256.file(target).hexdigest == file[:sha256]
+        yield
       rescue ToolFailed => e
         raise if tries >= TRIES
 
         log("huggingface: #{e.message}; trying again")
         retry
       end
-      large_file(file, path: target)
     end
 
     def large_file(file, path: nil, blob: nil)
-      Output.new(role: "original", path: path, filename: filename(file), content_type: "application/octet-stream", blob: blob)
+      Output.new(role: "original", path: path, filename: filename(file), content_type: "application/octet-stream", blob: blob,
+                 sha256: file[:sha256])
     end
 
     # The path in the repository, as an artifact can hold it: one line, and its end when it is long.

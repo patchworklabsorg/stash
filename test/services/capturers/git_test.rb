@@ -339,7 +339,7 @@ class Capturers::GitTest < ActiveSupport::TestCase
     run_git(capture_for("https://huggingface.co/someone/project"), files: { "model.bin" => LFS_POINTER })
 
     assert_equal LFS_POINTER, zip_files["#{ROOT}/model.bin"]
-    assert_includes file_list, "the huggingface capture has the files"
+    assert_includes file_list, "see the huggingface capture for the files"
   end
 
   # --- The clone URL ---

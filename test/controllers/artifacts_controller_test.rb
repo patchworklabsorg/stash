@@ -35,6 +35,15 @@ class ArtifactsControllerTest < ActionDispatch::IntegrationTest
     assert_match(/\Aattachment;/, signed_disposition(response.location))
   end
 
+  test "the download has the name of the artifact, not of a blob that it shares" do
+    @artifact.update!(filename: "renamed.png")
+    sign_in_as(:viewer)
+
+    get artifact_path(@artifact)
+
+    assert_includes signed_disposition(response.location), 'filename="renamed.png"'
+  end
+
   # The Disk service puts the disposition inside the signed token of the URL, not in the query.
   def signed_disposition(location)
     token = location[%r{/rails/active_storage/disk/([^/]+)/}, 1]

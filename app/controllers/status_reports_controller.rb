@@ -11,7 +11,7 @@ class StatusReportsController < ApplicationController
     @stuck = stuck.order(:updated_at).limit(STUCK_LISTED)
     # A job whose worker died waits again: it keeps performed_at, but not its lock.
     due = GoodJob::Job.unfinished.where(scheduled_at: ..Time.current)
-    captures = due.where(queue_name: CaptureJob.queue_name)
+    captures = due.where(queue_name: CaptureJob::QUEUES)
     @running = captures.running.advisory_locked.count
     @waiting = captures.advisory_unlocked.count
     @oldest = due.advisory_unlocked.order(:scheduled_at).first

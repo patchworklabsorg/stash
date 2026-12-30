@@ -12,7 +12,15 @@ require "digest"
 # capture starts over. There is no limit on that, so StuckArchivesJob ends a capture that kills
 # its worker each time.
 class CaptureJob < ApplicationJob
-  queue_as :captures
+  # A large Hugging Face repository can take an hour. It has one thread of its own, so it never holds
+  # the others, and two of them never fill the disk together.
+  HUGGING_FACE_QUEUE = "huggingface".freeze
+  QUEUES = [ "captures", HUGGING_FACE_QUEUE ].freeze
+  queue_as do
+    # FollowPageJob takes a follow, not a capture.
+    subject = arguments.first
+    subject.is_a?(Capture) && subject.method_name == "huggingface" ? HUGGING_FACE_QUEUE : "captures"
+  end
 
   def perform(capture)
     return if capture.finished?
@@ -82,9 +90,8 @@ class CaptureJob < ApplicationJob
   # An artifact for a file that storage has already. Active Storage deletes a blob only when its last
   # attachment is gone, so each artifact can be deleted by itself.
   def store_shared(capture, out)
-    earlier = Artifact.joins(:file_attachment).find_by!(active_storage_attachments: { blob_id: out.blob.id })
     artifact = capture.artifacts.build(role: out.role, filename: out.filename, content_type: out.content_type,
-      byte_size: earlier.byte_size, sha256: earlier.sha256)
+      byte_size: out.blob.byte_size, sha256: out.sha256)
     artifact.file.attach(out.blob)
     artifact.save!
     capture.log!("kept #{out.role} #{out.filename} (#{artifact.byte_size} bytes, sha256 #{artifact.sha256.first(12)})")

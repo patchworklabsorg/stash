@@ -2,7 +2,7 @@
   "ignored_warnings": [
     {
       "warning_type": "Redirect",
-      "fingerprint": "56ca9a70f43695ad0554bc6e394f687e382031767ac28f69511852644cc84007",
+      "fingerprint": "9b66653c4a23d893418dd7da1fdd39e971a909d42bc79bd828f95054a3d733c1",
       "note": "The redirect goes to a signed, short-lived Active Storage URL for an artifact the signed-in person may see. That host is the storage service, so allow_other_host is the point."
     },
     {

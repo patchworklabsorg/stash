@@ -344,6 +344,17 @@ class Follows::CheckTest < ActiveSupport::TestCase
     assert Follows::Check.call(follow, fingerprint: "git:#{OLD}"), "a day later"
   end
 
+  test "a failed huggingface capture is tried again a day later, unless it would fail the same way" do
+    { nil => true, "too_large" => false, "not_public" => false }.each do |code, again|
+      follow = follow_for("https://huggingface.co/someone/model-#{code || 'broken'}", fingerprint: "git:#{OLD}")
+      archive = add_archive(follow, status: "partial", at: 25.hours.ago)
+      archive.captures.create!(method_name: "huggingface", status: "failed", error_code: code, position: 0)
+      archive.captures.create!(method_name: "git", status: "done", position: 1)
+
+      assert_equal again, Follows::Check.call(follow, fingerprint: "git:#{OLD}").present?, code.inspect
+    end
+  end
+
   test "a git capture that a rerun fixed no longer counts as failed" do
     follow = follow_for("https://gitlab.com/group/project", fingerprint: "git:#{OLD}")
     archive = add_archive(follow, status: "done", at: 25.hours.ago)

@@ -281,7 +281,7 @@ module Capturers
       pointers = lfs_pointers
       return [] if pointers.empty?
       # Capturers::HuggingFace keeps them, one by one, with a limit that fits models and datasets.
-      return [ "lfs #{pointers.size} files are pointer files here; the huggingface capture has the files" ] if Router.hugging_face(url)
+      return [ "lfs #{pointers.size} files are pointer files here; see the huggingface capture for the files" ] if Router.hugging_face(url)
 
       objects = {}
       begin

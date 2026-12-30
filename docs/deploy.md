@@ -48,7 +48,7 @@ flowchart LR
 | `HUGGINGFACE_TIMEOUT`, `HUGGINGFACE_MAX_BYTES` | defaults 3600 seconds, 10 GB, for all the large files of one repository together. During the capture the files are in `/tmp` and then in storage too, so the host needs twice the limit free | the same |
 | `FOLLOW_LOOK_MINUTES`, `FOLLOW_QUIET_MINUTES`, `FOLLOW_MAX_WAIT_HOURS`, `FOLLOW_UNCHECKED_HOURS`, `FOLLOW_DEFAULT_DAYS`, `FOLLOW_MAX_DAYS`, `FOLLOW_MAX_ARCHIVES` | defaults 15, 30, 6, 24, 90, 365, 100 (`design.md`, "Follows") | the same |
 | `EVENTS_CLIENTS`, `EVENTS_<NAME>_CLIENT_ID`, `EVENTS_<NAME>_URL`, `EVENTS_<NAME>_SECRET` | the patch apps that get events (see "Events to patch apps"). Optional: without them, Stash sends none | its own endpoints and secrets, of staging apps only |
-| `GOOD_JOB_MAX_THREADS` | `2`. The `events` queue has one more thread | `1`, and the same |
+| `GOOD_JOB_MAX_THREADS` | `2`. The `events` and `huggingface` queues have one more thread each | `1`, and the same |
 
 The worker needs `/tmp` with room for a capture (a video or a repository), and `/dev/shm` of at least 1 GB or Chromium with `--disable-dev-shm-usage` (already set). Give the worker container 2 GB of memory. Chromium draws WebGL in software (`--use-angle=swiftshader --enable-unsafe-swiftshader`, see `design.md`, "Dynamic pages"): a canvas-heavy page can hold one CPU for the half minute before the capturer freezes it, and the second flag trades shader-compiler hardening for working WebGL, with the container as the boundary. Debian's `chromium` package ships the SwiftShader libraries the flags need.
 

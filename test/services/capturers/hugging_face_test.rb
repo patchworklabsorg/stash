@@ -85,6 +85,17 @@ class Capturers::HuggingFaceTest < ActiveSupport::TestCase
     stub_request(:get, FILE).to_return(body: "x" * WEIGHTS.bytesize)
     error = assert_raises(Capturers::ToolFailed) { run_capture }
     assert_includes error.message, "did not match its hash"
+
+    stub_request(:get, FILE).to_return(body: "x" * (WEIGHTS.bytesize + 1))
+    error = assert_raises(Capturers::ToolFailed) { run_capture }
+    assert_includes error.message, "larger than its record says"
+  end
+
+  test "a record that the Hub fails to give is asked for again" do
+    record = JSON.generate(sha: COMMIT, siblings: [])
+    stub_request(:get, "#{HUB}/api/datasets/someone/data?blobs=true").to_return({ status: 503 }, { body: record })
+
+    assert_equal %w[huggingface.json], run_capture.map(&:filename)
   end
 
   test "a gated repository and one that the Hub does not show are not public" do
@@ -101,6 +112,8 @@ class Capturers::HuggingFaceTest < ActiveSupport::TestCase
       stub_info(files)
       assert_raises(Capturers::ToolFailed, files.inspect) { run_capture }
     end
+    stub_info([ { rfilename: "model.bin" } ])
+    assert_raises(Capturers::ToolFailed, "the Hub left out the sizes") { run_capture }
     stub_info([], sha: "main")
     assert_raises(Capturers::ToolFailed) { run_capture }
     stub_info([], siblings: nil)
@@ -132,14 +145,14 @@ class Capturers::HuggingFaceReuseTest < ActiveJob::TestCase
 
   def download_url(name) = "#{HUB}/someone/#{name}/resolve/#{COMMIT}/m.bin"
 
-  def archive_model(name)
-    body = { sha: COMMIT, siblings: [ { rfilename: "m.bin", lfs: { sha256: Digest::SHA256.hexdigest(WEIGHTS), size: WEIGHTS.bytesize } } ] }
+  def archive_model(name, file: "m.bin")
+    body = { sha: COMMIT, siblings: [ { rfilename: file, size: WEIGHTS.bytesize, lfs: { sha256: Digest::SHA256.hexdigest(WEIGHTS), size: WEIGHTS.bytesize } } ] }
     stub_request(:get, "#{HUB}/api/models/someone/#{name}?blobs=true").to_return(body: JSON.generate(body))
     stub_request(:get, download_url(name)).to_return(body: WEIGHTS)
     capture = create_archive(url: "#{HUB}/someone/#{name}").captures.create!(method_name: "huggingface")
     CaptureJob.perform_now(capture)
     assert_equal "done", capture.reload.status, capture.error
-    capture.artifacts.find_by!(filename: "m.bin")
+    capture.artifacts.find_by!(filename: file)
   end
 
   test "a file of an earlier archive of the URL is shared, and outlives that archive" do
@@ -152,6 +165,20 @@ class Capturers::HuggingFaceReuseTest < ActiveJob::TestCase
 
     perform_enqueued_jobs { first.archive.destroy! }
     assert_equal WEIGHTS, second.reload.file.download
+  end
+
+  test "a shared file that was renamed has its new name" do
+    first = archive_model("model")
+    second = archive_model("model", file: "new.bin")
+
+    assert_equal first.file.blob, second.file.blob
+    assert_requested :get, download_url("model"), times: 1
+  end
+
+  test "it has a queue of its own" do
+    captures = %w[huggingface git].map { |method| create_archive.captures.create!(method_name: method) }
+
+    assert_equal %w[huggingface captures], captures.map { |capture| CaptureJob.new(capture).queue_name }
   end
 
   test "a file of another repository is not shared" do

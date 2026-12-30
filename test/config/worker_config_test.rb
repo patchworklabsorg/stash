@@ -12,11 +12,11 @@ class WorkerConfigTest < ActiveSupport::TestCase
     assert_equal expected, GoodJob::Configuration.new({}).threads
   end
 
-  test "events have a thread of their own, and every other queue shares the rest" do
+  test "events and Hugging Face captures have a thread of their own each, and every other queue shares the rest" do
     schedulers = GoodJob::Configuration.new({}).queue_string.split(";")
 
-    assert_equal [ "-events", "events:1" ], schedulers
-    assert_equal({ exclude: [ "events" ] }, GoodJob::Job.queue_parser(schedulers.first))
+    assert_equal [ "-events,huggingface", "events:1", "huggingface:1" ], schedulers
+    assert_equal({ exclude: [ "events", "huggingface" ] }, GoodJob::Job.queue_parser(schedulers.first))
     assert_equal "events", EventDeliveryJob.new.queue_name
   end
 
