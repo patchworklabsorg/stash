@@ -19,8 +19,9 @@ class ResultRecord < CentralRecord
   MAX_FILE_BYTES = (2**63 - 1) / MAX_FILES
   MAX_REFERENCE_KEYS = 30
   MAX_REFERENCE_VALUE = 2048
-  # A URL with a query, which can be a signed storage URL, or the signature of one without its scheme.
-  SIGNED_URL = %r{https?://\S*\?|[?&](?:X-Amz-|X-Goog-|Signature=|sig=)}i
+  # The query of a URL, which can hold the signature of a storage URL, and a signature without the URL,
+  # as in the name of a file that wget saved. `%3F`, `%26` and `%3D` are `?`, `&` and `=`.
+  SIGNATURE = %r{(https?://[^\s?]*)\?\S*|(?:[?&]|%3F|%26)(?:X-Amz-|X-Goog-|(?:Signature|sig)(?:=|%3D))\S*}i
 
   validates :client_id, :project, :url, presence: true
   validates :project, length: { maximum: Project::MAX_ID }
@@ -68,12 +69,18 @@ class ResultRecord < CentralRecord
 
   def normalize
     self.url = url.to_s.strip
-    self.reference = reference.merge("project" => project) if reference.is_a?(Hash)
+    self.reference = reference.merge("project" => project).to_h { |key, value| [ unsigned(key), unsigned(value) ] } if reference.is_a?(Hash)
     return unless files_valid?
 
-    self.files = files.map { |file| file.slice(*FILE_KEYS) }
+    self.files = files.map { |file| file.slice(*FILE_KEYS).merge("name" => unsigned(file["name"])) }
     self.files_count = files.size
     self.total_bytes = files.sum { |file| file["size_bytes"] }
+  end
+
+  # Stash never holds a signed URL, wherever an app puts it. The text is cut and not refused, so one
+  # file with such a name does not cost the project its record.
+  def unsigned(text)
+    text.is_a?(String) ? text.gsub(SIGNATURE, '\1?[removed]') : text
   end
 
   # `project` does not count: Stash sets it.
@@ -81,7 +88,7 @@ class ResultRecord < CentralRecord
     flat = reference.is_a?(Hash) && reference.except("project").size <= MAX_REFERENCE_KEYS && reference.all? do |key, value|
       [ key, value ].all? { |text| storable?(text, MAX_REFERENCE_VALUE) }
     end
-    errors.add(:reference, "must be a flat object of at most #{MAX_REFERENCE_KEYS} strings, without a URL that has a query") unless flat
+    errors.add(:reference, "must be a flat object of at most #{MAX_REFERENCE_KEYS} strings") unless flat
   end
 
   # A signed storage URL carries its signature in the query, so a link with a query is refused: anyone
@@ -98,12 +105,11 @@ class ResultRecord < CentralRecord
   def files_are_complete
     return if files_valid?
 
-    errors.add(:files, "must be a list of at most #{MAX_FILES} objects with a unique name (not a URL that has a query), size_bytes and sha256")
+    errors.add(:files, "must be a list of at most #{MAX_FILES} objects with a name, size_bytes and sha256")
   end
 
   def files_valid?
-    files.is_a?(Array) && files.size <= MAX_FILES && files.all? { |file| file_valid?(file) } &&
-      files.uniq { |file| file["name"] }.size == files.size
+    files.is_a?(Array) && files.size <= MAX_FILES && files.all? { |file| file_valid?(file) }
   end
 
   def file_valid?(file)
@@ -114,8 +120,8 @@ class ResultRecord < CentralRecord
       size.is_a?(Integer) && size.between?(0, MAX_FILE_BYTES)
   end
 
-  # Postgres refuses a null byte, and Stash never holds a signed URL, wherever an app puts it.
+  # Postgres refuses a null byte.
   def storable?(text, max)
-    text.is_a?(String) && text.length <= max && text.exclude?("\0") && !text.match?(SIGNED_URL)
+    text.is_a?(String) && text.length <= max && text.exclude?("\0")
   end
 end

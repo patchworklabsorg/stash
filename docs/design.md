@@ -373,7 +373,7 @@ Krater keeps the results of a completed project in a staff-only archive. Staff w
 
 - **Its own table.** Every reader opens every archive, and the archive API answers any patch app. A flag on `archives` would need a check in each of those queries, and one that is missed shows the record. `ResultRecordPolicy` shows records to admins only, and no API call reads one.
 - **No hint for the others.** `/results` answers 403 to a person who is not an admin before it looks for the record. A project with a record and nothing else is a 404 for them, the same as a project that does not exist.
-- **The link gives no access.** It is a page of the app, and the app checks who opens it. The model refuses a URL with a query in the link, in the reference and in a file name, and the known signature parameters without a URL, so a signed storage URL of S3, Google or Azure cannot get in.
+- **The link gives no access.** It is a page of the app, and the app checks who opens it. The model refuses a link with a query. In a file name and in the reference it cuts the query of a URL, and the signature parameters of S3, Google and Azure without a URL, so a signed storage URL cannot get in, and one odd file name does not cost the project its record.
 - **The app owns the record.** The API keys it on the token's `client_id` and the app's project id, so an app changes and removes its own records only. The pages in Stash are read-only.
 
 ## Many URLs at once

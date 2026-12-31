@@ -18,10 +18,9 @@ class ResultRecordTest < ActiveSupport::TestCase
   test "a file needs a name, a size and a SHA-256, and nothing else is kept" do
     [ FILE.except("sha256"), FILE.merge("sha256" => "a" * 63), FILE.merge("sha256" => "#{"a" * 64}\n"), FILE.merge("size_bytes" => -1),
       FILE.merge("size_bytes" => "7"), FILE.merge("size_bytes" => 2**63), FILE.merge("name" => ""), FILE.merge("name" => "a\0"),
-      FILE.merge("name" => "a" * 1025), FILE.merge("name" => "https://s3.example.org/x?X-Amz-Signature=abc"), "model.pt", nil ].each do |file|
+      FILE.merge("name" => "a" * 1025), "model.pt", nil ].each do |file|
       assert_not build(files: [ file ]).valid?, file.inspect
     end
-    assert_not build(files: [ FILE, FILE ]).valid?
     assert_not build(files: {}).valid?
 
     record = build(files: [ FILE.merge("download_url" => "https://s3.example.org/x?signature=1") ])
@@ -29,13 +28,26 @@ class ResultRecordTest < ActiveSupport::TestCase
     assert_equal [ FILE ], record.files
   end
 
-  test "a reference is at most 30 strings besides the project, and none is a URL with a query" do
+  test "a signature is cut from every text, and the record is kept" do
+    signed = [ "https://s3.example.org/x.pt?X-Amz-Expires=9&X-Amz-Signature=SECRET", "jobs/1/x.pt?X-Amz-Algorithm=A&X-Amz-Signature=SECRET",
+      "x.pt?AWSAccessKeyId=a&Signature=SECRET&Expires=1", "x.pt?X-Goog-Signature=SECRET", "x.pt?sv=1&sig=SECRET", "x.pt?token=1&SIG=SECRET",
+      "https%3A%2F%2Fs3.example.org%2Fx.pt%3FX-Amz-Signature%3DSECRET", "x.pt%3Fsv%3D1%26sig%3DSECRET" ]
+    plain = [ "what is this? a file & a=b.txt", "design=1&signal=2", "a?b=c", "https://krater.example.org/projects/1", "é ü" ]
+
+    record = build(files: (signed + signed + plain).map { |name| FILE.merge("name" => name) },
+      reference: signed.each_with_index.to_h { |text, n| [ "key#{n}", text ] }.merge("https://s3.example.org/x?X-Amz-Signature=SECRET" => "a"))
+    record.save!
+
+    assert_not_includes record.reload.attributes.to_json, "SECRET"
+    assert_equal "jobs/1/x.pt?[removed]", record.files.second["name"]
+    assert_equal plain, record.files.last(plain.size).pluck("name")
+  end
+
+  test "a reference is at most 30 strings besides the project" do
     assert_predicate build(reference: (1..30).to_h { |n| [ "key#{n}", "value" ] }), :valid?
     assert_predicate build(reference: { "project_url" => "https://krater.example.org/projects/1" }), :valid?
 
-    [ (1..31).to_h { |n| [ "key#{n}", "value" ] }, { "a" => 1 }, { "a" => "x" * 2049 }, { "a" => "\0" }, nil,
-      { "manifest" => "https://s3.example.org/manifest.json?X-Amz-Signature=abc" },
-      { "https://s3.example.org/manifest.json?X-Amz-Signature=abc" => "a" }, { "a" => "s3.example.org/x?AWSAccessKeyId=a&Signature=b" } ].each do |reference|
+    [ (1..31).to_h { |n| [ "key#{n}", "value" ] }, { "a" => 1 }, { "a" => "x" * 2049 }, { "a" => "\0" }, nil ].each do |reference|
       assert_not build(reference: reference).valid?, reference.inspect
     end
   end
