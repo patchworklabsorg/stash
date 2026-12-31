@@ -97,7 +97,7 @@ class ResultRecord < CentralRecord
     uri = URI.parse(url.to_s)
     return errors.add(:url, "must be an http or https URL") unless uri.is_a?(URI::HTTP) && uri.host.present?
 
-    errors.add(:url, "must be a page, without a query, a fragment or a password") if uri.query || uri.fragment || uri.userinfo
+    errors.add(:url, "must be a page, without a query, a fragment or a password") if uri.query || uri.fragment || uri.userinfo || url.match?(SIGNATURE)
   rescue URI::Error
     errors.add(:url, "is not a valid URL")
   end

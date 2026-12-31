@@ -8,7 +8,7 @@ class ResultRecordTest < ActiveSupport::TestCase
   end
 
   test "a signed storage URL is refused" do
-    [ "https://s3.example.org/archive/1/model.pt?X-Amz-Signature=abc", "https://krater.example.org/a?", "https://krater.example.org/a#b",
+    [ "https://s3.example.org/archive/1/model.pt?X-Amz-Signature=abc", "https://s3.example.org/model.pt%3FX-Amz-Signature=abc", "https://krater.example.org/a?", "https://krater.example.org/a#b",
       "https://user:secret@krater.example.org/a", "javascript:alert(1)", "/admin/archives/1", "https://", "" ].each do |url|
       assert_not build(url: url).valid?, url
     end
