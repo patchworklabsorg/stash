@@ -79,6 +79,22 @@ class ResultsControllerTest < ActionDispatch::IntegrationTest
     assert_select "section[aria-labelledby=files] tbody tr", count: 1
   end
 
+  test "a page past the end, or too large for the database, says so" do
+    record = create_record
+    sign_in_as(:admin)
+
+    [ 4, "99999999999999999999" ].each do |page|
+      get results_path(page: page)
+      assert_response :success
+      assert_includes response.body, "Nothing on this page"
+      assert_not_includes response.body, "No results yet"
+
+      get result_path(record, page: page)
+      assert_response :success
+      assert_includes response.body, "No files on this page."
+    end
+  end
+
   test "an admin finds a record in the list, by search and from the archive list" do
     record = create_record
     create_record(project: "prj_2", title: "Boat")

@@ -8,11 +8,11 @@ class ResultsController < ApplicationController
 
   def index
     @q = params[:q].delete("\0").strip.presence if params[:q].is_a?(String)
-    @records = policy_scope(ResultRecord).without_files.matching(@q).recent.page(params[:page])
+    @records = policy_scope(ResultRecord).without_files.matching(@q).recent.page(page_number)
   end
 
   def show
     @record = policy_scope(ResultRecord).find_by_public_param!(params[:id])
-    @files = Kaminari.paginate_array(@record.files).page(params[:page]).per(FILES_PER_PAGE)
+    @files = Kaminari.paginate_array(@record.files).page(page_number).per(FILES_PER_PAGE)
   end
 end

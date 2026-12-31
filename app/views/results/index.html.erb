@@ -18,7 +18,9 @@
     <% end %>
   <% end %>
 
-  <% if @records.empty? %>
+  <% if past_the_end?(@records) %>
+    <%= render "shared/past_the_end" %>
+  <% elsif @records.empty? %>
     <div class="card">
       <% if @q %>
         <%= empty_state "No result matches “#{@q}”", body: "Try the project id, a part of its title or a member's Patchwork ID.", icon: :search_x %>
