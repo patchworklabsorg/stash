@@ -98,7 +98,7 @@ The guide names the lead tokens after the lead patch of Weave. In Stash `grape` 
 
 ⌘K (Ctrl+K) opens the command bar (`shared/_command_bar`): the pages that the person can open, the theme, sign out, and a search of the archives. Add a new page there too.
 
-A time on a page goes through `time_label` (`TimeHelper`). It shows in the time zone of the reader's browser, with the UTC time in the title. The filters, the API and the logs stay in UTC.
+A time on a page goes through `time_label` (`TimeHelper`). It shows in the time zone of the reader's browser, with the UTC time in the title. A day that a person picks (the date filters, the end of a follow) is a day in that zone too, and `zone_hint` names the zone next to the field. The API and the logs stay in UTC.
 
 A color is a token of `app/assets/tailwind/application.css`. The error pages in `public/` and the README frame load no stylesheet, so they hold a copy. `test/lib/look_test.rb` checks the copies and the contrast of the text.
 

@@ -1,13 +1,23 @@
 <%#
-  Sends the time zone of the browser to the server in a cookie, for TimeHelper. The sign-in page sets
-  it before a person sees a time. Without the cookie the pages show UTC and say so.
+  Sends the time zone of the browser to the server in a cookie, for TimeHelper. The first page in a new
+  browser, or in a new time zone, was made without that cookie, so it loads once more: then every time,
+  day and date field on it is right. It does not load again when the browser keeps no cookies.
+
+  A page that must not load twice leaves the cookie alone: the answer to a form, a page with a flash
+  message, and an error page (the sign-in callback works once). It names the zone it was made for, and a
+  form on it is read in the same zone. The next page sets the cookie.
 %>
 
 <script nonce="<%= content_security_policy_nonce %>">
   (() => {
+    const mayReload = <%= (request.get? && response.successful? && flash.empty?).to_json %>;
     const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
-    if (!zone) return;
+    if (!mayReload || !zone) return;
     const secure = location.protocol === "https:" ? "; secure" : "";
-    document.cookie = `tz=${encodeURIComponent(zone)}; path=/; max-age=31536000; samesite=lax${secure}`;
+    const cookie = `tz=${encodeURIComponent(zone)}`;
+    const kept = () => document.cookie.split("; ").includes(cookie);
+    const known = kept();
+    document.cookie = `${cookie}; path=/; max-age=31536000; samesite=lax${secure}`;
+    if (!known && kept()) location.reload();
   })();
 </script>

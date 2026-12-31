@@ -120,6 +120,27 @@ class ArchiveFilterTest < ActiveSupport::TestCase
     assert_filters({ from: "2026-12-15T19:00:00-05:00" }, after)
   end
 
+  test "a day in another zone starts and ends at midnight there, also when the clock changes" do
+    url = ->(time) { "https://example.org/#{time.to_i}" }
+    # November 1, 2026 has 25 hours in New York: 04:00 UTC to 05:00 UTC the next day.
+    times = [ Time.utc(2026, 11, 1, 3, 59, 59), Time.utc(2026, 11, 1, 4), Time.utc(2026, 11, 2, 4, 59, 59), Time.utc(2026, 11, 2, 5) ]
+    times.each { |time| create_archive(url: url.call(time), created_at: time) }
+    day = ActionController::Parameters.new(from: "2026-11-01", to: "2026-11-01")
+
+    found = ArchiveFilter.new(day, zone: "America/New_York").apply(Archive.all)
+    assert_equal times[1..2].map(&url), found.order(:created_at).pluck(:url)
+  end
+
+  test "a day has both of its last hours where the clock goes back at midnight" do
+    # In Santiago, 11 PM on April 3, 2027 comes twice. April 4 starts at 04:00 UTC.
+    archive = create_archive(created_at: Time.utc(2027, 4, 4, 3, 30))
+    found = ->(day) { ArchiveFilter.new(ActionController::Parameters.new(from: day, to: day), zone: "America/Santiago").apply(Archive.all).to_a }
+
+    assert_equal [ archive ], found.call("2027-04-03")
+    assert_empty found.call("2027-04-04")
+    travel_to(Time.utc(2027, 1, 1)) { assert_equal Time.utc(2027, 4, 4, 3, 59, 59), Follow.ends_at_for("2027-04-03", "America/Santiago").change(usec: 0) }
+  end
+
   test "filters by project and patch" do
     one = create_archive(url: "https://example.org/a", reference: { "project" => "prj_1", "patch" => "ganymede" })
     two = create_archive(url: "https://example.org/b", reference: { "project" => "prj_12", "patch" => "ganymede" })

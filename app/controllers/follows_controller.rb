@@ -5,12 +5,12 @@ class FollowsController < ApplicationController
   def create
     url = params[:url].to_s
     authorize Follow
-    ends_at = Follow.ends_at_for(params[:ends_on])
+    ends_at = Follow.ends_at_for(params[:ends_on], helpers.viewer_time_zone)
     return back_to(url, alert: "Pick the day the follow ends.") unless ends_at
 
     follow, = Follow.start!(url: url, owner: Follow::STASH_OWNER, ends_at: ends_at,
       watch: params[:watch], requested_by_sub: current_user.sub)
-    back_to(url, **(follow.active? ? { notice: "Following #{url}." } : { alert: Follows::Watch.limit_reached }))
+    back_to(url, **(follow.active? ? { notice: "Following #{url} until #{helpers.time_with_utc(follow.ends_at)}." } : { alert: Follows::Watch.limit_reached }))
   rescue ActiveRecord::RecordInvalid => e
     back_to(url, alert: "Could not follow: #{e.record.errors.full_messages.to_sentence}.")
   end

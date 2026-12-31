@@ -7,7 +7,7 @@ class ArchivesController < ApplicationController
   before_action :set_archive, only: %i[show compare refs rerun destroy]
 
   def index
-    @filter = ArchiveFilter.new(params)
+    @filter = ArchiveFilter.new(params, zone: helpers.viewer_time_zone)
     @archives = @filter.apply(policy_scope(Archive)).recent.includes(:current_captures).page(page_number)
     @apps = policy_scope(Archive).where.not(client_id: nil).distinct.order(:client_id).pluck(:client_id)
     @followed = Follow.watching.where(normalized_url: @archives.map(&:normalized_url)).distinct.pluck(:normalized_url).to_set
@@ -93,7 +93,8 @@ class ArchivesController < ApplicationController
 
     if (made = @batch.made.first)
       flash[:alert] = @watch.problems.values.to_sentence if @watch&.problems&.any?
-      redirect_to made, notice: "Archiving #{made.url}#{" and following it" if @watch&.follows&.any?}."
+      follow = @watch&.follows&.first
+      redirect_to made, notice: "Archiving #{made.url}#{" and following it until #{helpers.time_with_utc(follow.ends_at)}" if follow}."
     else
       @archive = @batch.refused.first
       render :new, status: :unprocessable_content
@@ -176,7 +177,7 @@ class ArchivesController < ApplicationController
     end
     @archive.errors.add(:note, :too_long, count: Archive::MAX_NOTE) if @archive.note.to_s.length > Archive::MAX_NOTE
     if @follow_offer[:ticked] && @follow_offer[:repositories].any?
-      ends_at = Follow.ends_at_for(@follow_offer[:day])
+      ends_at = follow_ends_at
       @archive.errors.add(:base, "Pick the day the follow ends.") if ends_at.nil?
       @archive.errors.add(:base, "The follow must end in the future.") if ends_at&.past?
     end
@@ -194,12 +195,17 @@ class ArchivesController < ApplicationController
     }
   end
 
+  # The end of the day that the person picked, or nil.
+  def follow_ends_at
+    Follow.ends_at_for(@follow_offer[:day], helpers.viewer_time_zone)
+  end
+
   # `archives` are new archives and ArchiveBatch::Recent values. The offer is for repositories only,
   # so a box that was ticked before the URL changed to a page starts nothing.
   def start_follows(archives)
     authorize Follow, :create?
     urls = archives.map(&:url).select { |url| Capturers::Router.kind_for(url) == "repo" }
-    Follows::Watch.new(urls, ends_at: Follow.ends_at_for(@follow_offer[:day]), requested_by_sub: current_user.sub).call
+    Follows::Watch.new(urls, ends_at: follow_ends_at, requested_by_sub: current_user.sub).call
   end
 
   # The project that the form (or a link to it) names. An archive joins a project of an app through

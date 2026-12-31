@@ -21,11 +21,13 @@ class TimeHelperTest < ActionView::TestCase
     end
   end
 
-  test "a picked day is the same day for every reader" do
-    cookies[:tz] = "Asia/Tokyo"
-
-    assert_match ">Oct 13, 2026<", day_label(@time.end_of_day)
-    assert_match ">Oct 14, 2026<", time_label(@time.end_of_day)
+  test "the hint of a date field names the zone of the reader, or UTC" do
+    { "America/New_York" => "Days are in your time zone, America/New York.", nil => "Days are in UTC.",
+      "UTC" => "Days are in UTC.", "Mars/Olympus" => "Days are in UTC." }.each do |zone, hint|
+      @viewer_time_zone = nil
+      cookies[:tz] = zone
+      assert_equal hint, zone_hint
+    end
   end
 
   test "nothing for no time" do

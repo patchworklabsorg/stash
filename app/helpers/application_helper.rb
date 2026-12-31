@@ -56,16 +56,17 @@ module ApplicationHelper
     archive.follow_reason&.tr("_", " ")
   end
 
-  # The day field of a new follow. The default end is FOLLOW_DEFAULT_DAYS from now.
+  # The day field of a new follow, in days of the reader. The default end is FOLLOW_DEFAULT_DAYS from now.
   def follow_until_field(form, name, value: nil, **options)
-    form.date_field name, value: value || (Date.current + Follow.default_length).iso8601, min: Date.tomorrow.iso8601,
-      max: (Date.current + Follow.max_length - 1.day).iso8601, required: true, class: "field", **options
+    today = Time.current.in_time_zone(viewer_time_zone).to_date
+    form.date_field name, value: value || (today + Follow.default_length).iso8601, min: today.tomorrow.iso8601,
+      max: (today + Follow.max_length - 1.day).iso8601, required: true, class: "field", **options
   end
 
   # Until when Stash follows a URL, and when it looks next.
   def follow_schedule(follow)
     safe_join([
-      "until ", day_label(follow.ends_at),
+      "until ", time_label(follow.ends_at),
       ", next look ", time_label(follow.next_check_at, :datetime)
     ])
   end

@@ -11,10 +11,12 @@
 #   app                  the client_id of a patch app
 #   via                  what made the archive: "follow", "person" or "request" (a patch app's), as
 #                        ApplicationHelper#archive_source names it
-#   from, to             the creation time: a date (a whole day in UTC, both ends included) or an
+#   from, to             the creation time: a date (a whole day in `zone`, both ends included) or an
 #                        ISO 8601 time
 #   reference[project]   a value of the reference, matched in full
 #   reference[patch]
+#
+# The page passes the zone of the reader (TimeHelper). The API keeps the default, UTC.
 #
 # A value that cannot match (an unknown status, a bad date) is an error, not a filter to ignore:
 # the caller would read the whole archive as the answer. `apply` returns nothing then.
@@ -35,7 +37,8 @@ class ArchiveFilter
   # The names of the parameters that have a bad value.
   attr_reader :errors
 
-  def initialize(params)
+  def initialize(params, zone: "UTC")
+    @zone = zone
     @errors = []
     @values = KEYS.to_h { |key| [ key, read(key, params[key]) ] }
     reference = params[:reference]
@@ -47,8 +50,8 @@ class ArchiveFilter
       @errors << "reference"
     end
     CHOICES.each { |key, choices| @errors << key if self[key] && choices.exclude?(self[key]) }
-    @from = parse_time("from", &:beginning_of_day)
-    @to = parse_time("to", &:end_of_day)
+    @from = parse_time("from") { |date| date.in_time_zone(@zone) }
+    @to = parse_time("to") { |date| TimeHelper.end_of_date(date, @zone) }
   end
 
   # The value of a parameter as the caller gave it, or nil.
@@ -118,7 +121,7 @@ class ArchiveFilter
   def parse_time(key)
     value = self[key]
     return nil if value.nil?
-    return yield(Date.iso8601(value).in_time_zone("UTC")) if value.match?(DATE)
+    return yield(Date.iso8601(value)) if value.match?(DATE)
     raise ArgumentError unless value.match?(TIME)
 
     # Time.iso8601 moves February 31 to March. Date refuses it.

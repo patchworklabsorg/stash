@@ -5,7 +5,7 @@
 
   <div class="field-group">
     <%= form.label :ends_on, "Follow until", class: "field-label" %>
-    <%= follow_until_field form, :ends_on %>
+    <%= follow_until_field form, :ends_on, aria: { describedby: "ends_on_hint" } %>
   </div>
 
   <% if Capturers::Router.kind_for(url) == "repo" %>
@@ -18,4 +18,6 @@
   <%= form.button type: :submit, class: "btn btn-secondary" do %>
     <%= icon(:repeat) %>Follow
   <% end %>
+
+  <p class="field-hint basis-full" id="ends_on_hint">The follow ends at the end of that day. <%= zone_hint %></p>
 <% end %>
