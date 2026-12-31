@@ -93,7 +93,8 @@ class Archive < CentralRecord
   # jsonb writes these escaped in its text form ("a\"b" for a"b, "a\\\\b" for a\\b), so the JSON
   # text does not hold them as they were typed.
   ESCAPED_IN_JSON_TEXT = /["\\\u0000-\u001F]/
-  # Below three characters there is no whole trigram to look up, so an index does not help.
+  # Below three characters there is no whole trigram to look up, so an index does not help. It does
+  # not help a term without letters and digits ("---") either: pg_trgm makes trigrams of words only.
   MIN_TRIGRAM = 3
 
   # Archives whose URL, host, note or any reference value (project, member, submission ...) has the term.

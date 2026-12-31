@@ -2,13 +2,13 @@
 # archives for a term with few matches, because the ordered scan on created_at had to walk the
 # whole table before it could stop. Trigram indexes answer the ILIKE of each searched field.
 #
-# This migration does NOT create pg_trgm. Stash's role has CONNECT on patchwork-central and
-# nothing more (modules/central-db in patchworklabsorg/infra: "GRANT CONNECT ON DATABASE"), and
-# CREATE EXTENSION needs CREATE on the database, trusted extension or not. The central database
-# host creates it in the "stash" schema, which the role's search_path names, so gin_trgm_ops
-# resolves unqualified and no other app's schema gets a new object. Deploy that host BEFORE this
-# migration: it stops with the message below when the extension is missing, because an index that
-# is quietly left out would leave the search reading every row (docs/deploy.md).
+# In production and staging this migration does NOT create pg_trgm. Stash's role has CONNECT on
+# patchwork-central and nothing more (modules/central-db in patchworklabsorg/infra: "GRANT CONNECT
+# ON DATABASE"), and CREATE EXTENSION needs CREATE on the database, trusted extension or not. The
+# central database host creates it in the "stash" schema, which the role's search_path names, so
+# gin_trgm_ops resolves unqualified and no other app's schema gets a new object. Deploy that host
+# BEFORE this migration: it stops with the message below when the extension is missing, because an
+# index that is quietly left out would leave the search reading every row (docs/deploy.md).
 #
 # The reference index is on the whole JSON text, not on one key: jsonb_each_text cannot use an
 # index, so Archive.matching narrows the rows by the JSON text first and the exact check still
@@ -39,6 +39,9 @@ class AddTrigramIndexesToArchives < ActiveRecord::Migration[8.1]
   }.freeze
 
   def up
+    # The local role is a superuser, and nothing else adds the extension to a database that a
+    # developer already has.
+    enable_extension "pg_trgm" if Rails.env.local? && !trigram_ops?
     raise StandardError, MISSING unless trigram_ops?
 
     # A CREATE INDEX CONCURRENTLY that fails leaves the index behind with indisvalid = false, and
