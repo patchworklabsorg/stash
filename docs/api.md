@@ -281,8 +281,8 @@ Content-Type: application/json
 
 - The project id is the same one that you send as `reference.project` with an archive, at most 200 characters. Escape it for a URL path. It cannot hold a `/`.
 - `url` is required: your page of the results, at most 2048 characters. Your app checks who opens it. Stash refuses a URL with a query, a fragment or a password, because a signed storage URL has its signature there. Never send one.
-- `files` is required: the whole list, at most 50,000 files, each with a `name` of its own (at most 1024 characters), its `size_bytes` and its `sha256`. Stash adds up the total size and drops any other key.
-- `reference` is optional: a flat JSON object of at most 30 strings, each at most 2048 characters. The page shows it and the search matches its values. Stash sets `project` in it. `project_title` is the title of the page.
+- `files` is required: the whole list, at most 20,000 files, each with a `name` of its own (at most 1024 characters), its `size_bytes` and its `sha256`. Stash adds up the total size and drops any other key.
+- `reference` is optional: a flat JSON object of at most 30 strings, each at most 2048 characters. A URL in it cannot have a query. The page shows it and the search matches its values. Stash sets `project` in it. `project_title` is the title of the page.
 
 The call is idempotent on the project id: the first one makes the record, and each later one replaces all its values.
 
@@ -313,7 +313,7 @@ removes the record. Send it when you remove the results.
 | 204 | `DELETE` removed the record |
 | 404 | `{"error":"not_found"}`: `DELETE` found no record of yours. Treat it as done |
 | 403 | `{"error":"client_not_allowed"}`: the token has no `client_id` of its own (see "Follow a URL over time") |
-| 413 | the body is larger than 16 MB |
+| 413 | the body is larger than 8 MB |
 | 422 | `{"error":"invalid","details":[...]}`. Stash changes nothing |
 
 ## Events

@@ -29,6 +29,28 @@ class ResultRecordTest < ActiveSupport::TestCase
     assert_equal [ FILE ], record.files
   end
 
+  test "a reference is at most 30 strings besides the project, and none is a URL with a query" do
+    assert_predicate build(reference: (1..30).to_h { |n| [ "key#{n}", "value" ] }), :valid?
+    assert_predicate build(reference: { "project_url" => "https://krater.example.org/projects/1" }), :valid?
+
+    [ (1..31).to_h { |n| [ "key#{n}", "value" ] }, { "a" => 1 }, { "a" => "x" * 2049 }, { "a" => "\0" }, nil,
+      { "manifest" => "https://s3.example.org/manifest.json?X-Amz-Signature=abc" } ].each do |reference|
+      assert_not build(reference: reference).valid?, reference.inspect
+    end
+  end
+
+  test "a PUT replaces the values on the locked row" do
+    stored = ->(names) { { client_id: "krater", project: "prj_1", url: "https://krater.example.org/a", reference: {}, files: names.map { |name| FILE.merge("name" => name) } } }
+    ResultRecord.store!(**stored.call(%w[a]))
+    queries = []
+    subscriber = ActiveSupport::Notifications.subscribe("sql.active_record") { |*, payload| queries << payload[:sql] }
+    ResultRecord.store!(**stored.call(%w[b]))
+
+    assert_equal 1, queries.grep(/FROM "result_records".*FOR UPDATE/).size
+  ensure
+    ActiveSupport::Notifications.unsubscribe(subscriber)
+  end
+
   test "the counts come from the files, and the reference names the project" do
     record = build(files: [ FILE, FILE.merge("name" => "log", "size_bytes" => 3) ], reference: { "project" => "other", "patch" => "ganymede" })
     record.save!

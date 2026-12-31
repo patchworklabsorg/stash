@@ -17,7 +17,8 @@
   <% end %>
 
   <%= page_header @project.id, lede: lede do %>
-    <% if policy(Archive).create? %>
+    <%# With a result record alone, the form does not know the app (Project.apps). %>
+    <% if policy(Archive).create? && (@newest.any? || @follows.any?) %>
       <%= link_to new_archive_path(app: @project.app, project: @project.id), class: "btn btn-secondary" do %>
         <%= icon(:plus) %>Add a URL
       <% end %>
@@ -37,7 +38,7 @@
         </div>
 
         <%= link_to result_path(@result), class: "btn btn-secondary btn-sm" do %>
-          <%= icon(:lock) %>Open the list
+          <%= icon(:lock) %>Open the results
         <% end %>
       </div>
     </section>

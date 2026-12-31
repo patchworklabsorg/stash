@@ -12,13 +12,15 @@ class ResultRecord < CentralRecord
   include EncodedIds::UuidIdentifiable
   set_public_id_prefix "res"
 
-  MAX_FILES = 50_000
+  MAX_FILES = 20_000
   MAX_FILE_NAME = 1024
   FILE_KEYS = %w[name size_bytes sha256].freeze
   # The largest size that the sum of MAX_FILES sizes can have in a bigint column.
   MAX_FILE_BYTES = (2**63 - 1) / MAX_FILES
   MAX_REFERENCE_KEYS = 30
   MAX_REFERENCE_VALUE = 2048
+  # Can be a signed storage URL. See url_is_a_plain_page.
+  URL_WITH_QUERY = %r{https?://\S*\?}i
 
   validates :client_id, :project, :url, presence: true
   validates :project, length: { maximum: Project::MAX_ID }
@@ -46,10 +48,14 @@ class ResultRecord < CentralRecord
   # Makes the app's record of the project, or replaces what it says. Returns [record, created?].
   # Raises ActiveRecord::RecordInvalid for bad values, and then changes nothing.
   def self.store!(client_id:, project:, url:, reference:, files:)
-    record = find_or_initialize_by(client_id: client_id, project: project)
-    created = record.new_record?
-    record.update!(url: url, reference: reference, files: files)
-    [ record, created ]
+    key = { client_id: client_id, project: project }
+    transaction(requires_new: true) do
+      # On the locked row, so two requests at the same time never leave a mix of both.
+      record = lock.find_by(key) || new(key)
+      created = record.new_record?
+      record.update!(url: url, reference: reference, files: files)
+      [ record, created ]
+    end
   rescue ActiveRecord::RecordNotUnique
     retry # Another request made it first: replace that one.
   end
@@ -70,6 +76,14 @@ class ResultRecord < CentralRecord
     self.total_bytes = files.sum { |file| file["size_bytes"] }
   end
 
+  # `project` does not count: Stash sets it.
+  def reference_is_flat
+    flat = reference.is_a?(Hash) && reference.except("project").size <= MAX_REFERENCE_KEYS && reference.all? do |key, value|
+      [ key, value ].all? { |text| storable?(text, MAX_REFERENCE_VALUE) } && !value.match?(URL_WITH_QUERY)
+    end
+    errors.add(:reference, "must be a flat object of at most #{MAX_REFERENCE_KEYS} strings, without a URL that has a query") unless flat
+  end
+
   # A signed storage URL carries its signature in the query, so a link with a query is refused: anyone
   # who sees such a link can download the file.
   def url_is_a_plain_page
@@ -79,13 +93,6 @@ class ResultRecord < CentralRecord
     errors.add(:url, "must be a page, without a query, a fragment or a password") if uri.query || uri.fragment || uri.userinfo
   rescue URI::Error
     errors.add(:url, "is not a valid URL")
-  end
-
-  def reference_is_flat
-    flat = reference.is_a?(Hash) && reference.size <= MAX_REFERENCE_KEYS && reference.all? do |key, value|
-      [ key, value ].all? { |text| storable?(text, MAX_REFERENCE_VALUE) }
-    end
-    errors.add(:reference, "must be a flat object of at most #{MAX_REFERENCE_KEYS} strings") unless flat
   end
 
   def files_are_complete

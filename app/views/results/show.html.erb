@@ -23,8 +23,8 @@
         <%= dl_row("Added") { time_label(@record.created_at, :datetime) } %>
         <%= dl_row("Changed") { time_label(@record.updated_at, :datetime) } if @record.updated_at != @record.created_at %>
 
-        <% @record.reference.each do |key, value| %>
-          <%= dl_row(key.tr("_", " ")) { tag.span(value, class: "break-all") } if value.present? %>
+        <% @record.reference.except("project_title").each do |key, value| %>
+          <%= dl_row(key.humanize) { tag.span(value, class: "break-all") } if value.present? %>
         <% end %>
       </dl>
     </div>

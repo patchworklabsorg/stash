@@ -11,7 +11,8 @@ module Api
     class ResultsController < BaseController
       include FollowRequests
 
-      MAX_BODY_BYTES = 16.megabytes
+      # Below the 10 MB that nginx takes on the host, so the caller gets this answer and not nginx's.
+      MAX_BODY_BYTES = 8.megabytes
 
       before_action { render json: { error: "client_not_allowed" }, status: :forbidden unless owner_allowed? }
 

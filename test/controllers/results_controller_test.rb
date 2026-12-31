@@ -105,6 +105,7 @@ class ResultsControllerTest < ActionDispatch::IntegrationTest
     get project_path(app: "krater", project: "prj_1")
     assert_response :success
     assert_select "a[href='#{result_path(record)}']", count: 1
+    assert_select "a", text: "Add a URL", count: 0
     get project_path(app: "quilt", project: "prj_1")
     assert_response :not_found
 
