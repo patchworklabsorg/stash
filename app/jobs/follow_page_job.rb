@@ -1,12 +1,14 @@
 # The daily look at a followed page (Follows::Check). It captures the page in full, compares its
 # visible text with the one of the follow's last archive (PageText.fingerprint), and then:
 #
-#   the same text  records "no change" on the follow (last_unchanged_at) and keeps no file
+#   the same text  records "no change" on the follow (last_unchanged_at) and keeps no file. When the
+#                  last archive is Follow.copy_every old, it keeps the files as the weekly copy, so a
+#                  change outside the text (a picture, a frame) is not lost for longer than that.
 #   another text   makes an archive of the files that it has, so what was compared is what is kept
 #   no answer      makes a normal archive, which records the failure and is tried again as usual.
 #                  The same for a URL that is not only a page any more.
 #
-# No row exists until the text changed.
+# No row exists until the job keeps the files.
 class FollowPageJob < CaptureJob
   include GoodJob::ActiveJobExtensions::InterruptErrors
 
@@ -23,9 +25,11 @@ class FollowPageJob < CaptureJob
     Dir.mktmpdir("stash-follow-page-") do |workdir|
       trial = Capture.new(method_name: "page", started_at: Time.current, archive: Archive.new(url: @url))
       outputs = capture_page(trial, workdir)
-      if outputs.nil? then archive_as_usual(follow, last)
-      elsif same_text?(outputs, last) then record_no_change(follow, last)
-      else keep(follow, last, trial, outputs)
+      next archive_as_usual(follow, last) if outputs.nil?
+
+      same = same_text?(outputs, last)
+      if same && last.created_at > Follow.copy_every.ago then record_no_change(follow, last)
+      else keep(follow, last, trial, outputs, reason: { true => "weekly_copy", false => "text_changed" }[same])
       end
     end
   end
@@ -63,14 +67,14 @@ class FollowPageJob < CaptureJob
     nil
   end
 
-  # False when the texts cannot be compared: a copy too many is better than a change that is lost.
+  # Nil when the texts cannot be compared: a copy too many is better than a change that is lost.
   def same_text?(outputs, last)
     text = outputs.find { |output| output.filename == PageText::FILENAME }
-    fingerprint = text && PageText.fingerprint(File.read(text.path))
-    fingerprint.present? && fingerprint == PageText.fingerprint(last.page_text&.file&.download)
+    texts = [ text && File.read(text.path), last.page_text&.file&.download ].map { |value| PageText.fingerprint(value) }
+    texts.first == texts.last if texts.all?
   rescue StandardError => e
     Rails.logger.warn("Follow page: no text of #{last.public_id}: #{e.class}: #{e.message.to_s.first(300)}")
-    false
+    nil
   end
 
   def record_no_change(follow, last)
@@ -84,9 +88,9 @@ class FollowPageJob < CaptureJob
     Rails.logger.error("Follow #{follow.public_id}: #{e.message}")
   end
 
-  def keep(follow, last, trial, outputs)
+  def keep(follow, last, trial, outputs, reason:)
     capture = with_current(follow, last) do
-      archive = Follows::Check.new(follow, Time.current, nil).start_archive(nil, enqueue: false)
+      archive = Follows::Check.new(follow, Time.current, nil).start_archive(nil, enqueue: false, reason: reason)
       archive.captures.create!(method_name: "page", status: "running", started_at: trial.started_at, log: trial.log)
         .tap { archive.refresh_status! }
     end

@@ -51,6 +51,11 @@ module ApplicationHelper
     end
   end
 
+  # Why a follow kept this copy of a page, or nil.
+  def follow_reason(archive)
+    archive.follow_reason&.tr("_", " ")
+  end
+
   # The day field of a new follow. The default end is FOLLOW_DEFAULT_DAYS from now.
   def follow_until_field(form, name, value: nil, **options)
     form.date_field name, value: value || (Date.current + Follow.default_length).iso8601, min: Date.tomorrow.iso8601,

@@ -13,7 +13,8 @@ module Follows
   #      A source that gave no fingerprint for FOLLOW_UNCHECKED_HOURS is archived when the last
   #      archive is that old. One look without an answer changes nothing.
   #      For a page that has a text to compare, that daily archive becomes a look: FollowPageJob
-  #      captures the page, and keeps the files as a new archive only when the text changed.
+  #      captures the page, and keeps the files as a new archive only when the text changed or the
+  #      last archive is Follow.copy_every old.
   #   4. A failed last archive is tried again at most once per FOLLOW_UNCHECKED_HOURS, and after
   #      MAX_RETRIES failures in a row once a week (FAILING_EVERY) or when the source changes, so
   #      a source that always fails does not take the capture workers.
@@ -79,12 +80,12 @@ module Follows
     end
 
     # Makes the follow's next archive. With `enqueue: false` the caller makes the captures
-    # (FollowPageJob has the files already).
-    def start_archive(fingerprint, enqueue: true)
+    # (FollowPageJob has the files already). `reason` is one of Archive::FOLLOW_REASONS, or nil.
+    def start_archive(fingerprint, enqueue: true, reason: nil)
       archive = Archive.create!(url: follow.url, client_id: client_id, requested_by_sub: follow.requested_by_sub,
         # Without "submission": a patch app's idempotency key would make this archive the same
         # as the one the submission made.
-        reference: follow.reference.except("submission"), follow: follow,
+        reference: follow.reference.except("submission"), follow: follow, follow_reason: reason,
         note: "Follow #{follow.public_id}")
       # A host that gave no answer once must not make the same refs look new at the next look.
       fingerprint ||= follow.fingerprint if follow.watch_all?
@@ -99,7 +100,7 @@ module Follows
 
     attr_reader :follow, :now
 
-    # The new archive, or nil for a page: FollowPageJob makes one if the text changed.
+    # The new archive, or nil for a page: FollowPageJob makes one when it is needed.
     def start(fingerprint, last)
       return start_archive(fingerprint) unless last&.page_text
 

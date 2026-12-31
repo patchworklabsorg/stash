@@ -55,6 +55,8 @@ class Follow < CentralRecord
   # FOLLOW_MAX_WAIT_HOURS   the longest wait after the first change that a look saw, and the
   #                         shortest time between two archives of changes (6)
   # FOLLOW_UNCHECKED_HOURS  how often Stash archives a source it cannot check for a change (24)
+  # FOLLOW_COPY_DAYS        how old the last archive of a page gets before Stash keeps a copy with
+  #                         the same text (7)
   # FOLLOW_DEFAULT_DAYS     how long a follow lasts when the client gives no end time (90)
   # FOLLOW_MAX_DAYS         the latest end time a client can ask for, from now (365)
   # FOLLOW_MAX_ARCHIVES     the most archives one follow makes; then it stops (100)
@@ -62,6 +64,7 @@ class Follow < CentralRecord
   def self.quiet_for = ENV.fetch("FOLLOW_QUIET_MINUTES", 30).to_f.minutes
   def self.max_wait = ENV.fetch("FOLLOW_MAX_WAIT_HOURS", 6).to_f.hours
   def self.unchecked_every = ENV.fetch("FOLLOW_UNCHECKED_HOURS", 24).to_f.hours
+  def self.copy_every = ENV.fetch("FOLLOW_COPY_DAYS", 7).to_f.days
   def self.default_length = ENV.fetch("FOLLOW_DEFAULT_DAYS", 90).to_i.days
   def self.max_length = ENV.fetch("FOLLOW_MAX_DAYS", 365).to_i.days
   def self.max_archives = ENV.fetch("FOLLOW_MAX_ARCHIVES", 100).to_i

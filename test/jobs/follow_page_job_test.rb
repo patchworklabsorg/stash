@@ -48,12 +48,46 @@ class FollowPageJobTest < ActiveJob::TestCase
     assert_no_enqueued_jobs only: [ ArchiveJob, CaptureJob ]
   end
 
+  test "a page with the same text for 8 days has 2 archives, the second one a weekly copy" do
+    start = @first.created_at
+    says("Hello\nUpdated 1 day ago") do
+      (1..8 * 24).each do |hours|
+        travel_to(start + hours.hours) do
+          perform_enqueued_jobs(only: FollowPageJob) { Follows::Check.call(@follow.reload) }
+        end
+      end
+    end
+
+    copy = @follow.reload.last_archive
+    assert_equal [ @first, copy ], @follow.archives.to_a
+    assert_equal 2, @follow.archives_count
+    assert_equal [ nil, "weekly_copy", "done" ], [ @first.follow_reason, copy.follow_reason, copy.status ]
+    assert_in_delta start + 7.days, copy.created_at, 1.hour
+    assert_equal %w[page.mhtml page.pdf page.png page.txt], copy.artifacts.map(&:filename).sort
+  end
+
+  test "FOLLOW_COPY_DAYS sets the age of the last archive at which a copy is kept" do
+    @first.update!(created_at: 49.hours.ago)
+    look("Hello\nUpdated 1 day ago")
+    assert_equal 1, @follow.archives_count
+
+    with_env("FOLLOW_COPY_DAYS" => "2") { look("Hello\nUpdated 1 day ago") }
+    assert_equal 2, @follow.archives_count
+  end
+
+  test "a follow with the most archives gets no weekly copy" do
+    @first.update!(created_at: 8.days.ago)
+    with_env("FOLLOW_MAX_ARCHIVES" => "1") { look("Hello\nUpdated 1 day ago") }
+    assert_equal [ @first ], @follow.archives.to_a
+  end
+
   test "another text keeps the files that were compared as a new archive" do
     look("Hello again")
 
     archive = @follow.last_archive
     assert_not_equal @first, archive
     assert_equal 2, @follow.archives_count
+    assert_equal "text_changed", archive.follow_reason
     assert_equal [ "done", "page", "krater", { "project" => "prj_1" } ], [ archive.status, archive.kind, archive.client_id, archive.reference ]
     assert_not_nil archive.completed_at
     assert_equal "Hello again", archive.page_text.file.download
@@ -168,6 +202,7 @@ class FollowPageJobTest < ActiveJob::TestCase
   test "a storage that does not answer keeps the copy" do
     stub_method(PageText, :fingerprint, ->(_text) { raise Errno::ECONNRESET }) { look("Hello\nUpdated 3 minutes ago") }
     assert_equal 2, @follow.archives_count
+    assert_nil @follow.last_archive.follow_reason, "nothing was compared"
   end
 
   test "a last archive whose text file is gone is a change" do

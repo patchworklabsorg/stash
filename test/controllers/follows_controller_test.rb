@@ -185,6 +185,19 @@ class FollowsControllerTest < ActionDispatch::IntegrationTest
     assert_not follow.reload.active?
   end
 
+  test "the timeline says why a page follow kept each copy" do
+    url = "https://example.org/story"
+    follow, = Follow.start!(url: url, owner: "krater")
+    [ nil, "text_changed", "weekly_copy" ].each_with_index do |reason, day|
+      create_archive(url: url, follow: follow, follow_reason: reason, created_at: (20 - day).days.ago)
+    end
+    sign_in_as(:viewer)
+
+    get timeline_archives_path(url: url)
+
+    assert_equal [ "follow weekly copy", "follow text changed", "follow" ], css_select("tbody tr td:nth-child(4)").map { |cell| cell.text.squish }
+  end
+
   test "a follow with no archive yet has a timeline" do
     Follow.start!(url: URL, owner: "krater")
     sign_in_as(:viewer)

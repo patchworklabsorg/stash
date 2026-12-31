@@ -154,7 +154,13 @@
                 <% end %>
               </td>
 
-              <td class="text-ink-soft"><%= archive_source(archive) %></td>
+              <td class="text-ink-soft">
+                <%= archive_source(archive) %>
+
+                <% if archive.follow_reason %>
+                  <p class="whitespace-nowrap text-xs"><%= follow_reason(archive) %></p>
+                <% end %>
+              </td>
 
               <td class="whitespace-nowrap">
                 <% if (before = @page_before[archive.id]) %>
