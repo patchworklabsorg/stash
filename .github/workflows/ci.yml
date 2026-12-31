@@ -21,6 +21,8 @@ jobs:
     steps:
       - name: Checkout code
         uses: actions/checkout@v7
+        with:
+          fetch-depth: 0 # the gem audit compares with the base commit
 
       - name: Set up Ruby
         uses: ruby/setup-ruby@v1
@@ -30,8 +32,18 @@ jobs:
       - name: Scan for common Rails security vulnerabilities using static analysis
         run: bin/brakeman --no-pager
 
+      # A new advisory must not turn a change red that does not touch the gems. security.yml looks
+      # for new advisories each day. When git cannot compare with the base, the audit runs.
+      # A pull request checks out its merge commit, so HEAD^1 is the base.
       - name: Scan for known security vulnerabilities in gems used
-        run: bin/bundler-audit
+        env:
+          BASE: ${{ github.event_name == 'pull_request' && 'HEAD^1' || github.event.merge_group.base_sha || github.event.before }}
+        run: |
+          if git diff --quiet "$BASE" HEAD -- Gemfile Gemfile.lock bin/bundler-audit config/bundler-audit.yml; then
+            echo "The gems did not change. No audit."
+          else
+            bin/bundler-audit
+          fi
 
   lint:
     runs-on: ubuntu-latest
