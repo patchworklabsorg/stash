@@ -84,11 +84,10 @@ module Capturers
     end
 
     # The branches and tags (Refs) from one call, or nil when the repository names more than
-    # Refs::MAX_REFS of them or more than Refs::MAX_REF_BYTES of their names: a part of the refs
-    # must not look like all of them. The lines are read
-    # as git writes them, not from the result, because the result stops at Subprocess::OUTPUT_CAP
-    # (about 900 refs, and a tag with a message counts as two), and a repository with many branches
-    # and tags passes that (#102).
+    # Refs::MAX_REFS of them or more than Refs::MAX_REF_BYTES of their names and commit ids: a part
+    # of the refs must not look like all of them. The lines are read as git writes them, not from
+    # the result, because the result stops at Subprocess::OUTPUT_CAP (about 900 refs), and a
+    # repository with many branches and tags passes that (#102).
     # A repository on github.com is read with pwlbot's token (GithubToken), so a private one works
     # too. Raises Capturers::Error when the host gives no answer.
     def refs

@@ -14,10 +14,10 @@ module Capturers
     # "<sha> <ref>" in refs.txt, "<sha>\t<ref>" from ls-remote.
     LINE = %r{\A(\h{40,64})[ \t](?:(HEAD)|refs/(heads|tags)/(.+))\z}
     # The most branches and tags that one repository may name, and the most bytes of the names and
-    # commit ids that the collector keeps. The refs of a repository come from whoever made it, and every one of them stays in
-    # memory, so these bound what a follow can ask for. A count alone does not: git puts no limit
-    # on the length of a ref name, so 99,999 names of 20 KB each would be 2 GB. Real repositories
-    # stay far below both: the largest public ones have tens of thousands of short names.
+    # commit ids that the collector keeps. The refs of a repository come from whoever made it, and
+    # every one of them stays in memory, so these bound what a follow can ask for. A count alone
+    # does not: git puts no limit on the length of a ref name, so 99,999 names of 20 KB each would
+    # be 2 GB. Real repositories stay far below both.
     MAX_REFS = 100_000
     MAX_REF_BYTES = 8.megabytes
     # The characters that no valid ref name holds, replaced in a name before it is used.
@@ -45,8 +45,8 @@ module Capturers
     # Reads the lines of `git ls-remote` or of a refs.txt one at a time, so a repository with many
     # refs needs no copy of the whole output. GitRemote#refs streams into it, because the output of
     # a command stops at Subprocess::OUTPUT_CAP and a part of the refs must not look like all of
-    # them (#102). `limit` and `byte_limit` bound the memory a repository can ask
-    # for; past either the collector is `full?` and keeps no more. Both take nil for no limit.
+    # them (#102). `limit` and `byte_limit` bound the memory a repository can ask for; past either
+    # the collector is `full?` and keeps no more. Both take nil for no limit.
     class Collector
       attr_reader :count, :bytes
 
