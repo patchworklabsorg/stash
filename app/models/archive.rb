@@ -100,8 +100,9 @@ class Archive < CentralRecord
   # Reference keys are not searched. A blank term matches all.
   #
   # Each field has a trigram index (pg_trgm), so Postgres answers the ILIKE from an index instead
-  # of reading every row. For a term with many matches it still walks created_at and stops at the
-  # first page, which is faster; the planner chooses.
+  # of reading every row. For a term with many matches it walks created_at and stops at the first
+  # page, which is faster; the planner chooses. A count of all the matches cannot stop early, so the
+  # total of a broad term still reads most of the table.
   scope :matching, lambda { |term|
     term = term.to_s.strip.first(200)
     next all if term.empty?
