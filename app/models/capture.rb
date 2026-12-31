@@ -56,8 +56,11 @@ class Capture < CentralRecord
     finished_at - started_at
   end
 
-  # Appends a line to the log. The log is capped so a noisy tool cannot fill the table.
+  # Appends a line to the log. The log is capped so a noisy tool cannot fill the table. A tool
+  # prints bytes, and Postgres refuses invalid UTF-8 and NUL, so those become U+FFFD. An HTTP
+  # header value is tagged as binary, so the line is read as UTF-8 first.
   def log!(line)
-    self.log = "#{log}#{line.to_s.chomp}\n".last(64.kilobytes)
+    text = line.to_s.dup.force_encoding(Encoding::UTF_8).scrub.tr("\0", "\uFFFD")
+    self.log = "#{log}#{text.chomp}\n".last(64.kilobytes)
   end
 end

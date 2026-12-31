@@ -49,6 +49,12 @@ class Capturers::ToolFailureTest < ActiveSupport::TestCase
     assert_includes error.message, "the source is gone or the URL is wrong"
   end
 
+  test "output that is not valid UTF-8 still gives the reason" do
+    stub_method(Capturers::Subprocess, :run, failing_run(@capture, "remote: d\xE9sol\xE9", "fatal: repository 'https://example.org/x/y' not found")) do
+      assert_raises(Capturers::NotFound) { Capturers::Git.new(@capture, @workdir).call }
+    end
+  end
+
   test "yt-dlp on a private video is not_public" do
     archive = create_archive(url: "https://www.youtube.com/watch?v=abcdefghijk")
     capture = archive.captures.create!(method_name: "video", status: "running", position: 0)

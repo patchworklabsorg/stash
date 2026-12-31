@@ -100,7 +100,7 @@ class Capturers::GitTest < ActiveSupport::TestCase
                sub_files: { "lib.c" => "int x;\n" }, claimed_sizes: {},
                ancestor: 0, ancestor_output: "", branch: "refs/heads/main", refs: head, shallow: false)
     ok = Struct.new(:exitstatus) { def success? = exitstatus.zero? }
-    lambda do |*args|
+    lambda do |*args, &on_line|
       options = args.last.is_a?(Hash) ? args.pop : {}
       @commands << args
       @options << options
@@ -149,6 +149,7 @@ class Capturers::GitTest < ActiveSupport::TestCase
         end
         claimed_sizes.each { |name, size| claim_size(target, "#{root}#{name}", size) if tree.key?(name) }
       end
+      output.each_line { |line| on_line&.call(line) }
       Capturers::Subprocess::Result.new(status: ok.new(status), output: output)
     end
   end
@@ -367,6 +368,23 @@ class Capturers::GitTest < ActiveSupport::TestCase
     assert_not zip_files.keys.any? { |name| name.include?("vendor/lib") }
     assert_match %r{submodule vendor/lib #{SUB_COMMIT} \.\./lib\.git: skipped, }, file_list
     assert outputs.any? { |o| o.role == "rendition" }
+  end
+
+  test "a submodule whose path is not valid UTF-8 is noted, not dropped" do
+    run_git(files: { ".gitmodules" => "x" }, gitmodules: "submodule.caf\xE9.path caf\xE9\nsubmodule.caf\xE9.url ../a.git\n")
+
+    assert_includes file_list, %(submodule "caf\\xE9" #{SUB_COMMIT} ../a.git: skipped, its path is not valid UTF-8)
+    # In a UTF-8 locale, the real git leaves such a name out.
+    config = @commands.index { |command| command.include?("--get-regexp") }
+    assert_equal "C", @options[config][:env]["LC_ALL"]
+  end
+
+  test "submodules whose names differ only in a bad byte keep their own path and url" do
+    modules = "submodule.caf\xE9.path a\nsubmodule.caf\xE8.url ../b.git\nsubmodule.caf\xE9.url ../a.git\nsubmodule.caf\xE8.path b\n"
+    run_git(files: { ".gitmodules" => "x" }, gitmodules: modules)
+
+    assert_includes file_list, "submodule a #{SUB_COMMIT} ../a.git: included"
+    assert_includes file_list, "submodule b #{SUB_COMMIT} ../b.git: included"
   end
 
   test "a submodule URL that is not http or https is not fetched" do
@@ -627,5 +645,11 @@ class Capturers::GitTest < ActiveSupport::TestCase
     run_git(branch: "refs/heads/feature/x")
 
     assert_equal "feature/x", @capture.archive.reload.default_branch
+  end
+
+  test "a default branch whose name is not valid UTF-8 is kept with a replacement character" do
+    run_git(branch: "refs/heads/caf\xE9")
+
+    assert_equal "caf\uFFFD", @capture.archive.reload.default_branch
   end
 end

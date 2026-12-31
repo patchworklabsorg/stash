@@ -55,7 +55,7 @@ module Capturers
     # A name as files.txt holds it: one line. StoredZip finds an entry by this form.
     def self.one_line(text)
       text = text.to_s
-      text.match?(/[[:cntrl:]]/) || !text.valid_encoding? ? text.dump : text
+      !text.valid_encoding? || text.match?(/[[:cntrl:]]/) ? text.dump : text
     end
 
     def call
@@ -117,9 +117,9 @@ module Capturers
     # Runs git with the protocol rule, the time left in the capture and, when given, a size watch.
     # `token` adds the GitHub token (GithubToken.git_env): only the clone of the repository itself
     # gets it, never a submodule fetch, so a .gitmodules cannot pull in another private repository.
-    def git!(*args, max_dir_bytes: nil, token: false)
-      env = token ? GitRemote::GIT_ENV.merge(GithubToken.git_env) : GitRemote::GIT_ENV
-      run!("git", *args, env: env, timeout: time_left, max_dir_bytes: max_dir_bytes)
+    def git!(*args, max_dir_bytes: nil, token: false, env: {}, &)
+      env = GitRemote::GIT_ENV.merge(token ? GithubToken.git_env : {}, env)
+      run!("git", *args, env: env, timeout: time_left, max_dir_bytes: max_dir_bytes, &)
     end
 
     # "<sha> <ref>" lines. Read from packed-refs, not from a command, so a repository with many
@@ -351,32 +351,39 @@ module Capturers
     end
 
     # [{ path:, url:, commit: }] for each submodule that .gitmodules names and the tree records.
+    # A name or a path can hold bytes that are not valid UTF-8, so this reads the bytes as git
+    # prints them, not the cleaned output: two names never become one.
     def submodules_at(commit)
       return [] unless zip_entry?("#{@root}/.gitmodules")
 
-      config = begin
-        git!("-C", "repo.git", "config", "--blob", "#{commit}:.gitmodules", "--get-regexp", "^submodule\\..*\\.(path|url)$").output
+      config = "".b
+      begin
+        # In a UTF-8 locale, git's `.*` does not match a bad byte, and git leaves the entry out.
+        git!("-C", "repo.git", "config", "--blob", "#{commit}:.gitmodules", "--get-regexp", "^submodule\\..*\\.(path|url)$",
+             env: { "LC_ALL" => "C" }) { |line| config << line.b if config.bytesize < Subprocess::OUTPUT_CAP }
       rescue ToolFailed
         return []
       end
 
       entries = Hash.new { |hash, name| hash[name] = {} }
       config.each_line do |line|
-        match = line.chomp.match(/\Asubmodule\.(.+)\.(path|url) (.+)\z/) or next
-        entries[match[1]][match[2].to_sym] = match[3]
+        match = line.chomp.match(/\Asubmodule\.(.+)\.(path|url) (.+)\z/n) or next
+        entries[match[1]][match[2].to_sym] = match[3].force_encoding(Encoding::UTF_8)
       end
 
       entries.values.filter_map do |entry|
-        next unless entry[:path] && entry[:url] && safe_path?(entry[:path])
+        next unless entry[:path] && entry[:url] && safe_path?(entry[:path].scrub)
 
         tree = git!("-C", "repo.git", "ls-tree", commit, "--", entry[:path]).output
         sha = tree[/\A160000 commit (\h{40,64})\t/, 1] or next
-        { path: entry[:path].chomp("/"), url: entry[:url], commit: sha }
+        { path: entry[:path].chomp("/"), url: entry[:url].scrub, commit: sha }
       end
     end
 
     # Fetches one submodule at its commit and adds its files to the zip. Returns the result.
     def add_submodule(submodule, index)
+      return "skipped, its path is not valid UTF-8" unless submodule[:path].valid_encoding?
+
       url = submodule_url(submodule[:url])
       return "skipped, not an http or https URL" unless url
       return "skipped, too little time left in the capture" if time_left < MIN_STEP_SECONDS
