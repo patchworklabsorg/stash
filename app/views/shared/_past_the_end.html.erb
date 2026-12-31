@@ -1,0 +1,12 @@
+<%#
+  The card of a list whose page number is past its last page. The list has rows, only not on this
+  page, so the empty state of the list would say something that is not true. Locals: none.
+%>
+
+<div class="card">
+  <%= empty_state "Nothing on this page",
+        body: "The list is shorter than that. Go back to the first page.",
+        icon: :search_x do %>
+    <%= link_to "First page", "?#{request.query_parameters.except("page").to_query}", class: "btn btn-secondary" %>
+  <% end %>
+</div>

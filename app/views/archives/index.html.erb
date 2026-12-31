@@ -59,7 +59,9 @@
 
   <p class="mb-3 text-sm text-ink-soft"><%= pluralize(number_with_delimiter(@archives.total_count), "archive") %></p>
 
-  <% if @archives.empty? %>
+  <% if past_the_end?(@archives) %>
+    <%= render "shared/past_the_end" %>
+  <% elsif @archives.empty? %>
     <div class="card">
       <% if @filter.any? %>
         <%= empty_state @filter[:q] ? "No archive matches “#{@filter[:q]}”" : "No archive matches", body: "Try fewer filters, or a different search: the host name, part of the URL or a word from the note.", icon: :search_x do %>

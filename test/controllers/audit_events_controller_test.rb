@@ -62,4 +62,28 @@ class AuditEventsControllerTest < ActionDispatch::IntegrationTest
       assert_response :forbidden
     end
   end
+
+  test "a page past the end says so, and an empty log still says that it is empty" do
+    sign_in_as(:admin)
+
+    # Nothing written yet: the first page is empty, not past the end.
+    get audit_events_path
+    assert_includes response.body, "No events yet"
+    assert_not_includes response.body, "Nothing on this page"
+
+    event("only one")
+    get audit_events_path(page: 4)
+    assert_response :success
+    assert_includes response.body, "Nothing on this page"
+    assert_not_includes response.body, "No events yet"
+  end
+
+  test "a page number too large for the database does not answer 500" do
+    event("only one")
+    sign_in_as(:admin)
+
+    get audit_events_path(page: "99999999999999999999")
+
+    assert_response :success
+  end
 end
