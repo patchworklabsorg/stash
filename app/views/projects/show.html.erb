@@ -24,6 +24,25 @@
     <% end %>
   <% end %>
 
+  <% if @result %>
+    <section class="card" aria-labelledby="results">
+      <div class="card-header">
+        <div class="min-w-0">
+          <h2 class="card-title" id="results">Results</h2>
+
+          <p class="card-lede">
+            <%= pluralize(number_with_delimiter(@result.files_count), "file") %>,
+            <%= number_to_human_size(@result.total_bytes) %>, kept by the app. Only admins see this.
+          </p>
+        </div>
+
+        <%= link_to result_path(@result), class: "btn btn-secondary btn-sm" do %>
+          <%= icon(:lock) %>Open the list
+        <% end %>
+      </div>
+    </section>
+  <% end %>
+
   <section class="space-y-3" aria-labelledby="urls">
     <h2 class="card-title" id="urls">URLs</h2>
 

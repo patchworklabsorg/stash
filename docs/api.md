@@ -262,6 +262,60 @@ The list has the follows of the URL, by any caller, newest first, at most 50. `D
 
 A token without a `client_id`, or with the `client_id` `stash` (the owner of the follows that archivists start), cannot start or stop a follow: `403 {"error":"client_not_allowed"}`.
 
+## The results of a completed project
+
+A patch app can keep the results of a completed project for its own staff: models, metrics, logs. Stash holds a record of them, so staff find them next to the archives of the same project. The record is metadata only. The files stay in the app's storage, and Stash never fetches them.
+
+Only Stash's admins see a record: on the results page (`/results`), its search, the project page and the count on the archive list. A viewer and an archivist cannot tell that it exists. No API call reads a record, also not for the app that made it.
+
+```
+PUT /api/v1/results/<your own project id>
+Content-Type: application/json
+
+{
+  "url": "https://krater.patchworklabs.org/admin/archives/5f0c...",
+  "reference": { "patch": "ganymede", "project_title": "Rover" },
+  "files": [ { "name": "jobs/1/outputs/model.pt", "size_bytes": 48213, "sha256": "<64 hex digits>" } ]
+}
+```
+
+- The project id is the same one that you send as `reference.project` with an archive, at most 200 characters. Escape it for a URL path. It cannot hold a `/`.
+- `url` is required: your page of the results, at most 2048 characters. Your app checks who opens it. Stash refuses a URL with a query, a fragment or a password, because a signed storage URL has its signature there. Never send one.
+- `files` is required: the whole list, at most 50,000 files, each with a `name` of its own (at most 1024 characters), its `size_bytes` and its `sha256`. Stash adds up the total size and drops any other key.
+- `reference` is optional: a flat JSON object of at most 30 strings, each at most 2048 characters. The page shows it and the search matches its values. Stash sets `project` in it. `project_title` is the title of the page.
+
+The call is idempotent on the project id: the first one makes the record, and each later one replaces all its values.
+
+```json
+{
+  "id": "res_4k8xJm2pN9qW",
+  "project": "prj_123",
+  "url": "https://krater.patchworklabs.org/admin/archives/5f0c...",
+  "reference": { "patch": "ganymede", "project_title": "Rover", "project": "prj_123" },
+  "files_count": 1,
+  "total_bytes": 48213,
+  "created_at": "2026-12-30T05:00:00Z",
+  "updated_at": "2026-12-30T05:00:00Z",
+  "page_url": "https://stash.patchworklabs.org/results/4k8xJm2pN9qW"
+}
+```
+
+```
+DELETE /api/v1/results/<your own project id>
+```
+
+removes the record. Send it when you remove the results.
+
+| Status | Meaning |
+|---|---|
+| 201 | a new record |
+| 200 | the record was there, and it has the new values |
+| 204 | `DELETE` removed the record |
+| 404 | `{"error":"not_found"}`: `DELETE` found no record of yours. Treat it as done |
+| 403 | `{"error":"client_not_allowed"}`: the token has no `client_id` of its own (see "Follow a URL over time") |
+| 413 | the body is larger than 16 MB |
+| 422 | `{"error":"invalid","details":[...]}`. Stash changes nothing |
+
 ## Events
 
 Stash can tell a patch app at once when something changed, so the app does not have to wait for its next poll. Polling keeps working. An app that gets no events only learns later.

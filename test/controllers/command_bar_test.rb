@@ -5,7 +5,7 @@ class CommandBarTest < ActionDispatch::IntegrationTest
   test "each role gets the pages that it can open" do
     viewer = [ "Archives" ]
     archivist = [ "Archives", "Archive a URL", "Save from the browser" ]
-    admin = archivist + [ "Status", "Audit log", "Events", "Jobs" ]
+    admin = archivist + [ "Status", "Results", "Audit log", "Events", "Jobs" ]
 
     { viewer:, archivist:, admin: }.each do |role, pages|
       sign_in_as(role)

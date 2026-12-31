@@ -10,7 +10,9 @@ class ProjectsController < ApplicationController
     @newest = archives.select("DISTINCT ON (archives.normalized_url) archives.*")
       .order(:normalized_url, created_at: :desc, id: :desc).index_by(&:normalized_url)
     # A follow is there before its first archive, so a follow alone is enough.
-    raise ActiveRecord::RecordNotFound if @newest.empty? && @follows.empty?
+    # Nothing for a person who is not an admin, so they get the same 404 with and without a record.
+    @result = policy_scope(@project.results).without_files.first
+    raise ActiveRecord::RecordNotFound if @newest.empty? && @follows.empty? && @result.nil?
 
     @previous_revisions = previous_revisions(archives)
     @screenshots = screenshots

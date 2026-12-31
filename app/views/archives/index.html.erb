@@ -59,7 +59,14 @@
     </div>
   <% end %>
 
-  <p class="mb-3 text-sm text-ink-soft"><%= pluralize(number_with_delimiter(@archives.total_count), "archive") %></p>
+  <p class="mb-3 text-sm text-ink-soft">
+    <%= pluralize(number_with_delimiter(@archives.total_count), "archive") %>
+
+    <% if @results_count.positive? %>
+      and
+      <%= link_to pluralize(number_with_delimiter(@results_count), "staff-only result"), results_path(q: @filter[:q]), class: "link" %>
+    <% end %>
+  </p>
 
   <% if past_the_end?(@archives) %>
     <%= render "shared/past_the_end" %>
