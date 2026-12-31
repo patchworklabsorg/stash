@@ -284,7 +284,7 @@ Content-Type: application/json
 - `files` is required: the whole list, at most 20,000 files, each with its `name` (at most 1024 characters), its `size_bytes` and its `sha256`. Stash adds up the total size and drops any other key.
 - `reference` is optional: a flat JSON object of at most 30 strings, each at most 2048 characters. The page shows it and the search matches its values. Stash sets `project` in it. `project_title` is the title of the page.
 
-Stash never holds a signed storage URL. In a file name and in the reference it replaces the query of a URL, and a signature parameter such as `X-Amz-Signature` or `sig`, with `?[removed]`.
+Stash never holds a signed storage URL. In a file name and in the reference it cuts the query of a URL, and a signature parameter such as `X-Amz-Signature` or `sig`, and leaves the `?`. In `url` and in the project id it refuses them.
 
 The call is idempotent on the project id: the first one makes the record, and each later one replaces all its values.
 

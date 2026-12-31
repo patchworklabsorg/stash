@@ -24,7 +24,7 @@ class ResultRecord < CentralRecord
   SIGNATURE = %r{(https?://[^\s?]*)\?\S*|(?:[?&]|%3F|%26)(?:X-Amz-|X-Goog-|(?:Signature|sig)(?:=|%3D))\S*}i
 
   validates :client_id, :project, :url, presence: true
-  validates :project, length: { maximum: Project::MAX_ID }
+  validates :project, length: { maximum: Project::MAX_ID }, format: { without: SIGNATURE }
   validates :url, length: { maximum: 2048 }
   validate :url_is_a_plain_page
   validate :reference_is_flat
@@ -78,9 +78,9 @@ class ResultRecord < CentralRecord
   end
 
   # Stash never holds a signed URL, wherever an app puts it. The text is cut and not refused, so one
-  # file with such a name does not cost the project its record.
+  # file with such a name does not cost the project its record. A cut never makes a text longer.
   def unsigned(text)
-    text.is_a?(String) ? text.gsub(SIGNATURE, '\1?[removed]') : text
+    text.is_a?(String) ? text.gsub(SIGNATURE, '\1?') : text
   end
 
   # `project` does not count: Stash sets it.

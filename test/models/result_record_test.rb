@@ -39,8 +39,16 @@ class ResultRecordTest < ActiveSupport::TestCase
     record.save!
 
     assert_not_includes record.reload.attributes.to_json, "SECRET"
-    assert_equal "jobs/1/x.pt?[removed]", record.files.second["name"]
+    assert_equal "jobs/1/x.pt?", record.files.second["name"]
     assert_equal plain, record.files.last(plain.size).pluck("name")
+  end
+
+  test "a cut keeps a text within its limit, and a project id with a signature is refused" do
+    record = build(files: [ FILE.merge("name" => "#{"a" * 1019}&sig=") ], reference: { "a" => "#{"a" * 2043}&sig=" })
+    assert_predicate record, :valid?
+
+    record.project = "x?sig=SECRET"
+    assert_not record.valid?
   end
 
   test "a reference is at most 30 strings besides the project" do
