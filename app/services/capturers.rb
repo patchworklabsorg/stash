@@ -16,6 +16,9 @@ module Capturers
     attr_accessor :tool_output
     # The exit status of that tool, or nil when a signal ended it.
     attr_accessor :tool_status
+    # The files that the capturer wrote all the same, a list of Outputs. CaptureJob stores them on
+    # the failed capture (Page: the error page).
+    attr_accessor :outputs
 
     def self.code
       name.demodulize.underscore
@@ -56,7 +59,7 @@ module Capturers
     "blocked" => "The site refused the archiver. Run the archive again later.",
     "too_large" => "The file is larger than the size limit.",
     "timeout" => "The capture ran out of time. Run the archive again.",
-    "tool_failed" => "The capture tool failed. Run the archive again. If it fails the same way, it is a Stash problem.",
+    "tool_failed" => "The site answered with an error, or the capture tool failed. Check that the URL works, then run the archive again. If it works and the archive still fails, it is a Stash problem.",
     "unexpected" => "Stash hit an unexpected error. Run the archive again. If it fails the same way, it is a Stash problem."
   }.freeze
 

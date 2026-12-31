@@ -19,10 +19,11 @@ class ProjectsController < ApplicationController
   private
 
   # The first screenshot or poster of each archive on this page, by archive id, from the newest
-  # attempt that has one (the last row wins in index_by). The captures stay out of memory: their logs can be large.
+  # attempt that has one (the last row wins in index_by). A failed capture can hold the screenshot of
+  # an error page, so a done one goes before it. The captures stay out of memory: their logs can be large.
   def screenshots
     Artifact.joins(:capture).where(role: "screenshot", captures: { archive_id: @archives.map(&:id) })
-      .order("captures.attempt, captures.position DESC").select("artifacts.*, captures.archive_id").index_by(&:archive_id)
+      .order(Arel.sql("captures.status = 'done', captures.attempt, captures.position DESC")).select("artifacts.*, captures.archive_id").index_by(&:archive_id)
   end
 
   # For each archive on this page with a commit: the commit of the archive of the same URL before

@@ -15,6 +15,9 @@ module Capturers
   # written, the capturer asks for reduced motion, runs animations fast, walks the whole page
   # once in viewport steps, returns to the top, and freezes the page. See docs/design.md,
   # "Dynamic pages".
+  #
+  # A page that answers with an HTTP error is written the same way, and then fails the capture with
+  # the files on the error: an error page can be useful, but it is no copy of what was asked for.
   class Page < Base
     VIEWPORT = [ 1440, 900 ].freeze
     LOAD_TIMEOUT = 60
@@ -35,6 +38,7 @@ module Capturers
       attempts = 0
       begin
         attempts += 1
+        @http_status = nil
         log("Chromium: loading #{url}#{" (second try)" if attempts > 1}")
         with_browser { |browser| capture_in(browser) }
       rescue Ferrum::Error => e
@@ -51,8 +55,10 @@ module Capturers
       ]
       outputs.insert(1, output("view", "page.html", content_type: "text/html")) if ::File.exist?(path("page.html"))
       outputs << output("metadata", PageText::FILENAME, content_type: "text/plain") if ::File.exist?(path(PageText::FILENAME))
+      raise http_failure(outputs) if http_failed?
       outputs
     rescue Ferrum::Error => e
+      raise http_failure(nil) if http_failed?
       raise ToolFailed, "Chromium: #{e.class}: #{e.message.to_s.first(300)}"
     end
 
@@ -74,7 +80,7 @@ module Capturers
     def capture_in(browser)
       page = browser.create_page
       calm(page)
-      page.go_to(url)
+      open_url(page)
       wait_for_idle(page, "the page kept loading")
       log("title: #{page.title.to_s.first(200)} (#{elapsed}s)")
 
@@ -82,6 +88,9 @@ module Capturers
       wait_for_idle(page, "images kept loading after the scroll")
       self.class.sleep_for(SETTLE)
       freeze(page)
+      # Only now: a page can send the browser on by itself (an anti-bot check, a script that routes
+      # a static site), and the files hold the last document.
+      read_status(page)
 
       log("saving the MHTML (#{elapsed}s)")
       page.mhtml(path: path("page.mhtml"))
@@ -94,6 +103,40 @@ module Capturers
       log("saving the view (#{elapsed}s)")
       write_view(page)
       log("done (#{elapsed}s)")
+    end
+
+    # An error answer with an empty body gives Chromium no page to show, so the navigation fails.
+    def open_url(page)
+      page.go_to(url)
+    rescue Ferrum::StatusError
+      read_status(page)
+      raise
+    end
+
+    def read_status(page)
+      response = page.network.response
+      if response && response.headers.to_h.any? { |name, _| name.casecmp?(EgressProxy::REFUSED_HEADER) }
+        raise PrivateAddress, "the URL, or a redirect from it, points to a private or internal address"
+      end
+
+      @http_status = response&.status
+      log("HTTP status: #{@http_status || "none"}")
+    end
+
+    # The browser is not signed in, so GitHub answers 404 for a private repository that pwlbot can
+    # read. The git and github captures hold that one.
+    def http_failed?
+      return false if @http_status.to_i < 400
+      return true unless @http_status == 404 && ::Github::AccessCheck.new.hidden_from_visitors?(url)
+
+      log("GitHub hides this private repository from visitors, so the 404 is no failure")
+      false
+    end
+
+    def http_failure(outputs)
+      error = Capturers.http_error(@http_status, "the page answered HTTP #{@http_status}#{"; the files hold the error page" if outputs}")
+      error.outputs = outputs
+      error
     end
 
     def elapsed

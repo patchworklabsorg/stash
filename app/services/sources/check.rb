@@ -24,7 +24,7 @@ module Sources
       new(archive, now).call
     end
 
-    # Records a capture that is done. A page capture proves nothing: it also keeps an error page.
+    # Records a capture that is done. A page capture proves nothing: a site can answer 200 with an error page.
     # An error here is logged only, because the capture and its files are stored.
     def self.captured(capture, now: Time.current)
       new(capture.archive, now).record("live") unless capture.method_name == "page"

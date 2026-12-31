@@ -62,6 +62,7 @@ urls.each do |url|
       outputs = Capturers::Router::CAPTURERS.fetch(method_name).constantize.new(capture, dir).call
     rescue StandardError => e
       error = "#{e.class}: #{e.message}"
+      outputs = e.outputs if e.is_a?(Capturers::Error) && e.outputs
       $stderr.puts "  FAILED #{error}"
     end
     seconds = (Process.clock_gettime(Process::CLOCK_MONOTONIC) - started).round(1)

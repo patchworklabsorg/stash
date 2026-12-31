@@ -135,7 +135,7 @@ A person can run an archive again from its page. The archive keeps its `id`, and
 
 ### When a capture fails
 
-A failed capture carries `error` (the message, for a log) and `error_code` (the reason, for your code). The archive carries `problem`: the failed capture that matters most to the person who submitted the URL, or `null` while nothing has failed. Show `problem.hint` to that person, and `problem.message` to whoever debugs.
+A failed capture carries `error` (the message, for a log) and `error_code` (the reason, for your code). A failed `page` capture can have `artifacts`: when the page answers with a 4xx or 5xx, Stash keeps the error page. Do not show those files as a good copy. The archive carries `problem`: the failed capture that matters most to the person who submitted the URL, or `null` while nothing has failed. Show `problem.hint` to that person, and `problem.message` to whoever debugs.
 
 ```json
 "problem": {
@@ -156,7 +156,7 @@ When Stash has a GitHub token (`deploy.md`), the `not_public` hint also says: fo
 | `blocked` | the host refused the archiver: 403, 429, an anti-bot wall | nobody; try again later |
 | `too_large` | the file passed `CAPTURE_MAX_BYTES`, or a Hugging Face repository passed `HUGGINGFACE_MAX_BYTES` or 1,000 large files | Stash's operators, or a smaller source |
 | `timeout` | the capture ran past `CAPTURE_TIMEOUT` (`HUGGINGFACE_TIMEOUT` for `huggingface`) | try again; then Stash's operators |
-| `tool_failed` | the tool failed and nothing more specific is known | try again; then Stash's operators |
+| `tool_failed` | the tool failed and nothing more specific is known, or the page answered with another HTTP error, such as a 500 (`error` has the status) | try again; then Stash's operators |
 | `unexpected` | Stash itself hit an error | Stash's operators |
 
 The codes come in that order of importance: when two captures fail, `problem` names the one with the earlier code. A `partial` archive with a `problem` of `not_public` means Stash kept what it could (often the `page` capture of the sign-in wall) and the source still needs the owner's action. Run the archive again from its page after the fix.

@@ -39,6 +39,7 @@ class Capturers::EgressProxyTest < ActiveSupport::TestCase
 
     assert_match %r{\AHTTP/1.1 403 Forbidden}, answer
     assert_includes answer, "10.0.0.5, a private or internal address"
+    assert_includes answer, "\r\n#{Capturers::EgressProxy::REFUSED_HEADER}: 1\r\n"
   end
 
   test "a plain http request to a loopback address is refused" do

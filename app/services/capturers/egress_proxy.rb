@@ -28,6 +28,8 @@ module Capturers
     # Hop-by-hop and proxy headers that must not reach the origin.
     DROPPED_HEADERS = %w[proxy-connection proxy-authorization connection keep-alive].freeze
     REFUSAL = "Stash refused this request".freeze
+    # On the 403 for a private address, so Capturers::Page can tell it from a 403 of the site.
+    REFUSED_HEADER = "X-Stash-Refused".freeze
 
     @mutex = Mutex.new
 
@@ -254,6 +256,7 @@ module Capturers
     def refuse(client, status, reason)
       body = "#{REFUSAL}: #{reason}\n"
       client.write("HTTP/1.1 #{status} #{Rack::Utils::HTTP_STATUS_CODES[status]}\r\nContent-Type: text/plain\r\n" \
+                   "#{"#{REFUSED_HEADER}: 1\r\n" if status == 403}" \
                    "Content-Length: #{body.bytesize}\r\nConnection: close\r\n\r\n#{body}")
       true
     rescue IOError, SystemCallError, IO::TimeoutError
