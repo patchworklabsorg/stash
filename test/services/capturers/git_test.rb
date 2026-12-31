@@ -628,4 +628,10 @@ class Capturers::GitTest < ActiveSupport::TestCase
 
     assert_equal "feature/x", @capture.archive.reload.default_branch
   end
+
+  test "a default branch whose name is not valid UTF-8 is kept with a replacement character" do
+    run_git(branch: "refs/heads/caf\xE9")
+
+    assert_equal "caf\uFFFD", @capture.archive.reload.default_branch
+  end
 end

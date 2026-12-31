@@ -6,7 +6,10 @@ module Capturers
   # variable at Capturers::EgressProxy. On timeout the whole process group
   # gets TERM, then KILL.
   class Subprocess
+    # `output` is always valid UTF-8, so a caller can match it: a bad byte becomes U+FFFD.
     Result = Data.define(:status, :output) do
+      def initialize(status:, output:) = super(status: status, output: output.scrub)
+
       def success?
         status&.success? == true
       end

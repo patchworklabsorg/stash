@@ -9,6 +9,15 @@ module FakeCapturer
     end
   end
 
+  # Logs what a tool can print: a branch name in latin-1, and a NUL byte.
+  class LogsBadBytes < Writes
+    def call
+      log("* caf\xE9\n")
+      log("a\0b")
+      super
+    end
+  end
+
   # Writes the three files of a page capture.
   class Page < Capturers::Base
     def call
