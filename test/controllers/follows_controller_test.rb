@@ -108,6 +108,24 @@ class FollowsControllerTest < ActionDispatch::IntegrationTest
     assert_not shown.call(watch: "all", stopped_at: Time.current, stop_reason: "requested")
   end
 
+  test "a restart and a change of watch forget the looks before them" do
+    read = { last_checked_at: 2.days.ago, fingerprint_read_at: 2.days.ago }
+    follow, = Follow.start!(url: URL, owner: "krater", watch: "all")
+    follow.update!(**read)
+    Follow.start!(url: URL, owner: "krater")
+    assert_predicate follow.reload, :refs_unreadable?, "a renewal keeps them"
+
+    follow.stop!("requested")
+    Follow.start!(url: URL, owner: "krater")
+    assert_not_predicate follow.reload, :refs_unreadable?, "no look since the restart"
+
+    # A look at the default branch worked, and the refs cannot be read.
+    follow.update!(watch: "default", last_checked_at: 1.minute.ago, fingerprint_read_at: 1.minute.ago)
+    Follow.start!(url: URL, owner: "krater", watch: "all")
+    Follows::Check.call(follow.reload, fingerprint: nil)
+    assert_predicate follow.reload, :refs_unreadable?
+  end
+
   test "a URL with no archive has no timeline" do
     sign_in_as(:viewer)
 
