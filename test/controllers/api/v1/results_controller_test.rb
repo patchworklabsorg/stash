@@ -28,6 +28,16 @@ class Api::V1::ResultsControllerTest < ActionDispatch::IntegrationTest
     assert_response :unauthorized
   end
 
+  test "malformed JSON is a JSON 422, as for an archive" do
+    with_fake_weave do
+      stub_introspection(token: TOKEN, scope: "stash", client_id: "krater")
+      put "/api/v1/results/prj_1", params: "{bad", headers: { "Authorization" => "Bearer #{TOKEN}", "Content-Type" => "application/json" }
+    end
+    assert_response :unprocessable_content
+    assert_equal "invalid", response.parsed_body["error"]
+    assert_equal 0, ResultRecord.count
+  end
+
   test "a PUT makes the record, and the same PUT again makes no second one" do
     body = with_env("STASH_HOSTS" => "stash.example.org") { api(:put, "prj_1", body: BODY) }
 

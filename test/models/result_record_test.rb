@@ -18,7 +18,7 @@ class ResultRecordTest < ActiveSupport::TestCase
   test "a file needs a name, a size and a SHA-256, and nothing else is kept" do
     [ FILE.except("sha256"), FILE.merge("sha256" => "a" * 63), FILE.merge("sha256" => "#{"a" * 64}\n"), FILE.merge("size_bytes" => -1),
       FILE.merge("size_bytes" => "7"), FILE.merge("size_bytes" => 2**63), FILE.merge("name" => ""), FILE.merge("name" => "a\0"),
-      FILE.merge("name" => "a" * 1025), "model.pt", nil ].each do |file|
+      FILE.merge("name" => "a" * 1025), FILE.merge("name" => "https://s3.example.org/x?X-Amz-Signature=abc"), "model.pt", nil ].each do |file|
       assert_not build(files: [ file ]).valid?, file.inspect
     end
     assert_not build(files: [ FILE, FILE ]).valid?
@@ -34,7 +34,8 @@ class ResultRecordTest < ActiveSupport::TestCase
     assert_predicate build(reference: { "project_url" => "https://krater.example.org/projects/1" }), :valid?
 
     [ (1..31).to_h { |n| [ "key#{n}", "value" ] }, { "a" => 1 }, { "a" => "x" * 2049 }, { "a" => "\0" }, nil,
-      { "manifest" => "https://s3.example.org/manifest.json?X-Amz-Signature=abc" } ].each do |reference|
+      { "manifest" => "https://s3.example.org/manifest.json?X-Amz-Signature=abc" },
+      { "https://s3.example.org/manifest.json?X-Amz-Signature=abc" => "a" }, { "a" => "s3.example.org/x?AWSAccessKeyId=a&Signature=b" } ].each do |reference|
       assert_not build(reference: reference).valid?, reference.inspect
     end
   end

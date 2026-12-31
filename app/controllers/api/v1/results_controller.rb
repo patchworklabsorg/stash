@@ -36,9 +36,10 @@ module Api
 
       private
 
-      # Without the null bytes that Postgres refuses.
+      # Without the null bytes that Postgres refuses. Not from `params`: that parses the body, and Rails
+      # answers malformed JSON with an HTML 400 before parse_body can.
       def project_id
-        params[:project].delete("\0")
+        request.path_parameters[:project].delete("\0")
       end
     end
   end

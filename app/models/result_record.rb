@@ -19,8 +19,8 @@ class ResultRecord < CentralRecord
   MAX_FILE_BYTES = (2**63 - 1) / MAX_FILES
   MAX_REFERENCE_KEYS = 30
   MAX_REFERENCE_VALUE = 2048
-  # Can be a signed storage URL. See url_is_a_plain_page.
-  URL_WITH_QUERY = %r{https?://\S*\?}i
+  # A URL with a query, which can be a signed storage URL, or the signature of one without its scheme.
+  SIGNED_URL = %r{https?://\S*\?|[?&](?:X-Amz-|X-Goog-|Signature=|sig=)}i
 
   validates :client_id, :project, :url, presence: true
   validates :project, length: { maximum: Project::MAX_ID }
@@ -79,7 +79,7 @@ class ResultRecord < CentralRecord
   # `project` does not count: Stash sets it.
   def reference_is_flat
     flat = reference.is_a?(Hash) && reference.except("project").size <= MAX_REFERENCE_KEYS && reference.all? do |key, value|
-      [ key, value ].all? { |text| storable?(text, MAX_REFERENCE_VALUE) } && !value.match?(URL_WITH_QUERY)
+      [ key, value ].all? { |text| storable?(text, MAX_REFERENCE_VALUE) }
     end
     errors.add(:reference, "must be a flat object of at most #{MAX_REFERENCE_KEYS} strings, without a URL that has a query") unless flat
   end
@@ -98,7 +98,7 @@ class ResultRecord < CentralRecord
   def files_are_complete
     return if files_valid?
 
-    errors.add(:files, "must be a list of at most #{MAX_FILES} objects with a unique name, size_bytes and sha256")
+    errors.add(:files, "must be a list of at most #{MAX_FILES} objects with a unique name (not a URL that has a query), size_bytes and sha256")
   end
 
   def files_valid?
@@ -114,8 +114,8 @@ class ResultRecord < CentralRecord
       size.is_a?(Integer) && size.between?(0, MAX_FILE_BYTES)
   end
 
-  # Postgres refuses a null byte.
+  # Postgres refuses a null byte, and Stash never holds a signed URL, wherever an app puts it.
   def storable?(text, max)
-    text.is_a?(String) && text.length <= max && text.exclude?("\0")
+    text.is_a?(String) && text.length <= max && text.exclude?("\0") && !text.match?(SIGNED_URL)
   end
 end
