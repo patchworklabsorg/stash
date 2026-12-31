@@ -52,6 +52,7 @@ Preconditions: `archive-one` of [archive-a-url](./archive-a-url.md) passed in th
   visit "/archives"
   click "https://example.com/"
   click "Run again"
+  asked "Run every capture again?"
   see "Captures are running"
   shot "01-running"
   gone "Captures are running", within: 120
@@ -61,7 +62,7 @@ Preconditions: `archive-one` of [archive-a-url](./archive-a-url.md) passed in th
   "$SV" db read-rerun "SELECT method_name, attempt, status FROM captures ORDER BY attempt"
   ```
 
-- **Delete it as an admin.** The list no longer has the archive, and the audit log has the reason.
+- **Delete it as an admin.** The browser asks first. The list no longer has the archive, and the audit log has the reason.
 
   ```sh
   "$SV" drive read-delete <<'RUBY'
@@ -71,6 +72,7 @@ Preconditions: `archive-one` of [archive-a-url](./archive-a-url.md) passed in th
   fill "Reason", "verify run delete"
   shot "01-before"
   click "Delete"
+  asked "Delete this archive and its files?"
   see "Deleted"
   shot "02-list"
   visit "/admin/audit"

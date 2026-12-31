@@ -8,19 +8,16 @@ require "ferrum"
 class VerifyBrowser
   WAIT = 15
   # Visible elements by accessible name. A name matches in full, without regard to case or spaces.
+  # `within` looks in the smallest rows, cards or forms with that text only, never in what is around them.
   FIND = <<~JS
     function(selector, name, within) {
       const squish = (text) => (text || "").replace(/\\s+/g, " ").trim().toLowerCase();
       const shown = (el) => el.checkVisibility({ visibilityProperty: true, opacityProperty: true });
-      const roots = within ? [...document.querySelectorAll("tr, .record, section, .card, form, nav, header, [role=dialog], dialog")]
-        .filter((el) => shown(el) && squish(el.innerText).includes(squish(within)))
-        .sort((a, b) => a.innerText.length - b.innerText.length) : [document];
-      for (const root of roots) {
-        const found = [...root.querySelectorAll(selector)].filter((el) => shown(el) &&
-          squish(el.getAttribute("aria-label") || el.innerText || el.value) === squish(name));
-        if (found.length) return found;
-      }
-      return [];
+      const holders = within ? [...document.querySelectorAll("tr, .record, section, .card, form, nav, header, [role=dialog], dialog")]
+        .filter((el) => shown(el) && squish(el.innerText).includes(squish(within))) : [document];
+      const roots = holders.filter((el) => !holders.some((other) => other !== el && el.contains(other)));
+      return roots.flatMap((root) => [...root.querySelectorAll(selector)]).filter((el) => shown(el) &&
+        squish(el.getAttribute("aria-label") || el.innerText || el.value) === squish(name));
     }
   JS
   FIELD = <<~JS
@@ -37,12 +34,14 @@ class VerifyBrowser
     @dir = dir
     @transcript = File.open(File.join(dir, "transcript.txt"), "w")
     @transcript.sync = true
+    @questions = []
     @browser = Ferrum::Browser.new(browser_path: browser_path, headless: true, timeout: 20, process_timeout: 30,
       window_size: [ 1280, 900 ])
     @page = @browser.create_page
     # A confirm of Turbo is a dialog of the browser. A person says yes, and the proof shows the question.
     @page.on(:dialog) do |dialog|
       note "dialog: #{dialog.message} -> accepted"
+      @questions << dialog.message
       dialog.accept
     end
   end
@@ -68,9 +67,11 @@ class VerifyBrowser
     wait("signed in as #{person}") { !@page.current_url.include?("/dev/sign_in") }
   end
 
+  # Opens a page. A refusal (403, 404) can be what the script wants to see. A 5xx never is.
   def visit(path)
-    note "visit #{path}"
     go path
+    note "visit #{path}: HTTP #{@page.network.status}"
+    raise "HTTP #{@page.network.status} for #{path}" if @page.network.status.to_i >= 500
   end
 
   # Presses a button, a link or a disclosure by its name. `within` is a text of its row, card or form.
@@ -112,10 +113,17 @@ class VerifyBrowser
     note "gone #{text.inspect}"
   end
 
-  # The same for the document inside the frame with this title.
+  # Fails when the browser did not ask this since the last `asked`.
+  def asked(text)
+    wait("the browser asked #{text.inspect}") { @questions.any? { |question| squish(question).include?(squish(text)) } }
+    @questions.clear
+    note "asked #{text.inspect}"
+  end
+
+  # Waits until the document in the frame with this title shows the text.
   def see_in_frame(title, text)
     wait("the frame #{title.inspect} shows #{text.inspect}") do
-      frame = @page.frames.find { |candidate| candidate.main? == false }
+      frame = @page.css("iframe").find { |node| node.attribute(:title) == title }&.frame
       frame && squish(frame.evaluate("document.body.innerText")).include?(squish(text))
     end
     note "see #{text.inspect} in the frame #{title.inspect}"
@@ -158,6 +166,9 @@ class VerifyBrowser
     save_page(name)
     note "saved #{name}.png and #{name}.txt"
   end
+
+  # The visible text of the page, for a check with `expect`.
+  def text = @page.evaluate("document.body.innerText").gsub(/\s+/, " ")
 
   def path = URI(@page.current_url).request_uri
 

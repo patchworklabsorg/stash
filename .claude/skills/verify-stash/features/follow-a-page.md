@@ -18,7 +18,7 @@ An archivist follows a URL until a day. Stash looks at it on a schedule and make
 
 ## Driving it with stash-verify
 
-Preconditions: the run is launched, and nobody follows `https://example.net/` in it. `days` and `look` stand in for the clock and for the job that runs each 15 minutes. The code that looks, compares and archives is the real one.
+Preconditions: the run is launched, and nobody follows `https://example.net/` in it. `days` and `look` stand in for the clock and for the job that looks at the follows that are due. Without them, Stash looks at a follow each 15 minutes. The code that looks, compares and archives is the real one.
 
 - **Start it.** A person archives the page and follows it from its timeline, which shows an `active` follow. The first look makes the first archive of the follow, so the timeline then has two.
 
@@ -86,15 +86,17 @@ Preconditions: the run is launched, and nobody follows `https://example.net/` in
   RUBY
   ```
 
-- **Stop it.** The browser asks first. The timeline says `stopped` and keeps the archives.
+- **Stop it.** The browser asks first. The timeline says `requested`, the reason of the stop, and keeps the archives.
 
   ```sh
   "$SV" drive follow-stop <<'RUBY'
   sign_in "Archie Archivist"
   visit "/archives/timeline?url=https://example.net/"
   click "Stop"
+  asked "Stop this follow?"
   see "Stopped following https://example.net/"
-  see "stopped"
+  visit "/archives/timeline?url=https://example.net/"
+  see "requested"
   expect "four archives", rows.size == 4
   shot "01-stopped"
   RUBY

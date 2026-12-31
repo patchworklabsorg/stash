@@ -9,7 +9,7 @@ This folder is the maintained source for how to prove what a user of Stash sees.
 
   ```sh
   SV=.claude/skills/verify-stash/scripts/stash-verify
-  EV=tmp/verify-evidence/${VERIFY_RUN:-main}
+  EV=$("$SV" evidence)
   ```
 
 - The journeys of one file run in its order, in one run. Different files can use one run, but `days` in [follow-a-page](./follow-a-page.md) moves every date in it.
@@ -25,6 +25,7 @@ This folder is the maintained source for how to prove what a user of Stash sees.
 ## Proof and skip reporting
 
 - Save a `shot` before and after the action.
+- `gone` passes on a page that is broken or empty. Put a `see` for the right page before it.
 - After a change, check a second view: `db`, the list page, or the audit log.
 - Name the feature id and the entry point with each proof.
 - Report a journey that you could not run with the command and the reason. A pass through another entry point does not cover it.

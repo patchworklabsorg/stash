@@ -27,6 +27,7 @@ MAC_CHROME = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
 USAGE = <<~TEXT
   stash-verify launch                        start a new, empty Stash and wait until it can be used
   stash-verify doctor                        say if this run is worth driving
+  stash-verify evidence                      print the evidence folder of this launch
   stash-verify drive ID [FILE]               run a browser script (FILE or stdin), proof in evidence/ID
   stash-verify api ID METHOD PATH [JSON]     call the API (token verify-app, or VERIFY_TOKEN)
   stash-verify db ID "SELECT ..."            read the database, as a second view of a result
@@ -63,7 +64,7 @@ end
 
 def run!(env, *command)
   output = IO.popen(env, command, chdir: ROOT, err: %i[child out], &:read)
-  $?.success? ? output : fail!("#{command.join(" ")}\n#{output.lines.last(30).join}")
+  $?.success? ? output : raise("#{command.join(" ")}\n#{output.lines.last(30).join}")
 end
 
 def runner(code) = run!(app_env(*state.values_at("port", "weave_port")), "bin/rails", "runner", code)
@@ -86,8 +87,9 @@ def wait_until(seconds, what)
   end
 end
 
-# When a process started. A pid alone can belong to another program by now.
-def start_time(pid) = IO.popen([ "ps", "-o", "lstart=", "-p", pid.to_s ], &:read).strip
+# When a process started. A pid alone can belong to another program by now. The time zone and the
+# language are fixed, because the text must be the same in each shell.
+def start_time(pid) = IO.popen([ { "TZ" => "UTC", "LC_ALL" => "C" }, "ps", "-o", "lstart=", "-p", pid.to_s ], &:read).strip
 
 def alive?(process)
   time = start_time(process["pid"])
@@ -100,13 +102,21 @@ def start(env, *command, log:)
   { "pid" => pid, "start_time" => start_time(pid) }
 end
 
-# The process group: a capture can have a Chromium or a git below the server.
+# The process and everything below it: a capture runs its tool in a process group of its own.
+def with_children(process)
+  children = IO.popen([ "ps", "-axo", "pid=,ppid=" ], &:readlines).map { |line| line.split.map(&:to_i) }.group_by(&:last)
+  found = [ process["pid"] ]
+  found.each { |pid| found.concat(children.fetch(pid, []).map(&:first)) }
+  found.map { |pid| { "pid" => pid, "start_time" => start_time(pid) } }
+end
+
 def stop_process(process)
   return unless process && alive?(process)
 
-  Process.kill("TERM", -process["pid"])
-  40.times { alive?(process) ? sleep(0.25) : return }
-  Process.kill("KILL", -process["pid"])
+  all = with_children(process)
+  Process.kill("TERM", process["pid"])
+  40.times { alive?(process) ? sleep(0.25) : break }
+  all.each { |one| Process.kill("KILL", one["pid"]) if alive?(one) }
 rescue Errno::ESRCH
   nil
 end
@@ -132,9 +142,14 @@ def jobs_left
   end
 end
 
+# Each launch has a folder of its own, so the proof of another launch or commit is never mixed in.
+def evidence_path = File.join(EVIDENCE, state["launched_at"])
+
+def shown(path) = path.delete_prefix("#{ROOT}/")
+
 def evidence_dir(id)
   fail!("the proof id can hold a-z, 0-9 and -") unless id.to_s.match?(/\A[a-z0-9-]+\z/)
-  File.join(EVIDENCE, id).tap { |dir| FileUtils.mkdir_p(dir) }
+  File.join(evidence_path, id).tap { |dir| FileUtils.mkdir_p(dir) }
 end
 
 # One more numbered file in the evidence of `id`, for a call that is not a browser script.
@@ -143,23 +158,35 @@ def record(id, kind, text)
   number = Dir.children(dir).filter_map { |name| name[/\A(\d+)-/, 1]&.to_i }.max.to_i + 1
   file = File.join(dir, format("%02d-%s.txt", number, kind))
   File.write(file, text)
-  puts text, "saved #{file.delete_prefix("#{ROOT}/")}"
+  puts text, "saved #{shown(file)}"
 end
 
 def launch
-  fail!("run #{RUN} is launched already. Use another VERIFY_RUN, or run stop first") if File.exist?(STATE_FILE)
+  FileUtils.mkdir_p(File.dirname(STATE_DIR))
+  begin
+    # Only one of two launches can make the folder.
+    Dir.mkdir(STATE_DIR)
+  rescue Errno::EEXIST
+    fail!("run #{RUN} exists, and another session can own it. Use another VERIFY_RUN. Run stop only when the run is yours")
+  end
+  port, weave_port = free_port, free_port
+  launched_at = Time.now.utc.strftime("%Y%m%d-%H%M%S")
+  processes = {}
+  save = lambda do
+    File.write(STATE_FILE, JSON.pretty_generate(port: port, weave_port: weave_port, database: DATABASE, revision: head,
+      launched_at: launched_at, processes: processes))
+  end
+  # Saved before each step, so that `stop` can clean up a launch that failed half way.
+  save.call
+
   # The project name is the one of the main checkout, so a worktree finds the same container.
   unless database_up?
     run!({}, "docker", "compose", "-p", "stash", "up", "-d")
     wait_until(60, "Postgres on port 5436 answers") { database_up? }
   end
 
-  FileUtils.mkdir_p(STATE_DIR)
-  port, weave_port = free_port, free_port
-  processes = {}
-  save = -> { File.write(STATE_FILE, JSON.pretty_generate(port: port, weave_port: weave_port, database: DATABASE, revision: head, processes: processes)) }
-  # Saved before each step, so that `stop` can clean up a launch that failed half way.
-  save.call
+  # Left over when somebody deleted tmp/ without `stop`.
+  with_db("postgres") { |db| db.exec("DROP DATABASE IF EXISTS #{DATABASE} WITH (FORCE)") }
   env = app_env(port, weave_port)
   assets = Thread.new do
     # A worktree can link node_modules to the main checkout, so an existing one stays as it is.
@@ -167,7 +194,14 @@ def launch
     run!({}, "bun", "run", "build")
   end
   prepare = Thread.new { run!(env, "bin/rails", "db:prepare", "tailwindcss:build") }
-  [ assets, prepare ].each(&:join)
+  # Both end before a failure ends the launch. A db:prepare that goes on would make the database again after `stop`.
+  errors = [ assets, prepare ].filter_map do |thread|
+    thread.report_on_exception = false
+    thread.join && nil
+  rescue RuntimeError => e
+    e.message
+  end
+  fail!("#{errors.join("\n")}\nRun stop to clean up") if errors.any?
 
   processes["weave"] = start({}, File.join(__dir__, "fake-weave"), weave_port.to_s, log: "weave.log")
   save.call
@@ -188,7 +222,7 @@ def doctor
   problems << "the dev sign-in page does not open (see server.log)" unless stylesheet.include?("Archie Archivist")
   with_db { |db| archives = db.exec("SELECT COUNT(*) FROM archives").getvalue(0, 0) }
   puts "run #{RUN}: #{base_url}, revision #{now["revision"]}, database #{DATABASE}, #{archives} archives",
-    "log #{STATE_DIR.delete_prefix("#{ROOT}/")}/server.log, evidence #{EVIDENCE.delete_prefix("#{ROOT}/")}"
+    "log #{shown(STATE_DIR)}/server.log, evidence #{shown(evidence_path)}"
   problems.empty? ? puts("OK") : fail!(problems.join("; "))
 rescue SystemCallError, PG::Error => e
   fail!("#{e.class}: #{e.message}")
@@ -198,10 +232,11 @@ def drive(id, file = nil)
   require_relative "verify_browser"
   dir = evidence_dir(id)
   code = file ? File.read(file) : $stdin.read
+  # The proof of an earlier try would look like proof of this one. The files of `api` and `db` stay.
+  FileUtils.rm_f(Dir.children(dir).grep_v(/\A\d+-(api|db)\.txt\z/).map { |name| File.join(dir, name) })
   File.write(File.join(dir, "script.rb"), code)
-  FileUtils.rm_f([ "failure.png", "failure.txt" ].map { |name| File.join(dir, name) })
   passed = VerifyBrowser.new(base_url: base_url, dir: dir, browser_path: browser_path).run(code, file || "(stdin)")
-  puts "evidence #{dir.delete_prefix("#{ROOT}/")}"
+  puts "evidence #{shown(dir)}"
   exit 1 unless passed
 end
 
@@ -225,8 +260,9 @@ end
 
 def db(id, sql)
   lines = with_db do |connection|
-    connection.exec("SET default_transaction_read_only TO on")
-    result = connection.exec(sql)
+    connection.exec("BEGIN READ ONLY")
+    # One statement only, so the text cannot end the transaction and go on.
+    result = connection.exec_params(sql, [])
     [ result.fields, *result.values ].map { |row| row.map { |value| value.nil? ? "null" : value }.join(" | ") }
   end
   record(id, "db", "#{sql}\n\n#{lines.join("\n")}")
@@ -252,7 +288,7 @@ def days(count)
   puts "everything is #{number} days older"
 end
 
-# The follow job runs each 15 minutes and looks at the follows that are due.
+# The follow job runs each 5 minutes and looks at the follows that are due.
 def look
   with_db { |db| db.exec("UPDATE follows SET next_check_at = now() WHERE stopped_at IS NULL") }
   runner("FollowsJob.perform_later")
@@ -271,8 +307,11 @@ def old_text(url, text)
   RUBY
 end
 
+def evidence = puts(shown(evidence_path))
+
 def stop
   now = state
+  proof = shown(evidence_path)
   stop_process(now["processes"]["server"])
   stop_process(now["processes"]["weave"])
   if with_db("postgres") { |db| db.exec_params("SELECT 1 FROM pg_database WHERE datname = $1", [ DATABASE ]).any? }
@@ -282,10 +321,14 @@ def stop
     with_db("postgres") { |db| db.exec("DROP DATABASE #{DATABASE} WITH (FORCE)") }
   end
   FileUtils.rm_rf(STATE_DIR)
-  puts "stopped run #{RUN}, deleted #{DATABASE} and #{keys&.size.to_i} files. Evidence: #{EVIDENCE.delete_prefix("#{ROOT}/")}"
+  puts "stopped run #{RUN}, deleted #{DATABASE} and #{keys&.size.to_i} files. Evidence: #{proof}"
 end
 
 command, *arguments = ARGV
-COMMANDS = { "launch" => 0..0, "doctor" => 0..0, "drive" => 1..2, "api" => 3..4, "db" => 2..2, "days" => 1..1, "look" => 0..0, "old-text" => 2..2, "stop" => 0..0 }.freeze
+COMMANDS = { "launch" => 0..0, "doctor" => 0..0, "evidence" => 0..0, "drive" => 1..2, "api" => 3..4, "db" => 2..2, "days" => 1..1, "look" => 0..0, "old-text" => 2..2, "stop" => 0..0 }.freeze
 abort USAGE unless COMMANDS[command]&.cover?(arguments.size)
-send(command.tr("-", "_"), *arguments)
+begin
+  send(command.tr("-", "_"), *arguments)
+rescue RuntimeError => e
+  fail!(e.message)
+end

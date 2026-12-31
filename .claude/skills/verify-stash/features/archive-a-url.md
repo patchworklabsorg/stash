@@ -49,31 +49,36 @@ Preconditions: the run is launched and has no archive of the URL. The machine ca
   "$SV" db archive-one "SELECT a.url, a.status, c.method_name, c.status, f.role, f.filename, f.byte_size FROM archives a JOIN captures c ON c.archive_id = a.id JOIN artifacts f ON f.capture_id = c.id ORDER BY a.created_at, f.filename"
   ```
 
-- **Archive a list.** The batch page names the refused line, the URL of the first journey under `Archived in the last 24 hours`, and the new one under `New archives`.
+- **Archive a list.** The batch page names the two refused lines, the URL of the first journey under `Archived in the last 24 hours`, and the new one under `New archives`.
 
   ```sh
   "$SV" drive archive-batch <<'RUBY'
   sign_in "Archie Archivist"
   visit "/archives/new"
-  fill "URLs", "https://example.com/\nhttps://example.org/\nhttp://127.0.0.1/secret"
+  fill "URLs", "https://example.com/\nhttps://example.org/\nhttp://127.0.0.1/secret\nnot a url"
   click "Archive"
   see "Refused"
-  see "http://127.0.0.1/secret"
-  see "Archived in the last 24 hours"
   see "New archives"
   shot "01-batch"
+  sections = text.split(/(?=Refused|Archived in the last 24 hours|New archives)/)
+  under = ->(heading) { sections.select { |section| section.start_with?(heading) }.join }
+  expect "the private address and the text are refused", under["Refused"].match?(/127\.0\.0\.1.*not a url|not a url.*127\.0\.0\.1/)
+  expect "example.com is the recent one", under["Archived in the last 24 hours"].include?("https://example.com/")
+  expect "example.org is the new one", under["New archives"].include?("https://example.org/")
   RUBY
   ```
 
-- **Try it as a viewer.** The side bar has no `Archive a URL`, and the form does not open.
+- **Try it as a viewer.** The side bar has no `Archive a URL`, and the form answers `403: Not allowed`.
 
   ```sh
   "$SV" drive archive-rights <<'RUBY'
   sign_in "Vic Viewer"
   visit "/archives"
+  see "Everything Stash keeps, newest first."
   gone "Archive a URL"
   shot "01-list"
   visit "/archives/new"
+  see "403: Not allowed"
   gone "URLs"
   shot "02-refused"
   RUBY

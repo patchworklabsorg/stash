@@ -52,7 +52,7 @@ Preconditions: the run is launched. Its stand-in for Weave knows two tokens: `ve
 
   ```sh
   "$SV" api api-follow POST /api/v1/follows "{\"url\":\"https://example.edu/\",\"ends_at\":\"$(date -u -v+30d +%Y-%m-%dT00:00:00Z 2>/dev/null || date -u -d '+30 days' +%Y-%m-%dT00:00:00Z)\"}"
-  id=$(sed -n 's/^ *"id": "\(fol_[^"]*\)".*/\1/p' "$EV"/api-follow/*-api.txt | head -1)
+  id=$(sed -n 's/^ *"id": "\(fol_[^"]*\)".*/\1/p' "$EV"/api-follow/*-api.txt | tail -1)
   "$SV" api api-follow DELETE "/api/v1/follows/$id"
   "$SV" api api-follow GET "/api/v1/follows/$id"
   ```
