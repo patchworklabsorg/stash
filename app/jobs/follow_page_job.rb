@@ -45,13 +45,13 @@ class FollowPageJob < CaptureJob
       made = follow.newest_archive
       next if made.nil? || made == last
 
-      # The new capture is not the one that was compared.
-      made.update!(follow_reason: nil)
       made.current_captures.where(method_name: "page", status: "running").each do |capture|
         capture.update!(status: "failed", error: "the worker stopped while it stored the files", error_code: "unexpected",
           finished_at: Time.current)
         again = made.captures.create!(method_name: "page", attempt: capture.attempt + 1, position: capture.position)
         CaptureJob.perform_later(again)
+        # The new capture is not the one that was compared.
+        made.update!(follow_reason: nil)
       end
     end
   end

@@ -185,6 +185,12 @@ class FollowPageJobTest < ActiveJob::TestCase
     assert_equal "Hello again", archive.page_text.file.download
   end
 
+  test "a worker that died after it stored the copy keeps the reason" do
+    look("Hello again")
+    run_after_a_crash
+    assert_equal [ 2, "text_changed" ], [ @follow.reload.archives_count, @follow.last_archive.follow_reason ]
+  end
+
   test "a host with a private address now makes no archive and does not fail" do
     stub_method(NetworkGuard, :private_host?, true) { look("Hello again") }
     assert_equal 1, @follow.archives_count
