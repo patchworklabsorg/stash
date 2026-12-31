@@ -126,7 +126,9 @@ class Capturers::GitTest < ActiveSupport::TestCase
         output, status = ancestor_output, ancestor
       in [ "git", "-C", _, "rev-parse", * ] then head ? output = "#{head}\n" : status = 1
       in [ "git", "-C", _, "config", "--blob", * ] then gitmodules ? output = gitmodules : status = 1
-      in [ "git", "-C", _, "ls-tree", _, "--", path ] then output = "160000 commit #{SUB_COMMIT}\t#{path}\n"
+      in [ "git", "-C", _, "ls-tree", _, "--", path ]
+        # The real tree has the raw bytes, so git does not find a path with a replacement character.
+        output = "160000 commit #{SUB_COMMIT}\t#{path}\n" unless path.include?("\uFFFD")
       in [ "git", "-C", _, "fetch", "--quiet", "--depth=1", * ] then status = submodule == :by_id ? 0 : 128
       in [ "git", "-C", _, "fetch", * ] then status = submodule == :none ? 128 : 0
       in [ "git", "-C", gitdir, "archive", _, prefix, output_option, _ ]
@@ -367,6 +369,12 @@ class Capturers::GitTest < ActiveSupport::TestCase
     assert_not zip_files.keys.any? { |name| name.include?("vendor/lib") }
     assert_match %r{submodule vendor/lib #{SUB_COMMIT} \.\./lib\.git: skipped, }, file_list
     assert outputs.any? { |o| o.role == "rendition" }
+  end
+
+  test "a submodule whose path is not valid UTF-8 is noted, not dropped" do
+    run_git(files: { ".gitmodules" => "x" }, gitmodules: "submodule.a.path caf\xE9\nsubmodule.a.url ../a.git\n")
+
+    assert_includes file_list, "submodule caf\uFFFD ../a.git: skipped, its path is not valid UTF-8"
   end
 
   test "a submodule URL that is not http or https is not fetched" do

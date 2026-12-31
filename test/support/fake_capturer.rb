@@ -9,11 +9,13 @@ module FakeCapturer
     end
   end
 
-  # Logs what a tool can print: a branch name in latin-1, and a NUL byte.
+  # Logs what a tool can print (a branch name in latin-1, a NUL byte), and a binary string, as
+  # Net::HTTP gives a header value.
   class LogsBadBytes < Writes
     def call
       log("* caf\xE9\n")
       log("a\0b")
+      log("text/\u00e9".b)
       super
     end
   end

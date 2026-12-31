@@ -45,7 +45,7 @@ class CaptureJobTest < ActiveJob::TestCase
 
     @capture.reload
     assert_equal "done", @capture.status
-    assert_includes @capture.log, "* caf\uFFFD\na\uFFFDb\n"
+    assert_includes @capture.log, "* caf\uFFFD\na\uFFFDb\ntext/\u00e9\n"
   end
 
   test "a done capture of the source itself makes a lost source live; a page capture does not" do

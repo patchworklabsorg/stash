@@ -346,11 +346,13 @@ module Capturers
               stopped = "the zip reached the size limit" if ::File.size(path("source.zip")) > Capturers.max_bytes
             end
           end
-        "submodule #{one_line(submodule[:path])} #{submodule[:commit]} #{one_line(submodule[:url])}: #{result}"
+        "submodule #{[ one_line(submodule[:path]), submodule[:commit], one_line(submodule[:url]) ].compact.join(" ")}: #{result}"
       end
     end
 
     # [{ path:, url:, commit: }] for each submodule that .gitmodules names and the tree records.
+    # `commit` is nil when the path is not valid UTF-8: Subprocess replaced its bad bytes, so git
+    # does not find it in the tree.
     def submodules_at(commit)
       return [] unless zip_entry?("#{@root}/.gitmodules")
 
@@ -370,13 +372,17 @@ module Capturers
         next unless entry[:path] && entry[:url] && safe_path?(entry[:path])
 
         tree = git!("-C", "repo.git", "ls-tree", commit, "--", entry[:path]).output
-        sha = tree[/\A160000 commit (\h{40,64})\t/, 1] or next
+        sha = tree[/\A160000 commit (\h{40,64})\t/, 1]
+        next unless sha || entry[:path].include?("\uFFFD")
+
         { path: entry[:path].chomp("/"), url: entry[:url], commit: sha }
       end
     end
 
     # Fetches one submodule at its commit and adds its files to the zip. Returns the result.
     def add_submodule(submodule, index)
+      return "skipped, its path is not valid UTF-8" unless submodule[:commit]
+
       url = submodule_url(submodule[:url])
       return "skipped, not an http or https URL" unless url
       return "skipped, too little time left in the capture" if time_left < MIN_STEP_SECONDS
