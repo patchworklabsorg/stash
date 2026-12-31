@@ -48,8 +48,16 @@
                   <% if follow.last_unchanged_at %>
                     · no change of the text on <%= time_label(follow.last_unchanged_at, :datetime) %>
                   <% end %>
-                  <%= "· watches every branch and tag" if follow.watch_all? %>
+                  <%= "· watches every branch and tag" if follow.watch_all? && !follow.refs_unreadable? %>
                 </p>
+
+                <% if follow.refs_unreadable? %>
+                  <p class="mt-1 text-xs">
+                    <%= badge "cannot watch every branch and tag", tone: :warning, icon: :triangle_alert %> The host
+                    gives no answer, or the repository has too many refs. Stash archives it on a fixed schedule, changed
+                    or not.
+                  </p>
+                <% end %>
               </div>
 
               <% if policy(follow).destroy? %>

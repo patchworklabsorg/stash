@@ -158,6 +158,19 @@ class Follow < CentralRecord
     watch == "all"
   end
 
+  # True when the source gave a fingerprint not long ago, so a look without one is a short failure
+  # of the host.
+  def answers?(now = Time.current)
+    fingerprint_read_at.present? && fingerprint_read_at > now - self.class.unchecked_every
+  end
+
+  # True when the follow should watch every ref of a repository and cannot: the host gives no
+  # answer, or the repository is past the limits of Capturers::Refs. Check then archives it once per
+  # FOLLOW_UNCHECKED_HOURS, and the timeline says so. False before the first look.
+  def refs_unreadable?
+    active? && watch_all? && last_checked_at.present? && !answers? && Capturers::Router.kind_for(url) == "repo"
+  end
+
   # A GitHub repository: owner and repo, or nil. Its change check reads the GitHub API,
   # the check of a repository on any other host runs `git ls-remote` (Follows::Fingerprint).
   def github_repo

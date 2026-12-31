@@ -29,9 +29,14 @@ module Capturers
 
     # Runs a tool in the work directory and logs its output. Raises ToolFailed on a non-zero exit.
     # `max_dir_bytes` stops the tool when the work directory grows past it (Subprocess.run).
-    def run!(*command, env: {}, timeout: Capturers.timeout, max_dir_bytes: nil)
+    # A block gets every line of the tool's output as well, so a caller can read output past
+    # Subprocess::OUTPUT_CAP (GitRemote#refs).
+    def run!(*command, env: {}, timeout: Capturers.timeout, max_dir_bytes: nil, &on_line)
       log("$ #{command.map { |part| part.to_s.include?(" ") ? part.to_s.inspect : part }.join(" ")}")
-      Subprocess.run!(*command, chdir: workdir, timeout: timeout, env: env, max_dir_bytes: max_dir_bytes) { |line| log(line) }
+      Subprocess.run!(*command, chdir: workdir, timeout: timeout, env: env, max_dir_bytes: max_dir_bytes) do |line|
+        log(line)
+        on_line&.call(line)
+      end
     end
 
     # Runs the block, and when a tool fails, reads the tool's own output (never the command

@@ -87,6 +87,27 @@ class FollowsControllerTest < ActionDispatch::IntegrationTest
     assert_select "select[name=watch] option[selected]", text: "any branch or tag changes"
   end
 
+  test "the timeline says when a follow cannot watch every branch and tag" do
+    follow, = Follow.start!(url: URL, owner: "krater", watch: "all")
+    sign_in_as(:viewer)
+    note = "cannot watch every branch and tag"
+    shown = lambda do |**attributes|
+      follow.update!(**attributes)
+      get timeline_archives_path(url: URL)
+      assert_response :success
+      response.body.include?(note)
+    end
+
+    assert_not shown.call(last_checked_at: nil), "no look yet"
+    assert shown.call(last_checked_at: Time.current), "a look, and no fingerprint"
+    assert_not_includes response.body, "watches every branch and tag"
+    assert_not shown.call(fingerprint_read_at: 1.hour.ago), "one look without an answer"
+    assert_includes response.body, "watches every branch and tag"
+    assert shown.call(fingerprint_read_at: 25.hours.ago)
+    assert_not shown.call(watch: "default")
+    assert_not shown.call(watch: "all", stopped_at: Time.current, stop_reason: "requested")
+  end
+
   test "a URL with no archive has no timeline" do
     sign_in_as(:viewer)
 

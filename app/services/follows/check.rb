@@ -121,13 +121,7 @@ module Follows
       forget_change if fingerprint
       return retry?(last, fingerprint) if self.class.failed?(last, fingerprint)
 
-      !answers? && [ last.created_at, follow.page_looked_at ].compact.max <= now - Follow.unchecked_every
-    end
-
-    # True when the source gave a fingerprint not long ago, so a look without one is a short
-    # failure of the host.
-    def answers?
-      follow.fingerprint_read_at.present? && follow.fingerprint_read_at > now - Follow.unchecked_every
+      !follow.answers?(now) && [ last.created_at, follow.page_looked_at ].compact.max <= now - Follow.unchecked_every
     end
 
     # Keeps the change on the follow, and says if it is time to archive it.
