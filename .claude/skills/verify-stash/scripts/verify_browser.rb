@@ -62,16 +62,25 @@ class VerifyBrowser
   def sign_in(person)
     note "sign in as #{person}"
     @page.cookies.clear
-    go "/dev/sign_in"
-    press(find("button", "Sign in", within: person))
-    wait("signed in as #{person}") { !@page.current_url.include?("/dev/sign_in") }
+    # Stash takes 20 requests a minute here, and a sign-in is three of them.
+    8.times do
+      go "/dev/sign_in"
+      next pause_sign_in if limited?
+
+      press(find("button", "Sign in", within: person))
+      wait("signed in as #{person}") { limited? || !@page.current_url.include?("/dev/sign_in") }
+      return unless limited?
+
+      pause_sign_in
+    end
+    raise "the sign-in page still answers 429"
   end
 
-  # Opens a page. A refusal (403, 404) can be what the script wants to see. A 5xx never is.
+  # Opens a page. A refusal (403, 404) can be what the script wants to see. A 429 or a 5xx never is.
   def visit(path)
     go path
     note "visit #{path}: HTTP #{@page.network.status}"
-    raise "HTTP #{@page.network.status} for #{path}" if @page.network.status.to_i >= 500
+    raise "HTTP #{@page.network.status} for #{path}" if limited? || @page.network.status.to_i >= 500
   end
 
   # Presses a button, a link or a disclosure by its name. `within` is a text of its row, card or form.
@@ -179,6 +188,13 @@ class VerifyBrowser
   end
 
   private
+
+  def limited? = @page.network.status == 429
+
+  def pause_sign_in
+    note "HTTP 429: too many sign-ins in this minute, waiting 10 s"
+    sleep 10
+  end
 
   def go(path)
     @page.go_to("#{@base_url}#{path}")

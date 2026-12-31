@@ -23,7 +23,7 @@ It ends with `OK` when a person can sign in. It uses the Postgres of `docker com
 
 It needs the setup of the README (`bin/setup --skip-server`), Docker, and Chrome or Chromium (`BROWSER_PATH` names another one).
 
-Two runs can go side by side, also in one checkout: give each its own name with `export VERIFY_RUN=<a-z0-9_>` (default `main`). A second `launch` of the same name is refused: another session can own that run, so take another name and leave it alone.
+Two runs can go side by side, also in one checkout: give each its own name with `export VERIFY_RUN=<a-z0-9_>` (default `main`). Set it again in each shell call when your shell does not keep it: without it, `stop` stops `main`. A second `launch` of the same name is refused: another session can own that run, so take another name and leave it alone.
 
 ## Doctor
 
@@ -52,8 +52,8 @@ RUBY
 
 | Step | What it does |
 | --- | --- |
-| `sign_in "Vic Viewer"` | signs in on the dev sign-in page, as a new session |
-| `visit "/path"` | opens a page, and fails on a 5xx |
+| `sign_in "Vic Viewer"` | signs in on the dev sign-in page, as a new session. It waits when Stash limits the sign-ins (about 6 a minute) |
+| `visit "/path"` | opens a page, and fails on a 429 or a 5xx |
 | `click "Name"`, `click "Name", within: "text"` | presses a visible button, link or disclosure by its full name. `within` is a text of its row, card or form |
 | `fill "Label", "value"`, `pick "Label", "Option"` | fills a field, picks an option |
 | `see "text"`, `gone "text"`, `within: seconds` | waits until the page shows it, or does not (15 s) |

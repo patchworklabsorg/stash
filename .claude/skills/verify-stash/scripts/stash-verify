@@ -161,6 +161,19 @@ def record(id, kind, text)
   puts text, "saved #{shown(file)}"
 end
 
+# Drops the database of this run and deletes its files. They are in storage/ next to the ones of
+# bin/dev, so only the ones that this database names go. Returns how many.
+def delete_data
+  return 0 unless with_db("postgres") { |db| db.exec_params("SELECT 1 FROM pg_database WHERE datname = $1", [ DATABASE ]).any? }
+
+  keys = with_db do |db|
+    db.exec("SELECT to_regclass('active_storage_blobs')").getvalue(0, 0) ? db.exec("SELECT key FROM active_storage_blobs").column_values(0) : []
+  end
+  keys.grep(/\A[a-z0-9]{8,}\z/).each { |key| FileUtils.rm_f(File.join(ROOT, "storage", key[0, 2], key[2, 2], key)) }
+  with_db("postgres") { |db| db.exec("DROP DATABASE #{DATABASE} WITH (FORCE)") }
+  keys.size
+end
+
 def launch
   FileUtils.mkdir_p(File.dirname(STATE_DIR))
   begin
@@ -177,7 +190,12 @@ def launch
       launched_at: launched_at, processes: processes))
   end
   # Saved before each step, so that `stop` can clean up a launch that failed half way.
-  save.call
+  begin
+    save.call
+  rescue StandardError
+    FileUtils.rm_rf(STATE_DIR)
+    raise
+  end
 
   # The project name is the one of the main checkout, so a worktree finds the same container.
   unless database_up?
@@ -186,7 +204,7 @@ def launch
   end
 
   # Left over when somebody deleted tmp/ without `stop`.
-  with_db("postgres") { |db| db.exec("DROP DATABASE IF EXISTS #{DATABASE} WITH (FORCE)") }
+  delete_data
   env = app_env(port, weave_port)
   assets = Thread.new do
     # A worktree can link node_modules to the main checkout, so an existing one stays as it is.
@@ -218,8 +236,9 @@ def doctor
   problems << "no server process" unless now["processes"].key?("server")
   problems << "nothing answers on port #{now["port"]}" unless up?(now["port"])
   problems << "it was launched at #{now["revision"]}, and the checkout is at #{head}. Launch again" if now["revision"] != head
-  archives, stylesheet = 0, Net::HTTP.get(URI("http://localhost:#{now["port"]}/dev/sign_in"))
-  problems << "the dev sign-in page does not open (see server.log)" unless stylesheet.include?("Archie Archivist")
+  archives, page = 0, Net::HTTP.get_response(URI("http://localhost:#{now["port"]}/dev/sign_in"))
+  # 429: many sign-ins in the last minute. The page works.
+  problems << "the dev sign-in page does not open (see server.log)" unless page.code == "429" || page.body.include?("Archie Archivist")
   with_db { |db| archives = db.exec("SELECT COUNT(*) FROM archives").getvalue(0, 0) }
   puts "run #{RUN}: #{base_url}, revision #{now["revision"]}, database #{DATABASE}, #{archives} archives",
     "log #{shown(STATE_DIR)}/server.log, evidence #{shown(evidence_path)}"
@@ -314,14 +333,13 @@ def stop
   proof = shown(evidence_path)
   stop_process(now["processes"]["server"])
   stop_process(now["processes"]["weave"])
-  if with_db("postgres") { |db| db.exec_params("SELECT 1 FROM pg_database WHERE datname = $1", [ DATABASE ]).any? }
-    # The files are in storage/ next to the ones of bin/dev, so only the ones of this database go.
-    keys = with_db { |db| db.exec("SELECT to_regclass('active_storage_blobs')").getvalue(0, 0) ? db.exec("SELECT key FROM active_storage_blobs").column_values(0) : [] }
-    keys.grep(/\A[a-z0-9]{8,}\z/).each { |key| FileUtils.rm_f(File.join(ROOT, "storage", key[0, 2], key[2, 2], key)) }
-    with_db("postgres") { |db| db.exec("DROP DATABASE #{DATABASE} WITH (FORCE)") }
+  data = begin
+    "deleted #{DATABASE} and #{delete_data} files"
+  rescue PG::ConnectionBad
+    "Postgres does not answer, so the next launch of this run deletes #{DATABASE} if it is there"
   end
   FileUtils.rm_rf(STATE_DIR)
-  puts "stopped run #{RUN}, deleted #{DATABASE} and #{keys&.size.to_i} files. Evidence: #{proof}"
+  puts "stopped run #{RUN}, #{data}. Evidence: #{proof}"
 end
 
 command, *arguments = ARGV
