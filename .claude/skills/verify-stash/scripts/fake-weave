@@ -1,0 +1,33 @@
+#!/usr/bin/env ruby
+# frozen_string_literal: true
+
+# Stands in for Weave's token introspection, the one external system of the Stash API. stash-verify
+# starts it: fake-weave <port>. It knows two tokens, and says "not active" for any other one.
+require "json"
+require "socket"
+require "uri"
+
+TOKENS = {
+  "verify-app" => { active: true, client_id: "verify-app", scope: "stash" },
+  "verify-no-scope" => { active: true, client_id: "verify-app", scope: "other" }
+}.freeze
+
+server = TCPServer.new("127.0.0.1", Integer(ARGV.fetch(0)))
+loop do
+  Thread.new(server.accept) do |client|
+    request = client.gets.to_s
+    length = 0
+    while (line = client.gets.to_s.chomp) && !line.empty?
+      length = line.split(":", 2).last.to_i if line.downcase.start_with?("content-length:")
+    end
+    form = URI.decode_www_form(client.read(length).to_s).to_h
+    known = request.start_with?("POST /oauth/introspect ")
+    body = JSON.generate(known ? TOKENS.fetch(form["token"], { active: false }) : { error: "not_found" })
+    client.write("HTTP/1.1 #{known ? "200 OK" : "404 Not Found"}\r\nContent-Type: application/json\r\n" \
+      "Content-Length: #{body.bytesize}\r\nConnection: close\r\n\r\n#{body}")
+  rescue SystemCallError, IOError
+    nil
+  ensure
+    client&.close
+  end
+end
