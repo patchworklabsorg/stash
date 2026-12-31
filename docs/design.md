@@ -32,6 +32,7 @@ erDiagram
     string previous_revision "the commit of the archive before it, or null"
     string history "continues, rewritten, or null"
     string default_branch "the branch HEAD named, or null"
+    string follow_reason "text_changed, weekly_copy, or null"
     string source_state "live, gone, not_public, unknown"
     timestamptz source_checked_at "when the source last gave that answer, or null"
     timestamptz completed_at
@@ -294,6 +295,7 @@ A new follow gets `default`, and Krater chooses for each program. An archivist c
 **A page that did not change.** Most daily copies of a page are the same, and they use up the 100 archives of the follow. So when the last archive is a done page capture with a `page.txt`, `Follows::Check` enqueues `FollowPageJob` and makes no archive. The job captures the page in full, as an archive does, and compares the text with the one of the last archive:
 
 - The same text: the follow gets `last_unchanged_at`, and no file is kept. The timeline and the API show the time.
+- The same text, and the last archive is `FOLLOW_COPY_DAYS` (7) old: the files become the new archive, the weekly copy, unless the follow has 90% of its archives.
 - Another text: the files that the job has become the new archive, so what Stash compared is what it keeps. No row exists before that.
 - A capture that fails, or a URL that serves something else now (a PDF): the follow makes a normal archive, which records the reason.
 - A worker that dies during the look: the look is not made again, because the page can be what kills the worker. The follow makes a normal archive, which `StuckArchivesJob` can end. When the look had already found a change, a new attempt captures the page again for that archive.
@@ -301,7 +303,9 @@ A new follow gets `default`, and Krater chooses for each program. An archivist c
 
 `PageText.fingerprint` compares the texts without blank lines and runs of spaces, and without the parts that change on each load: "3 hours ago", a line that starts with "Updated 2026-12-22 10:11:12", "rendered in 12 ms", and a line that is only a counter ("1,204 views"). The list is short on purpose. A change that it hides is lost, and a change that it misses costs one copy. A date, a deadline or a price counts as a change.
 
-**The limit of this check:** a change that is not in the visible text makes no new archive. That is a change of the pictures only, of a frame or a canvas, or of the target of a link.
+`archives.follow_reason` says why the job kept a copy: `text_changed` or `weekly_copy`. The timeline shows it. It is empty for the first archive of a follow, for a normal archive, and when there was no text to compare.
+
+**The limit of this check:** a change that is not in the visible text makes no archive of its own. That is a change of the pictures only, of a frame or a canvas, or of the target of a link. The weekly copy holds such a change at most about 8 days later. A change is lost when it is taken back before that copy, when the follow ends or stops first, or when the follow has 90% of its archives. The weekly copies count towards `FOLLOW_MAX_ARCHIVES` (a year of them is 52 of the 100), and stop at 90% so that the last archives are left for changes of the text. A hash of the screenshot or of the picture URLs is no check, because an advertisement, an animation or a signed picture URL changes on each load.
 
 `page_looked_at` is when the last look started, so a look that is lost is made again a day later. A new plain fetch without a browser would be cheaper, but a page that draws itself with JavaScript gives nothing to it.
 

@@ -28,6 +28,11 @@ class Archive < CentralRecord
   #   rewritten  it is not: a force-push or a new repository replaced it, or the default branch is
   #              now a branch without it
   HISTORIES = %w[continues rewritten].freeze
+  # `follow_reason`: why the look at a followed page made this archive (FollowPageJob). Nil for any
+  # other archive, also for one of a follow that had no text to compare.
+  #   text_changed  the visible text is not the one of the archive before it
+  #   weekly_copy   the text is the same, and that archive is Follow.copy_every old
+  FOLLOW_REASONS = %w[text_changed weekly_copy].freeze
   KINDS = Capturers::Router::KINDS
   # Whether the original is still at the URL (Sources::Look, Sources::Check). The archives of one
   # normalized URL share the values. One that is made during a look can differ until the next look.
@@ -53,6 +58,7 @@ class Archive < CentralRecord
   validates :kind, inclusion: { in: KINDS }
   validates :status, inclusion: { in: STATUSES }
   validates :history, inclusion: { in: HISTORIES }, allow_nil: true
+  validates :follow_reason, inclusion: { in: FOLLOW_REASONS }, allow_nil: true
   validates :source_state, inclusion: { in: SOURCE_STATES }
   validates :note, length: { maximum: MAX_NOTE }
   validate :url_is_http

@@ -3,11 +3,10 @@ module StatusReports
   # FOLLOW_MAX_ARCHIVES, where a follow stops for good, and the ones whose last archives all failed
   # (Follows::Check then tries only once a week).
   module FollowHealth
-    NEAR_LIMIT = 0.9
     LISTED = 20
 
     def self.call
-      near = Follow.active.where(archives_count: (Follow.max_archives * NEAR_LIMIT).ceil..)
+      near = Follow.active.where(archives_count: Follow.near_limit..)
       failing = Follow.active.find_each.select { |follow| failing?(follow) }
       {
         active: Follow.active.count, limit: Follow.max_archives,
