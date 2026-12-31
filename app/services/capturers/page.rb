@@ -15,6 +15,9 @@ module Capturers
   # written, the capturer asks for reduced motion, runs animations fast, walks the whole page
   # once in viewport steps, returns to the top, and freezes the page. See docs/design.md,
   # "Dynamic pages".
+  #
+  # A page that answers with an HTTP error is written the same way, and then fails the capture with
+  # the files on the error: an error page can be useful, but it is no copy of what was asked for.
   class Page < Base
     VIEWPORT = [ 1440, 900 ].freeze
     LOAD_TIMEOUT = 60
@@ -51,6 +54,7 @@ module Capturers
       ]
       outputs.insert(1, output("view", "page.html", content_type: "text/html")) if ::File.exist?(path("page.html"))
       outputs << output("metadata", PageText::FILENAME, content_type: "text/plain") if ::File.exist?(path(PageText::FILENAME))
+      raise http_failure(outputs) if http_failed?
       outputs
     rescue Ferrum::Error => e
       raise ToolFailed, "Chromium: #{e.class}: #{e.message.to_s.first(300)}"
@@ -82,6 +86,10 @@ module Capturers
       wait_for_idle(page, "images kept loading after the scroll")
       self.class.sleep_for(SETTLE)
       freeze(page)
+      # Only now: a page can send the browser on by itself (an anti-bot check, a script that routes
+      # a static site), and the files hold the last document.
+      @http_status = page.network.status
+      log("HTTP status: #{@http_status || "none"}")
 
       log("saving the MHTML (#{elapsed}s)")
       page.mhtml(path: path("page.mhtml"))
@@ -94,6 +102,22 @@ module Capturers
       log("saving the view (#{elapsed}s)")
       write_view(page)
       log("done (#{elapsed}s)")
+    end
+
+    # GitHub answers 404 for a private repository. The browser is not signed in, so that says nothing
+    # about a repository that pwlbot can read. The git and github captures tell if it is there.
+    def http_failed?
+      return false if @http_status.to_i < 400
+      return true unless @http_status == 404 && Router.github?(url)
+
+      log("GitHub answers 404 for a private repository too, so the git and github captures decide")
+      false
+    end
+
+    def http_failure(outputs)
+      error = Capturers.http_error(@http_status, "the page answered HTTP #{@http_status}; the files hold the error page")
+      error.outputs = outputs
+      error
     end
 
     def elapsed

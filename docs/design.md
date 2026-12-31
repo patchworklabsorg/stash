@@ -223,7 +223,9 @@ The guard is in the app. A network rule on the worker host that drops traffic to
 
 A failure is a `Capturers::Error` subclass, and the class is the reason: `NotPublic` (a private repository, a Google document that is not shared with anyone with the link, a private video), `NotFound` (404, 410, gone), `PrivateAddress` (a private or internal address), `Blocked` (403, 429, an anti-bot wall), `TooLarge`, `Timeout`, `ToolFailed` (nothing more specific is known). `CaptureJob` stores the class as `captures.error_code` (`not_public`, `not_found`, `private_address`, `blocked`, `too_large`, `timeout`, `tool_failed`; `unexpected` for a bug) next to the message in `error`.
 
-HTTP downloads map the status (`Capturers.http_error`). Google exports turn 401, 403 and 404 into `NotPublic`, because Google answers 404 for a document that exists but is not shared. GitHub's 404 is `NotPublic` for the same reason. Tools that only exit non-zero (git, yt-dlp, gallery-dl) run through `classify_tool_failure`, which reads the last lines of their output for the known phrases ("could not read Username", "Private video", "login required", "not found").
+HTTP downloads and the `page` capture map the status (`Capturers.http_error`). Google exports turn 401, 403 and 404 into `NotPublic`, because Google answers 404 for a document that exists but is not shared. GitHub's 404 is `NotPublic` for the same reason. Tools that only exit non-zero (git, yt-dlp, gallery-dl) run through `classify_tool_failure`, which reads the last lines of their output for the known phrases ("could not read Username", "Private video", "login required", "not found").
+
+A page that answers with a 4xx or 5xx fails the `page` capture, and the files of the error page stay on the failed capture. The status is the one of the last document in the browser, after the walk, so an anti-bot check that lets the browser through does not count. One exception: a 404 for a `github.com/<owner>/<repo>` URL leaves the `page` capture `done`. GitHub gives a visitor the same 404 for a private repository that pwlbot can read, and the `git` and `github` captures tell if the repository is there.
 
 `Archive#problem` picks the failed capture whose code comes first in `Capturers::CODES` and gives it with a hint for a person (`Capturers.hint`). The archive page shows it in a callout, and the API returns it as `problem`, so the patch app that submitted the URL can tell the submitter what to fix (see `api.md`).
 
@@ -295,7 +297,7 @@ A new follow gets `default`, and Krater chooses for each program. An archivist c
 
 - The same text: the follow gets `last_unchanged_at`, and no file is kept. The timeline and the API show the time.
 - Another text: the files that the job has become the new archive, so what Stash compared is what it keeps. No row exists before that.
-- A capture that fails, or a URL that serves something else now (a PDF): the follow makes a normal archive, which records the reason.
+- A capture that fails (a page that answers with an HTTP error too), or a URL that serves something else now (a PDF): the follow makes a normal archive, which records the reason.
 - A worker that dies during the look: the look is not made again, because the page can be what kills the worker. The follow makes a normal archive, which `StuckArchivesJob` can end. When the look had already found a change, a new attempt captures the page again for that archive.
 - A last archive with no text to compare (a canvas, a text that was cut, an archive from before `page.txt`): the page gets a new archive each day.
 
@@ -330,7 +332,7 @@ An archive matters most when its original is gone, and then an admin must be mos
 | anything else | a `HEAD`, and a `GET` for the headers when `HEAD` answers an error | `live` for a 2xx; `gone` for 404, 410, 451 or a host name that does not exist; `not_public` for 401, a redirect to Google's sign-in, or a 404 from a host that hides private pages (GitHub, other git hosts, Google Docs) |
 
 - When a git host has no repository at the URL, the URL gets the `HEAD` too, because it can be another page of the host (a snippet, an advisory).
-- A capture that reads the source itself (every method but `page`) and is done makes the source `live` at once. A `page` capture proves nothing: it also keeps an error page.
+- A capture that reads the source itself (every method but `page`) and is done makes the source `live` at once. A `page` capture proves nothing: a site can answer 200 with an error page.
 - A 2xx from a video host or for a post on a gallery host is `unknown`: YouTube and others answer 200 for a deleted item.
 - A timeout, a 5xx, a 403, a 429 or a private address is no answer. It changes no state.
 - `gone` and `not_public` need two looks in a row with that answer. The first one goes to `source_pending_state`, and a look with no answer or another answer clears it. `live` and `unknown` count at once.

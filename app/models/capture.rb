@@ -4,7 +4,8 @@
 #   queued   waiting for a worker
 #   running  the capturer is running
 #   done     the capturer stored its artifacts
-#   failed   the capturer raised, timed out or passed the size limit; `error` says which, and
+#   failed   the capturer raised, timed out or passed the size limit, or the page answered with an
+#            HTTP error (it keeps the files of the error page); `error` says which, and
 #            `error_code` is the reason in one word (Capturers::CODES: not_public, not_found,
 #            blocked, too_large, timeout, tool_failed, unexpected)
 #   skipped  the method does not apply after all (for example, HEAD said the URL is HTML, so no file)

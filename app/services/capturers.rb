@@ -16,6 +16,9 @@ module Capturers
     attr_accessor :tool_output
     # The exit status of that tool, or nil when a signal ended it.
     attr_accessor :tool_status
+    # The files that the capturer wrote all the same, a list of Outputs. CaptureJob stores them on
+    # the failed capture (Page: the error page).
+    attr_accessor :outputs
 
     def self.code
       name.demodulize.underscore

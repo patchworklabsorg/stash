@@ -86,6 +86,19 @@ class CaptureJobTest < ActiveJob::TestCase
     assert_equal "tool_failed", @archive.problem[:code]
   end
 
+  test "a page that answers 404 fails as not_found, and the error page stays stored" do
+    [ FakeCapturer::ErrorPage, FakeCapturer::ErrorPageAfterRefusal ].each.with_index(2) do |capturer, attempt|
+      capture = @archive.captures.create!(method_name: "page", attempt: attempt)
+      with_capturer(capturer) { CaptureJob.perform_now(capture) }
+
+      assert_equal [ "failed", "not_found" ], [ capture.reload.status, capture.error_code ]
+      assert_includes capture.error, "HTTP 404"
+      assert_equal %w[page.mhtml page.pdf page.png page.txt], capture.artifacts.map(&:filename).sort
+      assert_equal "The text of https://example.org/project", capture.artifacts.find_by!(filename: "page.txt").file.download
+      assert_equal [ "failed", "not_found" ], [ @archive.reload.status, @archive.problem[:code] ]
+    end
+  end
+
   test "a URL that now resolves to a private address fails with the private_address code, and the capturer never runs" do
     stub_method(NetworkGuard, :private_host?, true) do
       with_capturer(FakeCapturer::Writes) { CaptureJob.perform_now(@capture) }

@@ -70,7 +70,7 @@ class FollowPageJobTest < ActiveJob::TestCase
   end
 
   test "a capture that fails makes a normal archive, which records why" do
-    [ FakeCapturer::Fails, FakeCapturer::Explodes ].each do |capturer|
+    [ FakeCapturer::Fails, FakeCapturer::Explodes, FakeCapturer::ErrorPage ].each do |capturer|
       assert_enqueued_with(job: ArchiveJob) { look("Hello", capturer: capturer) }
       assert_equal "queued", @follow.last_archive.status
       @follow.last_archive.destroy!

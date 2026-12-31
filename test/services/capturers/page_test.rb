@@ -5,7 +5,11 @@ require "test_helper"
 # real browser would.
 class Capturers::PageTest < ActiveSupport::TestCase
   class FakeNetwork
+    # The HTTP status of the last document of the main frame.
+    attr_accessor :status
+
     def initialize(idle)
+      @status = 200
       @idle = idle
     end
 
@@ -213,6 +217,46 @@ class Capturers::PageTest < ActiveSupport::TestCase
     assert_equal %w[original screenshot rendition], run_capture(page).map(&:role)
     assert_equal 1, asked
     assert_includes @capture.log, "no view: Ferrum::TimeoutError"
+  end
+
+  test "a page that answers with an HTTP error fails with its code, and the error carries the files" do
+    { 401 => "not_public", 403 => "blocked", 404 => "not_found", 410 => "not_found", 429 => "blocked", 500 => "tool_failed" }.each do |status, code|
+      page = FakePage.new(height: 900)
+      page.text = "Nothing here"
+      page.network.status = status
+
+      error = assert_raises(Capturers::Error) { run_capture(page) }
+      assert_equal [ code, status ], [ error.code, error.http_status ]
+      assert_includes error.message, "HTTP #{status}"
+      assert_equal %w[page.mhtml page.png page.pdf page.txt], error.outputs.map(&:filename)
+    end
+  end
+
+  test "the status that counts is the one of the last document, not of an anti-bot check before it" do
+    page = FakePage.new(height: 900)
+    page.network.status = 403
+    page.define_singleton_method(:execute) { |script| super(script).tap { network.status = 200 } }
+
+    assert_equal 3, run_capture(page).size
+  end
+
+  test "a page with no known status is captured as before" do
+    page = FakePage.new(height: 900)
+    page.network.status = nil
+    assert_equal 3, run_capture(page).size
+  end
+
+  # A private repository that pwlbot can read: git and github are done, and the archive must be too.
+  test "a 404 for a GitHub repository does not fail the page, because GitHub hides a private one" do
+    @archive.update!(url: "https://github.com/someone/private")
+    page = FakePage.new(height: 900)
+    page.network.status = 404
+    assert_equal 3, run_capture(page).size
+    assert_includes @capture.log, "HTTP status: 404"
+
+    page = FakePage.new(height: 900)
+    page.network.status = 500
+    assert_raises(Capturers::ToolFailed) { run_capture(page) }
   end
 
   test "tries once more in a new browser when the first one dies" do

@@ -27,6 +27,14 @@ module FakeCapturer
     end
   end
 
+  # A page that answered 404: the files are written, and the error carries them.
+  class ErrorPage < PageWithText
+    def call
+      files = super
+      raise Capturers.http_error(404, "the page answered HTTP 404").tap { |error| error.outputs = files }
+    end
+  end
+
   # A page capture with the text that the test sets.
   class PageSays < Page
     class << self
@@ -81,6 +89,15 @@ module FakeCapturer
       socket.read
       socket.close
       raise Capturers::ToolFailed, "the tunnel failed"
+    end
+  end
+
+  # An error page that also asks for a private host.
+  class ErrorPageAfterRefusal < ErrorPage
+    def call
+      RefusedThenFails.new(capture, workdir).call
+    rescue Capturers::ToolFailed
+      super
     end
   end
 
