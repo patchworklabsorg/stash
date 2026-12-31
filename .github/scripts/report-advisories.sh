@@ -11,7 +11,8 @@ trap 'rm -rf "$tmp"' EXIT
 bin/bundler-audit check --update --format json --output "$tmp/report.json" || true
 
 # Only issues that this workflow opened count: anybody can open an issue in a public repo.
-gh issue list --app github-actions --state open --limit 200 --json body > "$tmp/issues.json"
+# --app github-actions finds nothing on GitHub, so this is a search.
+gh issue list --search 'author:app/github-actions' --state open --limit 200 --json body > "$tmp/issues.json"
 
 # "key" is the text that marks an advisory as reported.
 jq -e --slurpfile issues "$tmp/issues.json" '
@@ -41,4 +42,4 @@ echo "New advisories: $count"
 } > "$tmp/body.md"
 
 gh issue create --label dependencies --body-file "$tmp/body.md" \
-  --title "fix(deps): gem advisories for $(jq -r 'map(.name) | unique | join(", ")' "$tmp/new.json")"
+  --title "fix(deps): gem advisories for $(jq -r 'map(.name) | unique | join(", ") | .[:200]' "$tmp/new.json")"
