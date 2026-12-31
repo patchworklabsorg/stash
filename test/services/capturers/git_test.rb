@@ -100,7 +100,7 @@ class Capturers::GitTest < ActiveSupport::TestCase
                sub_files: { "lib.c" => "int x;\n" }, claimed_sizes: {},
                ancestor: 0, ancestor_output: "", branch: "refs/heads/main", refs: head, shallow: false)
     ok = Struct.new(:exitstatus) { def success? = exitstatus.zero? }
-    lambda do |*args|
+    lambda do |*args, &on_line|
       options = args.last.is_a?(Hash) ? args.pop : {}
       @commands << args
       @options << options
@@ -126,9 +126,7 @@ class Capturers::GitTest < ActiveSupport::TestCase
         output, status = ancestor_output, ancestor
       in [ "git", "-C", _, "rev-parse", * ] then head ? output = "#{head}\n" : status = 1
       in [ "git", "-C", _, "config", "--blob", * ] then gitmodules ? output = gitmodules : status = 1
-      in [ "git", "-C", _, "ls-tree", _, "--", path ]
-        # The real tree has the raw bytes, so git does not find a path with a replacement character.
-        output = "160000 commit #{SUB_COMMIT}\t#{path}\n" unless path.include?("\uFFFD")
+      in [ "git", "-C", _, "ls-tree", _, "--", path ] then output = "160000 commit #{SUB_COMMIT}\t#{path}\n"
       in [ "git", "-C", _, "fetch", "--quiet", "--depth=1", * ] then status = submodule == :by_id ? 0 : 128
       in [ "git", "-C", _, "fetch", * ] then status = submodule == :none ? 128 : 0
       in [ "git", "-C", gitdir, "archive", _, prefix, output_option, _ ]
@@ -151,6 +149,7 @@ class Capturers::GitTest < ActiveSupport::TestCase
         end
         claimed_sizes.each { |name, size| claim_size(target, "#{root}#{name}", size) if tree.key?(name) }
       end
+      output.each_line { |line| on_line&.call(line) }
       Capturers::Subprocess::Result.new(status: ok.new(status), output: output)
     end
   end
@@ -372,20 +371,20 @@ class Capturers::GitTest < ActiveSupport::TestCase
   end
 
   test "a submodule whose path is not valid UTF-8 is noted, not dropped" do
-    run_git(files: { ".gitmodules" => "x" }, gitmodules: "submodule.a.path caf\xE9\nsubmodule.a.url ../a.git\n")
+    run_git(files: { ".gitmodules" => "x" }, gitmodules: "submodule.caf\xE9.path caf\xE9\nsubmodule.caf\xE9.url ../a.git\n")
 
-    assert_includes file_list, "submodule caf\uFFFD ../a.git: skipped, its path is not valid UTF-8"
+    assert_includes file_list, %(submodule "caf\\xE9" #{SUB_COMMIT} ../a.git: skipped, its path is not valid UTF-8)
+    # In a UTF-8 locale, the real git leaves such a name out.
+    config = @commands.index { |command| command.include?("--get-regexp") }
+    assert_equal "C", @options[config][:env]["LC_ALL"]
   end
 
-  test "submodules whose names are not valid UTF-8 are read, and names that look the same stay apart" do
-    modules = "submodule.caf\xE9.path caf\xE9\nsubmodule.caf\xE9.url ../e.git\nsubmodule.caf\xE9.update none\n" \
-              "submodule.caf\xE8.path lib/good\nsubmodule.caf\xE8.url ../good.git\n"
+  test "submodules whose names differ only in a bad byte keep their own path and url" do
+    modules = "submodule.caf\xE9.path a\nsubmodule.caf\xE8.url ../b.git\nsubmodule.caf\xE9.url ../a.git\nsubmodule.caf\xE8.path b\n"
     run_git(files: { ".gitmodules" => "x" }, gitmodules: modules)
 
-    # With more than the prefix in the pattern, the real git leaves such a name out.
-    assert_equal "^submodule\\.", @commands.find { |command| command.include?("--get-regexp") }.last
-    assert_includes file_list, "submodule caf\uFFFD ../e.git: skipped, its path is not valid UTF-8"
-    assert_includes file_list, "submodule lib/good #{SUB_COMMIT} ../good.git: included"
+    assert_includes file_list, "submodule a #{SUB_COMMIT} ../a.git: included"
+    assert_includes file_list, "submodule b #{SUB_COMMIT} ../b.git: included"
   end
 
   test "a submodule URL that is not http or https is not fetched" do
