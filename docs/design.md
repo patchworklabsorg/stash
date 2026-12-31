@@ -305,7 +305,7 @@ A new follow gets `default`, and Krater chooses for each program. An archivist c
 
 `archives.follow_reason` says why the job kept a copy: `text_changed` or `weekly_copy`. The timeline shows it. It is empty for the first archive of a follow, for a normal archive, and when there was no text to compare.
 
-**The limit of this check:** a change that is not in the visible text makes no archive of its own. That is a change of the pictures only, of a frame or a canvas, or of the target of a link. The weekly copy holds such a change at most about 8 days later. A change that is taken back before that copy is lost. The weekly copies count towards `FOLLOW_MAX_ARCHIVES`: a year of them is 52 of the 100. A hash of the screenshot or of the picture URLs is no check, because an advertisement, an animation or a signed picture URL changes on each load.
+**The limit of this check:** a change that is not in the visible text makes no archive of its own. That is a change of the pictures only, of a frame or a canvas, or of the target of a link. The weekly copy holds such a change at most about 8 days later. A change is lost when it is taken back before that copy, or when the follow ends or stops first. The weekly copies count towards `FOLLOW_MAX_ARCHIVES`: a year of them is 52 of the 100. A follow that has 90% of its archives makes no weekly copy, so that the last ones are left for changes of the text. A hash of the screenshot or of the picture URLs is no check, because an advertisement, an animation or a signed picture URL changes on each load.
 
 `page_looked_at` is when the last look started, so a look that is lost is made again a day later. A new plain fetch without a browser would be cheaper, but a page that draws itself with JavaScript gives nothing to it.
 

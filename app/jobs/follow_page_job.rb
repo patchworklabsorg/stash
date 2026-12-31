@@ -28,7 +28,7 @@ class FollowPageJob < CaptureJob
       next archive_as_usual(follow, last) if outputs.nil?
 
       same = same_text?(outputs, last)
-      if same && last.created_at > Follow.copy_every.ago then record_no_change(follow, last)
+      if same && !weekly_copy_due?(follow, last) then record_no_change(follow, last)
       else keep(follow, last, trial, outputs, reason: { true => "weekly_copy", false => "text_changed" }[same])
       end
     end
@@ -45,6 +45,8 @@ class FollowPageJob < CaptureJob
       made = follow.newest_archive
       next if made.nil? || made == last
 
+      # The new capture is not the one that was compared.
+      made.update!(follow_reason: nil)
       made.current_captures.where(method_name: "page", status: "running").each do |capture|
         capture.update!(status: "failed", error: "the worker stopped while it stored the files", error_code: "unexpected",
           finished_at: Time.current)
@@ -75,6 +77,10 @@ class FollowPageJob < CaptureJob
   rescue StandardError => e
     Rails.logger.warn("Follow page: no text of #{last.public_id}: #{e.class}: #{e.message.to_s.first(300)}")
     nil
+  end
+
+  def weekly_copy_due?(follow, last)
+    last.created_at <= Follow.copy_every.ago && follow.archives_count < Follow.near_limit
   end
 
   def record_no_change(follow, last)

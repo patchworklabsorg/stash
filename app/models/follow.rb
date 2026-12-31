@@ -69,6 +69,10 @@ class Follow < CentralRecord
   def self.max_length = ENV.fetch("FOLLOW_MAX_DAYS", 365).to_i.days
   def self.max_archives = ENV.fetch("FOLLOW_MAX_ARCHIVES", 100).to_i
 
+  # From this many archives on, a follow makes no weekly copy, so the rest is left for changes, and
+  # the status page lists it. At max_archives it stops for good.
+  def self.near_limit = (max_archives * 0.9).ceil
+
   # When a follow ends that a person asked for by day: the end of that day, at most
   # FOLLOW_MAX_DAYS from now. Nil when the value is not a day.
   def self.ends_at_for(day)

@@ -75,6 +75,17 @@ class FollowPageJobTest < ActiveJob::TestCase
     assert_equal 2, @follow.archives_count
   end
 
+  test "a follow near its archive limit keeps the rest for changes: no weekly copy, but a new text" do
+    @first.update!(created_at: 8.days.ago)
+    @follow.update!(archives_count: 90)
+    look("Hello\nUpdated 1 day ago")
+    assert_equal 90, @follow.archives_count
+    assert_not_nil @follow.last_unchanged_at
+
+    look("Hello again")
+    assert_equal [ 91, "text_changed" ], [ @follow.archives_count, @follow.last_archive.follow_reason ]
+  end
+
   test "a follow with the most archives gets no weekly copy" do
     @first.update!(created_at: 8.days.ago)
     with_env("FOLLOW_MAX_ARCHIVES" => "1") { look("Hello\nUpdated 1 day ago") }
@@ -159,7 +170,7 @@ class FollowPageJobTest < ActiveJob::TestCase
   end
 
   test "a worker that died while it stored a change captures the page again for that archive" do
-    archive = Follows::Check.new(@follow, Time.current, nil).start_archive(nil, enqueue: false)
+    archive = Follows::Check.new(@follow, Time.current, nil).start_archive(nil, enqueue: false, reason: "weekly_copy")
     capture = archive.captures.create!(method_name: "page", status: "running")
 
     capture.artifacts.create!(role: "metadata", filename: "page.txt", content_type: "text/plain", byte_size: 1, sha256: "a" * 64)
@@ -168,6 +179,7 @@ class FollowPageJobTest < ActiveJob::TestCase
     assert_no_enqueued_jobs only: ArchiveJob
     assert_equal 2, @follow.reload.archives_count
     assert_equal "failed", capture.reload.status
+    assert_nil archive.reload.follow_reason, "the new capture was not compared"
     says("Hello again") { perform_enqueued_jobs(only: CaptureJob) }
     assert_equal "done", archive.reload.status
     assert_equal "Hello again", archive.page_text.file.download
