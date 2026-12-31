@@ -1,16 +1,29 @@
 name: Security
 
-# The scan_ruby job in ci.yml runs both checks on each pull request, in the merge queue and on
-# main. This one looks for advisories that come out while nobody pushes.
+# The scan_ruby job in ci.yml runs Brakeman on each change, and the gem audit on each change to the
+# gems. This one looks for advisories that come out later, and opens an issue for the new ones.
+# On Monday it also runs the newest Brakeman, which can know more than the one in Gemfile.lock.
+# That job fails and opens no issue: the repo is public, and a warning is about our own code.
 on:
   schedule:
-    - cron: '0 6 * * 1' # Weekly on Monday at 6am
+    - cron: '0 6 * * 1'
+    - cron: '0 6 * * 0,2-6'
   workflow_dispatch:
+
+permissions:
+  contents: read
+
+# Two runs at the same time would open the same issue twice.
+concurrency:
+  group: security
 
 jobs:
   bundler-audit:
     name: Bundler Audit
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      issues: write
     steps:
       - uses: actions/checkout@v7
 
@@ -19,11 +32,14 @@ jobs:
         with:
           bundler-cache: true
 
-      - name: Run bundler-audit
-        run: bin/bundler-audit check --update
+      - name: Open an issue for new advisories
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: .github/scripts/report-advisories.sh
 
   brakeman:
     name: Brakeman
+    if: github.event.schedule != '0 6 * * 0,2-6'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
