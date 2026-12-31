@@ -54,8 +54,8 @@
                 <% if follow.refs_unreadable? %>
                   <p class="mt-1 text-xs">
                     <%= badge "cannot watch every branch and tag", tone: :warning, icon: :triangle_alert %> The host
-                    gives no answer, or the repository has too many refs. Stash archives it on a fixed schedule, changed
-                    or not.
+                    gives no answer, or the repository has no commits or too many refs. Stash archives it on a fixed
+                    schedule, changed or not.
                   </p>
                 <% end %>
               </div>

@@ -238,6 +238,8 @@ The answer:
 }
 ```
 
+`last_checked_at` is the last look at the source. `null` before the first look, and again after a call that starts a stopped or ended follow again or that changes `watch` of an active one, until the next look.
+
 `last_unchanged_at` is for a followed page: the last time that Stash captured the page and found the same text as in the last archive, and made no new archive. `null` when that did not happen since the last archive.
 
 | `state` | Meaning |

@@ -76,7 +76,8 @@ module Capturers
         sha, head_ref, kind, name = line.match(LINE)&.captures
         # git's check-ref-format refuses a control character, but a hostile host can still send
         # one, and File.fnmatch in `ignored?` raises on a NUL. That raise would leave the reader
-        # thread, like the one above. Marking it keeps the ref, so a change to it is still seen.
+        # thread, like the one above. Marking it keeps the ref. Two names that differ only in
+        # marked or invalid bytes count as one.
         name = name.tr(CONTROL, "\uFFFD") if name
         if sha.nil? then nil
         elsif head_ref then @head = sha

@@ -116,7 +116,13 @@ class Follow < CentralRecord
 
   def self.renew(follow, created:, url:, reference:, ends_at:, requested_by_sub:, now:)
     follow.assign_attributes(url: url, reference: reference, ends_at: ends_at, requested_by_sub: requested_by_sub || follow.requested_by_sub)
-    if created || (follow.stopped_at && follow.stop_reason != "archive_limit")
+    restarted = follow.stopped_at && follow.stop_reason != "archive_limit"
+    # The looks of the run before, or at another `watch`, say nothing about this one
+    # (#answers?, #refs_unreadable?).
+    if restarted || (follow.active? && follow.will_save_change_to_watch?)
+      follow.assign_attributes(last_checked_at: nil, fingerprint_read_at: nil)
+    end
+    if created || restarted
       follow.stopped_at = nil
       follow.stop_reason = nil
       follow.assign_attributes(NO_CHANGE)
@@ -172,8 +178,9 @@ class Follow < CentralRecord
   end
 
   # True when the follow should watch every ref of a repository and cannot: the host gives no
-  # answer, or the repository is past the limits of Capturers::Refs. Check then archives it once per
-  # FOLLOW_UNCHECKED_HOURS, and the timeline says so. False before the first look.
+  # answer, or the repository has no commits or is past the limits of Capturers::Refs. Check then
+  # archives it once per FOLLOW_UNCHECKED_HOURS, and the timeline says so. False before the first
+  # look.
   def refs_unreadable?
     active? && watch_all? && last_checked_at.present? && !answers? && Capturers::Router.kind_for(url) == "repo"
   end
