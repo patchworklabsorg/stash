@@ -124,6 +124,11 @@ class FollowsControllerTest < ActionDispatch::IntegrationTest
     Follow.start!(url: URL, owner: "krater", watch: "all")
     Follows::Check.call(follow.reload, fingerprint: nil)
     assert_predicate follow.reload, :refs_unreadable?
+
+    # A follow that stays stopped keeps its last look: there is no next one.
+    follow.stop!("archive_limit")
+    Follow.start!(url: URL, owner: "krater", watch: "default")
+    assert_not_nil follow.reload.last_checked_at
   end
 
   test "a URL with no archive has no timeline" do

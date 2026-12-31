@@ -272,7 +272,7 @@ Each copy is a normal archive with `follow_id` set: the archive page, the API, t
    - The follow's end time passed. The change is archived, then the follow stops.
 
    Two archives of changes are at least `FOLLOW_MAX_WAIT_HOURS` apart. Once half of `FOLLOW_MAX_ARCHIVES` is used, the time that is left is divided by the archives that are left, and that is the shortest time between two, so the archives last until the follow ends. After one failed archive the shortest time is `FOLLOW_MAX_WAIT_HOURS` again; after two in a row it is not.
-4. Any other source (a page, a video) has no change check, and neither has a repository whose host gave no answer (a timeout, a refusal, a sign-in) for `FOLLOW_UNCHECKED_HOURS` (24), so it gets a new archive when the last one is that old. One look without an answer changes nothing (`fingerprint_read_at` holds the last answer).
+4. Any other source (a page, a video) has no change check, and neither has a repository whose host gave no answer (a timeout, a refusal, a sign-in) for `FOLLOW_UNCHECKED_HOURS` (24), so it gets a new archive when the last one is that old. One look without an answer changes nothing (`fingerprint_read_at` holds the last answer), except the first look after a restart or a change of `watch`, which has no answer before it.
 
    For a web page, that daily archive is a daily look (see "A page that did not change").
 5. A failed last archive, or one of a repository with a fingerprint whose git capture failed while its page capture worked, is tried again at most once per `FOLLOW_UNCHECKED_HOURS`, and after 3 failures in a row once a week or when the source changes. A repository that is too large or that pwlbot cannot read does not take the capture workers at every look.

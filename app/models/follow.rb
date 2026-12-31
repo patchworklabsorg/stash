@@ -119,7 +119,9 @@ class Follow < CentralRecord
     restarted = follow.stopped_at && follow.stop_reason != "archive_limit"
     # The looks of the run before, or at another `watch`, say nothing about this one
     # (#answers?, #refs_unreadable?).
-    follow.assign_attributes(last_checked_at: nil, fingerprint_read_at: nil) if restarted || follow.will_save_change_to_watch?
+    if restarted || (follow.active? && follow.will_save_change_to_watch?)
+      follow.assign_attributes(last_checked_at: nil, fingerprint_read_at: nil)
+    end
     if created || restarted
       follow.stopped_at = nil
       follow.stop_reason = nil
