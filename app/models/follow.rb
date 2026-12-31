@@ -73,10 +73,10 @@ class Follow < CentralRecord
   # the status page lists it. At max_archives it stops for good.
   def self.near_limit = (max_archives * 0.9).ceil
 
-  # When a follow ends that a person asked for by day: the end of that day, at most
-  # FOLLOW_MAX_DAYS from now. Nil when the value is not a day.
-  def self.ends_at_for(day)
-    [ Date.iso8601(day.to_s).end_of_day, max_length.from_now - 1.minute ].min
+  # When a follow ends that a person asked for by day: the end of that day in the
+  # person's time zone, at most FOLLOW_MAX_DAYS from now. Nil when the value is not a day.
+  def self.ends_at_for(day, zone)
+    [ Date.iso8601(day.to_s).in_time_zone(zone).end_of_day, max_length.from_now - 1.minute ].min
   rescue ArgumentError # Date::Error, or a string that is too long
     nil
   end

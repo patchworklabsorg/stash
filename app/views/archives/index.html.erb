@@ -40,8 +40,10 @@
         <%= filter_field "host", "Host", placeholder: "github.com" %>
         <%= filter_field "reference[project]", "Project", value: @filter.reference(:project) %>
         <%= filter_field "reference[patch]", "Patch", value: @filter.reference(:patch) %>
-        <%= filter_field "from", "From (UTC)", type: "date" %>
-        <%= filter_field "to", "To (UTC)", type: "date" %>
+        <%= filter_field "from", "From", type: "date" %>
+        <%= filter_field "to", "To", type: "date" %>
+
+        <p class="field-hint col-span-full"><%= zone_hint %></p>
       </div>
     <% end %>
   <% end %>

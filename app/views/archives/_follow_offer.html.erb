@@ -20,7 +20,7 @@
 
     <p class="field-hint mt-1.5" id="follow_hint">
       Stash archives <%= repositories.many? ? "each repository of the list" : "the repository" %> again when it changes,
-      until that day.
+      until the end of that day. <%= zone_hint %>
     </p>
   <% elsif repositories.many? %>
     <p class="field-hint">Stash already follows every repository of the list.</p>

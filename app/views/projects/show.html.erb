@@ -68,7 +68,7 @@
                   <% if follow %>
                     <%= badge follow.state, tone: follow.active? ? :success : :neutral %>
                     <% if follow.active? %>
-                      <span class="text-ink-soft">until <%= day_label(follow.ends_at) %></span>
+                      <span class="text-ink-soft">until <%= time_label(follow.ends_at) %></span>
                     <% end %>
                   <% else %>
                     <span class="text-ink-soft">not followed</span>

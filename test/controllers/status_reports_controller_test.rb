@@ -20,7 +20,7 @@ class StatusReportsControllerTest < ActionDispatch::IntegrationTest
     get status_report_path
 
     assert_response :success
-    from = 7.days.ago.utc.to_date.iso8601
+    from = "#{7.days.ago.utc.to_date.iso8601}T00:00:00Z"
     assert_select "a[href=?]", archives_path(status: "partial", from: from), text: "100% (1 of 1)"
     assert_select "a[href=?]", archives_path(failed_method: "git", from: from), text: "100% (1 of 1)"
     assert_select "a[href=?]", archives_path(error_code: "tool_failed", from: from)

@@ -5,7 +5,7 @@ class FollowsController < ApplicationController
   def create
     url = params[:url].to_s
     authorize Follow
-    ends_at = Follow.ends_at_for(params[:ends_on])
+    ends_at = Follow.ends_at_for(params[:ends_on], helpers.viewer_time_zone)
     return back_to(url, alert: "Pick the day the follow ends.") unless ends_at
 
     follow, = Follow.start!(url: url, owner: Follow::STASH_OWNER, ends_at: ends_at,

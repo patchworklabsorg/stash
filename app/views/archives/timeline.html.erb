@@ -61,7 +61,7 @@
               </div>
 
               <% if policy(follow).destroy? %>
-                <%= form_with url: follow_path(follow), method: :delete, class: "record-actions" do |form| %>
+                <%= form_with url: follow_path(follow), method: :delete, class: "record-actions", data: { turbo_confirm: "Stop this follow? It makes no more archives. The archives so far stay." } do |form| %>
                   <% if policy(follow).needs_reason? %>
                     <%= form.text_field :reason, required: true, placeholder: "Reason", class: "field field-sm", aria: { label: "Reason to stop" } %>
                   <% end %>

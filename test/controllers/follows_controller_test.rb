@@ -148,6 +148,33 @@ class FollowsControllerTest < ActionDispatch::IntegrationTest
     assert_equal "requested", follow.reload.stop_reason
   end
 
+  test "a follow ends at the end of the picked day in the zone of the reader, and shows that day" do
+    create_archive(url: URL)
+    # 11:30 PM on December 30 in New York. In UTC it is December 31 already.
+    travel_to Time.utc(2026, 12, 31, 4, 30) do
+      sign_in_as(:archivist)
+      cookies[:tz] = "America/New_York"
+      get timeline_archives_path(url: URL)
+      assert_select "input[name=ends_on][min='2026-12-31'][value='2027-03-30'][max='2027-12-29']", count: 1
+
+      post follows_path, params: { url: URL, ends_on: "2026-12-31" }
+      assert_equal Time.utc(2027, 1, 1, 4, 59, 59), Follow.sole.ends_at.change(usec: 0)
+
+      follow_redirect!
+      assert_select ".record-meta time[datetime='2027-01-01T04:59:59Z']", text: "Dec 31, 2026"
+    end
+  end
+
+  test "Stop asks before it stops, for a follow of Stash and of an app" do
+    Follow.start!(url: URL, owner: Follow::STASH_OWNER)
+    Follow.start!(url: URL, owner: "krater")
+    sign_in_as(:admin)
+
+    get timeline_archives_path(url: URL)
+
+    assert_select "form.record-actions[data-turbo-confirm^='Stop this follow?']", count: 2
+  end
+
   test "a follow from the archive page goes back to that page, and never to another site" do
     archive = create_archive(url: URL)
     sign_in_as(:archivist)

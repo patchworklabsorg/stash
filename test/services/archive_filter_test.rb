@@ -120,6 +120,17 @@ class ArchiveFilterTest < ActiveSupport::TestCase
     assert_filters({ from: "2026-12-15T19:00:00-05:00" }, after)
   end
 
+  test "a day in another zone starts and ends at midnight there, also when the clock changes" do
+    url = ->(time) { "https://example.org/#{time.to_i}" }
+    # November 1, 2026 has 25 hours in New York: 04:00 UTC to 05:00 UTC the next day.
+    times = [ Time.utc(2026, 11, 1, 3, 59, 59), Time.utc(2026, 11, 1, 4), Time.utc(2026, 11, 2, 4, 59, 59), Time.utc(2026, 11, 2, 5) ]
+    times.each { |time| create_archive(url: url.call(time), created_at: time) }
+    day = ActionController::Parameters.new(from: "2026-11-01", to: "2026-11-01")
+
+    found = ArchiveFilter.new(day, zone: "America/New_York").apply(Archive.all)
+    assert_equal times[1..2].map(&url), found.order(:created_at).pluck(:url)
+  end
+
   test "filters by project and patch" do
     one = create_archive(url: "https://example.org/a", reference: { "project" => "prj_1", "patch" => "ganymede" })
     two = create_archive(url: "https://example.org/b", reference: { "project" => "prj_12", "patch" => "ganymede" })

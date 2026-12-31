@@ -16,12 +16,13 @@ module StatusReportsHelper
     text
   end
 
-  # "12% (3 of 25)", with a link to the archives when there are some.
+  # "12% (3 of 25)", with a link to the archives when there are some. The report counts from the start
+  # of a day in UTC, so the link has that time: the list reads a day in the zone of the reader.
   def failure_rate(count, total, filters)
     return tag.span("none", class: "text-ink-faint") if total.zero?
 
     text = "#{number_to_percentage(100.0 * count / total, precision: 1, strip_insignificant_zeros: true)} (#{number_with_delimiter(count)} of #{number_with_delimiter(total)})"
-    count.zero? ? text : link_to(text, archives_path(filters), class: "link")
+    count.zero? ? text : link_to(text, archives_path(**filters, from: "#{filters[:from]}T00:00:00Z"), class: "link")
   end
 
   # The names in any of the windows, the ones that fail most in the longest window first.

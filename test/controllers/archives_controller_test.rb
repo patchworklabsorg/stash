@@ -348,6 +348,52 @@ class ArchivesControllerTest < ActionDispatch::IntegrationTest
     assert_equal day, follow.ends_at.to_date
   end
 
+  test "the follow of the form ends at the end of the day in the zone of the reader" do
+    # 11:30 PM on December 30 in New York. In UTC it is December 31 already.
+    travel_to Time.utc(2026, 12, 31, 4, 30) do
+      sign_in_as(:archivist)
+      cookies[:tz] = "America/New_York"
+
+      # The reader's today is not over yet, but yesterday is.
+      post archives_path, params: { archive: { url: REPO, follow: "1", follow_until: "2026-12-29" } }
+      assert_response :unprocessable_content
+      post archives_path, params: { archive: { url: REPO, follow: "1", follow_until: "2026-12-30" } }
+
+      assert_equal Time.utc(2026, 12, 31, 4, 59, 59), Follow.sole.ends_at.change(usec: 0)
+    end
+  end
+
+  test "the filter for today has the archives of the reader's day" do
+    # 11:30 PM on December 30 in New York. In UTC it is December 31 already.
+    travel_to Time.utc(2026, 12, 31, 4, 30) do
+      today = [ Time.utc(2026, 12, 30, 5), Time.utc(2026, 12, 31, 4, 29) ]
+      other = [ Time.utc(2026, 12, 30, 4, 59, 59), Time.utc(2026, 12, 31, 5) ]
+      (today + other).each { |time| create_archive(url: "https://example.org/#{time.to_i}", created_at: time) }
+      sign_in_as(:viewer)
+      cookies[:tz] = "America/New_York"
+
+      get archives_path(from: "2026-12-30", to: "2026-12-30")
+
+      assert_equal today.map { |time| "https://example.org/#{time.to_i}" }.sort, css_select("tbody td.url a").map(&:text).sort
+      assert_select ".field-hint", text: "Days are in your time zone, America/New York."
+    end
+  end
+
+  test "a page made without the time zone of the browser loads again, but not after a form or with a flash" do
+    sign_in_as(:archivist)
+    get new_archive_path
+    assert_includes response.body, "const mayReload = true;"
+
+    post archives_path, params: { archive: { url: "mailto:x" } }
+    assert_response :unprocessable_content
+    assert_includes response.body, "const mayReload = false;"
+
+    post archives_path, params: { archive: { url: "https://example.org/" } }
+    follow_redirect!
+    assert_select "#flash", text: /Archiving/
+    assert_includes response.body, "const mayReload = false;"
+  end
+
   test "no tick, or a URL that is not a repository, starts no follow" do
     sign_in_as(:archivist)
     day = 30.days.from_now.to_date.iso8601

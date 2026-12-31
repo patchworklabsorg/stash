@@ -1,7 +1,7 @@
 module StatusReports
   # How many archives and captures failed, for the archives made in the last days. Each number has
   # the same archives as the archive list with the filters that the page links to (ArchiveFilter):
-  # a window starts at the start of a day in UTC, and only the current captures count.
+  # a window starts at the start of a day in UTC (`from`), and only the current captures count.
   module Failures
     WINDOWS = [ 7, 30 ].freeze
 

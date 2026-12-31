@@ -15,6 +15,8 @@ Stash checks the token with Weave's introspection endpoint. The answers:
 | 503 | `{"error":"weave_unavailable"}` | Weave did not answer. Retry |
 | 429 | `{"error":"rate_limited"}` | more than 120 requests a minute with one token. Wait `Retry-After` seconds |
 
+Every time in an answer is in UTC, as ISO 8601 with `Z`. A time in a request has an offset, `Z` or `±hh:mm`, and a date in `from` or `to` is a day in UTC. Only the Stash pages use the time zone of the reader.
+
 ## Check access first
 
 ```
@@ -192,7 +194,7 @@ Newest first, 50 on a page. `total` counts every match, and `page` (from 1) gets
 | `from`, `to` | the creation time. A date (`2026-12-14`) is a whole day in UTC, and both ends are included. An ISO 8601 time with an offset, `Z` or `±hh:mm` (`2026-12-14T08:00:00Z`), is exact |
 | `reference[project]`, `reference[patch]` | the value in the archive's `reference`, in full |
 
-The list has the archives of every app, not only the caller's: add `app` to get one app's. A value that is not valid, such as an unknown `status`, a bad date or another `reference` key, is `422` `{"error":"invalid","details":[...]}`, never a filter that is ignored. The archive list page (`/archives`) takes the same parameters, except `url`.
+The list has the archives of every app, not only the caller's: add `app` to get one app's. A value that is not valid, such as an unknown `status`, a bad date or another `reference` key, is `422` `{"error":"invalid","details":[...]}`, never a filter that is ignored. The archive list page (`/archives`) takes the same parameters, except `url`, but reads a date in `from` or `to` as a day in the time zone of the reader. A link to the page that must show the same archives to everyone uses a time with an offset.
 
 ## Follow a URL over time
 
