@@ -59,7 +59,7 @@ module Capturers
     "blocked" => "The site refused the archiver. Run the archive again later.",
     "too_large" => "The file is larger than the size limit.",
     "timeout" => "The capture ran out of time. Run the archive again.",
-    "tool_failed" => "The capture tool failed. Run the archive again. If it fails the same way, it is a Stash problem.",
+    "tool_failed" => "The site answered with an error, or the capture tool failed. Check that the URL works, then run the archive again. If it works and the archive still fails, it is a Stash problem.",
     "unexpected" => "Stash hit an unexpected error. Run the archive again. If it fails the same way, it is a Stash problem."
   }.freeze
 

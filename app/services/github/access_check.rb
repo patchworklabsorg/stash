@@ -52,6 +52,22 @@ module Github
       not_checked(NOT_CHECKED_HINT)
     end
 
+    # Whether github.com answers 404 to a visitor for a repository that Stash can read: a private one,
+    # or one with an invitation of pwlbot. True too when GitHub gives no clear answer, because a 404
+    # then proves nothing. False for a wrong path in a public repository.
+    def hidden_from_visitors?(url)
+      owner, repo = Capturers::Router.github_repo(url)
+      return false unless Capturers::GithubToken.value && owner.to_s.match?(NAME) && repo.to_s.match?(NAME)
+
+      response = Api.request(:get, "/repos/#{owner}/#{repo}")
+      return Invitations.accept(owner, repo) if response.code.to_i == 404
+
+      response.code.to_i != 200 || JSON.parse(response.body)["private"] != false
+    rescue Capturers::Error, *Capturers::Download::NETWORK_ERRORS, JSON::ParserError => e
+      Rails.logger.info("Github::AccessCheck: #{e.class}")
+      true
+    end
+
     private
 
     # A redirect means a renamed or moved repository that the token can see.

@@ -5,6 +5,17 @@ class ProjectsControllerTest < ActionDispatch::IntegrationTest
   REPO = "https://github.com/someone/project".freeze
   SITE = "https://example.org/demo".freeze
 
+  test "the screenshot of an error page does not replace the one of an earlier good copy" do
+    archive = create_project_archive(SITE)
+    good, error_page = [ 1, 2 ].map { |attempt| add_screenshot(archive, attempt: attempt) }
+    error_page.capture.update!(status: "failed", error_code: "not_found")
+    sign_in_as(:viewer)
+
+    get project_path(app: "krater", project: "prj_1")
+    assert_select "img[src='#{artifact_path(good)}']"
+    assert_select "img[src='#{artifact_path(error_page)}']", count: 0
+  end
+
   test "after a rerun, the timeline shows the screenshot of the newest attempt" do
     archive = create_project_archive(SITE)
     old, new = [ 1, 2 ].map { |attempt| add_screenshot(archive, attempt: attempt) }

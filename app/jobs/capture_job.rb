@@ -62,8 +62,8 @@ class CaptureJob < ApplicationJob
 
   # Runs the capturer with its own egress proxy, so the hosts the proxy refused belong to this
   # capture. A tool reports a refusal as a plain failure (a 403, a tunnel that failed), so a
-  # failure after a refusal becomes PrivateAddress, unless the error has an HTTP status that the proxy
-  # does not give for a refusal: then the site itself answered. A capture that still finished keeps a line
+  # failure after a refusal becomes PrivateAddress, unless the error has an HTTP status: then the
+  # site itself answered. A capture that still finished keeps a line
   # in its log for each refused host: a page can link to a private address and still capture.
   def with_egress_proxy(capture)
     Capturers::EgressProxy.open do |proxy|
@@ -71,11 +71,9 @@ class CaptureJob < ApplicationJob
     rescue Capturers::Skip, Capturers::PrivateAddress
       raise
     rescue Capturers::Error => e
-      raise e if proxy.refusals.empty? || (e.http_status && e.http_status != 403)
+      raise e if proxy.refusals.empty? || e.http_status
 
-      refused = Capturers::PrivateAddress.new("#{proxy.refusals.first} (the capture failed after this: #{e.message})")
-      refused.outputs = e.outputs
-      raise refused
+      raise Capturers::PrivateAddress, "#{proxy.refusals.first} (the capture failed after this: #{e.message})"
     ensure
       proxy.refusals.each { |line| capture.log!("egress proxy refused #{line}") }
     end

@@ -38,6 +38,7 @@ module Capturers
       attempts = 0
       begin
         attempts += 1
+        @http_status = nil
         log("Chromium: loading #{url}#{" (second try)" if attempts > 1}")
         with_browser { |browser| capture_in(browser) }
       rescue Ferrum::Error => e
@@ -57,6 +58,7 @@ module Capturers
       raise http_failure(outputs) if http_failed?
       outputs
     rescue Ferrum::Error => e
+      raise http_failure(nil) if http_failed?
       raise ToolFailed, "Chromium: #{e.class}: #{e.message.to_s.first(300)}"
     end
 
@@ -78,7 +80,7 @@ module Capturers
     def capture_in(browser)
       page = browser.create_page
       calm(page)
-      page.go_to(url)
+      open_url(page)
       wait_for_idle(page, "the page kept loading")
       log("title: #{page.title.to_s.first(200)} (#{elapsed}s)")
 
@@ -88,8 +90,7 @@ module Capturers
       freeze(page)
       # Only now: a page can send the browser on by itself (an anti-bot check, a script that routes
       # a static site), and the files hold the last document.
-      @http_status = page.network.status
-      log("HTTP status: #{@http_status || "none"}")
+      read_status(page)
 
       log("saving the MHTML (#{elapsed}s)")
       page.mhtml(path: path("page.mhtml"))
@@ -104,18 +105,36 @@ module Capturers
       log("done (#{elapsed}s)")
     end
 
-    # GitHub answers 404 for a private repository. The browser is not signed in, so that says nothing
-    # about a repository that pwlbot can read. The git and github captures tell if it is there.
+    # An error answer with an empty body gives Chromium no page to show, so the navigation fails.
+    def open_url(page)
+      page.go_to(url)
+    rescue Ferrum::StatusError
+      read_status(page)
+      raise
+    end
+
+    def read_status(page)
+      response = page.network.response
+      if response && response.headers.to_h.any? { |name, _| name.casecmp?(EgressProxy::REFUSED_HEADER) }
+        raise PrivateAddress, "the URL, or a redirect from it, points to a private or internal address"
+      end
+
+      @http_status = response&.status
+      log("HTTP status: #{@http_status || "none"}")
+    end
+
+    # The browser is not signed in, so GitHub answers 404 for a private repository that pwlbot can
+    # read. The git and github captures hold that one.
     def http_failed?
       return false if @http_status.to_i < 400
-      return true unless @http_status == 404 && Router.github?(url)
+      return true unless @http_status == 404 && ::Github::AccessCheck.new.hidden_from_visitors?(url)
 
-      log("GitHub answers 404 for a private repository too, so the git and github captures decide")
+      log("GitHub hides this private repository from visitors, so the 404 is no failure")
       false
     end
 
     def http_failure(outputs)
-      error = Capturers.http_error(@http_status, "the page answered HTTP #{@http_status}; the files hold the error page")
+      error = Capturers.http_error(@http_status, "the page answered HTTP #{@http_status}#{"; the files hold the error page" if outputs}")
       error.outputs = outputs
       error
     end

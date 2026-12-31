@@ -5,8 +5,11 @@ require "test_helper"
 # real browser would.
 class Capturers::PageTest < ActiveSupport::TestCase
   class FakeNetwork
-    # The HTTP status of the last document of the main frame.
-    attr_accessor :status
+    Response = Struct.new(:status, :headers)
+    # The HTTP status and the headers of the last document of the main frame.
+    attr_accessor :status, :headers
+
+    def response = status && Response.new(status, headers)
 
     def initialize(idle)
       @status = 200
@@ -247,16 +250,32 @@ class Capturers::PageTest < ActiveSupport::TestCase
   end
 
   # A private repository that pwlbot can read: git and github are done, and the archive must be too.
-  test "a 404 for a GitHub repository does not fail the page, because GitHub hides a private one" do
-    @archive.update!(url: "https://github.com/someone/private")
-    page = FakePage.new(height: 900)
-    page.network.status = 404
-    assert_equal 3, run_capture(page).size
-    assert_includes @capture.log, "HTTP status: 404"
+  test "a 404 for a GitHub repository fails, unless GitHub hides a private one from visitors" do
+    @archive.update!(url: "https://github.com/someone/project/blob/main/gone.md")
+    [ true, false ].each do |hidden|
+      page = FakePage.new(height: 900)
+      page.network.status = 404
+      stub_method(Github::AccessCheck, :new, Struct.new(:answer) { def hidden_from_visitors?(_url) = answer }.new(hidden)) do
+        hidden ? assert_equal(3, run_capture(page).size) : assert_raises(Capturers::NotFound) { run_capture(page) }
+      end
+    end
+  end
 
+  test "an error answer with an empty body fails with the code of its status, and has no files" do
     page = FakePage.new(height: 900)
-    page.network.status = 500
-    assert_raises(Capturers::ToolFailed) { run_capture(page) }
+    page.define_singleton_method(:go_to) do |url|
+      network.status = 404
+      raise Ferrum::StatusError.new(url, "Request to #{url} failed (net::ERR_HTTP_RESPONSE_CODE_FAILURE)")
+    end
+    error = assert_raises(Capturers::NotFound) { run_capture(page) }
+    assert_nil error.outputs
+  end
+
+  test "a page that the egress proxy refused fails with private_address" do
+    page = FakePage.new(height: 900)
+    page.network.status = 403
+    page.network.headers = { "x-stash-refused" => "1" }
+    assert_raises(Capturers::PrivateAddress) { run_capture(page) }
   end
 
   test "tries once more in a new browser when the first one dies" do
