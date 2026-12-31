@@ -15,7 +15,7 @@ Stash checks the token with Weave's introspection endpoint. The answers:
 | 503 | `{"error":"weave_unavailable"}` | Weave did not answer. Retry |
 | 429 | `{"error":"rate_limited"}` | more than 120 requests a minute with one token. Wait `Retry-After` seconds |
 
-Every time in an answer is in UTC, as ISO 8601 with `Z`. A time in a request has an offset, `Z` or `±hh:mm`, and a date in `from` or `to` is a day in UTC. Only the Stash pages use the time zone of the reader.
+Every time in an answer is in UTC, as ISO 8601 with `Z`. Send a time with an offset, `Z` or `±hh:mm`. A date in `from` or `to` is a day in UTC. Only the Stash pages use the time zone of the reader.
 
 ## Check access first
 

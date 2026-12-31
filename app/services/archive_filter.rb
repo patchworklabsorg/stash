@@ -50,8 +50,8 @@ class ArchiveFilter
       @errors << "reference"
     end
     CHOICES.each { |key, choices| @errors << key if self[key] && choices.exclude?(self[key]) }
-    @from = parse_time("from", &:beginning_of_day)
-    @to = parse_time("to", &:end_of_day)
+    @from = parse_time("from") { |date| date.in_time_zone(@zone) }
+    @to = parse_time("to") { |date| TimeHelper.end_of_date(date, @zone) }
   end
 
   # The value of a parameter as the caller gave it, or nil.
@@ -121,7 +121,7 @@ class ArchiveFilter
   def parse_time(key)
     value = self[key]
     return nil if value.nil?
-    return yield(Date.iso8601(value).in_time_zone(@zone)) if value.match?(DATE)
+    return yield(Date.iso8601(value)) if value.match?(DATE)
     raise ArgumentError unless value.match?(TIME)
 
     # Time.iso8601 moves February 31 to March. Date refuses it.

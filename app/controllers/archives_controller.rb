@@ -93,7 +93,8 @@ class ArchivesController < ApplicationController
 
     if (made = @batch.made.first)
       flash[:alert] = @watch.problems.values.to_sentence if @watch&.problems&.any?
-      redirect_to made, notice: "Archiving #{made.url}#{" and following it" if @watch&.follows&.any?}."
+      follow = @watch&.follows&.first
+      redirect_to made, notice: "Archiving #{made.url}#{" and following it until #{helpers.time_with_utc(follow.ends_at)}" if follow}."
     else
       @archive = @batch.refused.first
       render :new, status: :unprocessable_content

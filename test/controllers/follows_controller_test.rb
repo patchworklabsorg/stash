@@ -160,6 +160,7 @@ class FollowsControllerTest < ActionDispatch::IntegrationTest
       post follows_path, params: { url: URL, ends_on: "2026-12-31" }
       assert_equal Time.utc(2027, 1, 1, 4, 59, 59), Follow.sole.ends_at.change(usec: 0)
 
+      assert_equal "Following #{URL} until Dec 31, 2026, 11:59 PM EST (Jan 1, 2027, 04:59 UTC).", flash[:notice]
       follow_redirect!
       assert_select ".record-meta time[datetime='2027-01-01T04:59:59Z']", text: "Dec 31, 2026"
     end

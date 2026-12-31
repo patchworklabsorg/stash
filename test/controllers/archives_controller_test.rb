@@ -360,6 +360,7 @@ class ArchivesControllerTest < ActionDispatch::IntegrationTest
       post archives_path, params: { archive: { url: REPO, follow: "1", follow_until: "2026-12-30" } }
 
       assert_equal Time.utc(2026, 12, 31, 4, 59, 59), Follow.sole.ends_at.change(usec: 0)
+      assert_equal "Archiving #{REPO} and following it until Dec 30, 2026, 11:59 PM EST (Dec 31, 2026, 04:59 UTC).", flash[:notice]
     end
   end
 
@@ -379,7 +380,7 @@ class ArchivesControllerTest < ActionDispatch::IntegrationTest
     end
   end
 
-  test "a page made without the time zone of the browser loads again, but not after a form or with a flash" do
+  test "a page made without the time zone of the browser loads again, but not after a form, with a flash or on an error" do
     sign_in_as(:archivist)
     get new_archive_path
     assert_includes response.body, "const mayReload = true;"
@@ -391,6 +392,11 @@ class ArchivesControllerTest < ActionDispatch::IntegrationTest
     post archives_path, params: { archive: { url: "https://example.org/" } }
     follow_redirect!
     assert_select "#flash", text: /Archiving/
+    assert_includes response.body, "const mayReload = false;"
+
+    sign_in_as(:viewer)
+    get new_archive_path
+    assert_response :forbidden
     assert_includes response.body, "const mayReload = false;"
   end
 

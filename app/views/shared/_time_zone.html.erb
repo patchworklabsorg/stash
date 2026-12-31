@@ -2,8 +2,8 @@
   Sends the time zone of the browser to the server in a cookie, for TimeHelper. The first page in a new
   browser, or in a new time zone, was made without that cookie, so it loads once more: then every time,
   day and date field on it is right. It does not load again when the browser keeps no cookies, after a
-  form (that would send the form twice) or with a flash message (that would lose it). Such a page shows
-  UTC and says so.
+  form (that would send the form twice), with a flash message (that would lose it) or on an error page (the
+  sign-in callback works once). Such a page shows UTC and says so.
 %>
 
 <script nonce="<%= content_security_policy_nonce %>">
@@ -15,7 +15,7 @@
     const kept = () => document.cookie.split("; ").includes(cookie);
     const known = kept();
     document.cookie = `${cookie}; path=/; max-age=31536000; samesite=lax${secure}`;
-    const mayReload = <%= (request.get? && flash.empty?).to_json %>;
+    const mayReload = <%= (request.get? && response.successful? && flash.empty?).to_json %>;
     if (mayReload && !known && kept()) location.reload();
   })();
 </script>

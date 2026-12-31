@@ -76,7 +76,7 @@ class Follow < CentralRecord
   # When a follow ends that a person asked for by day: the end of that day in the
   # person's time zone, at most FOLLOW_MAX_DAYS from now. Nil when the value is not a day.
   def self.ends_at_for(day, zone)
-    [ Date.iso8601(day.to_s).in_time_zone(zone).end_of_day, max_length.from_now - 1.minute ].min
+    [ TimeHelper.end_of_date(Date.iso8601(day.to_s), zone), max_length.from_now - 1.minute ].min
   rescue ArgumentError # Date::Error, or a string that is too long
     nil
   end
