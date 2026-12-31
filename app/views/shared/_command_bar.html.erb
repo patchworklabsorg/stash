@@ -14,6 +14,7 @@
   if current_user.admin?
     pages += [
       ["Status", status_report_path, :layout_dashboard, "admin storage failures stuck"],
+      ["Results", results_path, :lock, "admin staff project files"],
       ["Audit log", audit_events_path, :terminal, "admin deleted"],
       ["Events", event_deliveries_path, :webhook, "admin deliveries apps"],
       ["Jobs", good_job_path, :activity, "admin queue"]

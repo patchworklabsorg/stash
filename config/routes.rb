@@ -62,10 +62,15 @@ Rails.application.routes.draw do
       resources :archives, only: %i[index show create]
       # Archive a URL again and again until the follow ends (Follow).
       resources :follows, only: %i[index show create destroy]
+      # The results that a patch app keeps of a project, for staff only. The id is the app's own.
+      resources :results, only: %i[update destroy], param: :project, constraints: { project: %r{[^/]+} }, format: false
       # Whether Stash can read a GitHub repository, before a patch app takes its URL.
       get "access", to: "access#show"
     end
   end
+
+  # The results that patch apps keep of completed projects (ResultRecord), for admins.
+  resources :results, only: %i[index show]
 
   # Storage, failures, stuck work, follows and the setup checks (StatusReport), for admins.
   get "admin" => "status_reports#show", as: :status_report

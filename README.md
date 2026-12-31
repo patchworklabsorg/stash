@@ -71,7 +71,7 @@ Weave OIDC. The roles come from the `roles` claim:
 |---|---|
 | `viewer` | open archives, download artifacts |
 | `archivist` | also archive a URL by hand (or with the bookmarklet at `/help`), run an archive again, and start a follow |
-| `admin` | also delete an archive (with a reason), and open the jobs dashboard at `/admin/jobs` and the event log at `/admin/events` |
+| `admin` | also delete an archive (with a reason), see the staff-only results of completed projects at `/results`, and open the jobs dashboard at `/admin/jobs` and the event log at `/admin/events` |
 
 Patch apps use the API with a Weave `client_credentials` token with the scope `stash`.
 

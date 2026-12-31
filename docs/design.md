@@ -75,6 +75,17 @@ erDiagram
     bigint byte_size
     string sha256
   }
+  ResultRecord {
+    uuid id PK
+    string public_id "res_..."
+    string client_id "the patch app; unique with project"
+    string project "the app's own project id"
+    string url "the app's page of the results"
+    jsonb reference "project, project_title, free-form"
+    jsonb files "name, size_bytes and sha256 of each file"
+    int files_count
+    bigint total_bytes
+  }
 ```
 
 - **Archive**: one request to archive one URL. It is the unit that a patch app references and that a reviewer opens.
@@ -82,8 +93,9 @@ erDiagram
 - **Artifact**: one stored file from a capture, in Active Storage. A document capture has an `original` (the `.pptx`) and a `rendition` (the PDF). A git capture has an `original` (the bundle), a `rendition` (a zip of the files at HEAD) and `metadata` (the ref list and the file list).
 
 - **Follow**: Stash archives one URL again and again until the follow ends. See "Follows".
+- **ResultRecord**: what a patch app keeps of a completed project for its staff. Metadata only, for admins only. See "Results for staff only".
 
-Primary keys are UUIDs. Every record has a public id from `encoded_ids` (`arc_`, `cap_`, `art_`, `fol_`, `evt_`, `rpt_`; registered in internal-docs). URLs, the API and the pages use the public id only. Timestamps are UTC.
+Primary keys are UUIDs. Every record has a public id from `encoded_ids` (`arc_`, `cap_`, `art_`, `fol_`, `evt_`, `rpt_`, `res_`; registered in internal-docs). URLs, the API and the pages use the public id only. Timestamps are UTC.
 
 An archive's status comes from its current captures (the newest attempt of each method): `done` when every capture that applies is done, `partial` when at least one is done and one failed, `failed` when none is done.
 
@@ -355,6 +367,15 @@ A project is not a record in Stash (`Project` is a value: the app and the id), s
 
 An archivist can give a project and its app on the "Archive a URL" form. The archive then has the app's `client_id`, the same as the archives the app makes, and `requested_by_sub` shows that a person made it. A project without an app belongs to `stash`.
 
+### Results for staff only
+
+Krater keeps the results of a completed project in a staff-only archive. Staff want to find them next to the archives of the project, so Krater sends Stash a `ResultRecord`: the project, the list of files with sizes and SHA-256, and the link to Krater's page. The files stay in Krater, so nothing is stored twice.
+
+- **Its own table.** Every reader opens every archive, and the archive API answers any patch app. A flag on `archives` would need a check in each of those queries, and one that is missed shows the record. `ResultRecordPolicy` shows records to admins only, and no API call reads one.
+- **No hint for the others.** `/results` answers 403 to a person who is not an admin before it looks for the record. A project with a record and nothing else is a 404 for them, the same as a project that does not exist.
+- **The link gives no access.** It is a page of the app, and the app checks who opens it. The model refuses a link with a query. In a file name and in the reference it cuts the query of a URL, and the signature parameters of S3, Google and Azure without a URL, so a signed storage URL cannot get in, and one odd file name does not cost the project its record.
+- **The app owns the record.** The API keys it on the token's `client_id` and the app's project id, so an app changes and removes its own records only. The pages in Stash are read-only.
+
 ## Many URLs at once
 
 The "Archive a URL" form takes a list: one URL on each line, at most 50 (`ArchiveBatch`). The note, the project and the app go on all of them. One URL opens its archive. A longer list gets a page with the result of each line:
@@ -375,7 +396,7 @@ Sign-in is Weave OIDC, as in Quilt. The roles come from the `roles` claim:
 |---|---|
 | `viewer` | open archives, download artifacts |
 | `archivist` | also archive a URL by hand, run an archive again (the earlier files stay), and start a follow |
-| `admin` | also delete an archive (with a reason, written to `audit_events`), and open the admin pages (see "Admin pages") |
+| `admin` | also delete an archive (with a reason, written to `audit_events`), and open the admin pages (see "Admin pages") and the results that patch apps keep for staff (see "Results for staff only") |
 
 Patch apps use the API with a Weave `client_credentials` token with scope `stash`. `Weave::Introspection` checks it, as Quilt's patch API does. The token's `client_id` is stored on the archive.
 
@@ -385,7 +406,7 @@ Nothing in Stash is public. An archived page may hold a member's personal data, 
 
 ## Admin pages
 
-`/admin` answers what Stash holds, what fails and why, and what waits. `/admin/audit` shows the `AuditEvent` rows, newest first, with a filter for the action and the actor. Both are read-only, for admins only, and have tabs to the event log (`/admin/events`) and the GoodJob dashboard (`/admin/jobs`).
+`/admin` answers what Stash holds, what fails and why, and what waits. `/admin/audit` shows the `AuditEvent` rows, newest first, with a filter for the action and the actor. Both are read-only, for admins only, and have tabs to the results for staff (`/results`), the event log (`/admin/events`) and the GoodJob dashboard (`/admin/jobs`).
 
 `StatusReportsJob` (cron, every hour) makes the numbers in the worker and keeps the last answer of each check in `status_reports`, one row for each name. The page reads those rows, so a page load never counts the whole archive, and it says when a report is old or missing. A check that fails keeps its last answer. The job runs in the worker because the cache of each process is its own, and because the web process never runs the capture tools.
 
@@ -419,7 +440,7 @@ GET  /api/v1/archives?status=failed&from=2026-12-14
 
 `download_url` is a signed Active Storage URL that expires. A patch app polls `GET`, takes events (see "Events to patch apps") or shows the Stash link.
 
-Every write to the API is idempotent on `(client_id, reference.submission, normalized_url)` when `reference.submission` is given: a second `POST` with the same three values returns the first archive with `200`. The full contract is in [api.md](api.md).
+Every write to the API is idempotent on `(client_id, reference.submission, normalized_url)` when `reference.submission` is given: a second `POST` with the same three values returns the first archive with `200`. A record of a project's results is idempotent on `(client_id, project)` (`PUT /api/v1/results/<project>`). The full contract is in [api.md](api.md).
 
 ## Events to patch apps
 

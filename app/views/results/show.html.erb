@@ -1,0 +1,70 @@
+<% content_for :title, "Results · #{@record.title}" %>
+
+<div class="page space-y-6">
+  <p class="text-sm">
+    <%= link_to results_path, class: "link-quiet inline-flex items-center gap-1" do %>
+      <%= icon(:arrow_left) %>All results
+    <% end %>
+  </p>
+
+  <%= page_header @record.title, lede: "Only admins see this page. The files are in the app, which checks who opens them." do %>
+    <%= link_to @record.url, class: "btn btn-primary", target: "_blank", rel: "noopener noreferrer" do %>
+      <%= icon(:external_link) %>Open in the app
+    <% end %>
+  <% end %>
+
+  <section class="card" aria-label="Details">
+    <div class="card-body">
+      <dl class="dl">
+        <%= dl_row("Id") { tag.code(@record.public_id, class: "code-chip") } %>
+        <%= dl_row("App") { tag.code(@record.client_id, class: "code-chip") } %>
+        <%= dl_row("Archives") { link_to("The project's archives", project_path(app: @record.client_id, project: @record.project), class: "link") } %>
+        <%= dl_row("Size", "#{number_to_human_size(@record.total_bytes)} in #{pluralize(number_with_delimiter(@record.files_count), "file")}") %>
+        <%= dl_row("Added") { time_label(@record.created_at, :datetime) } %>
+        <%= dl_row("Changed") { time_label(@record.updated_at, :datetime) } if @record.updated_at != @record.created_at %>
+
+        <% @record.reference.except("project_title").each do |key, value| %>
+          <%= dl_row(key.humanize) { tag.span(value, class: "break-all") } if value.present? %>
+        <% end %>
+      </dl>
+    </div>
+  </section>
+
+  <section class="space-y-3" aria-labelledby="files">
+    <h2 class="card-title" id="files">Files</h2>
+
+    <div class="card card-flush">
+      <div class="table-wrap">
+        <table class="table">
+          <thead>
+            <tr>
+              <th scope="col">Name</th>
+              <th scope="col" class="num">Size</th>
+              <th scope="col">SHA-256</th>
+            </tr>
+          </thead>
+
+          <tbody>
+            <% if @files.empty? %>
+              <tr>
+                <td colspan="3" class="table-empty">
+                  <%= @record.files_count.zero? ? "No files." : "No files on this page." %>
+                </td>
+              </tr>
+            <% end %>
+
+            <% @files.each do |file| %>
+              <tr>
+                <td class="break-all"><%= file["name"] %></td>
+                <td class="num whitespace-nowrap text-ink-soft"><%= number_to_human_size(file["size_bytes"]) %></td>
+                <td><code class="text-xs break-all"><%= file["sha256"] %></code></td>
+              </tr>
+            <% end %>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <%= render "shared/pages", records: @files, labels: %w[Previous Next] %>
+  </section>
+</div>

@@ -1,0 +1,66 @@
+<% content_for :title, "Results" %>
+
+<div class="page">
+  <%= page_header "Results", lede: "What patch apps keep of completed projects, for staff only. The files stay in the app." %>
+  <%= render "shared/admin_tabs" %>
+
+  <%= form_with url: results_path, method: :get, class: "mb-6 flex flex-wrap items-center gap-2" do |form| %>
+    <label class="search flex-1 min-w-56">
+      <span class="sr-only">Search</span>
+      <%= icon(:search) %>
+      <%= form.search_field :q, value: @q, placeholder: "Project, title or member", class: "field", autocomplete: "off" %>
+    </label>
+
+    <%= form.button "Search", type: :submit, name: nil, class: "btn btn-secondary" %>
+
+    <% if @q %>
+      <%= link_to "Clear", results_path, class: "btn btn-quiet" %>
+    <% end %>
+  <% end %>
+
+  <% if past_the_end?(@records) %>
+    <%= render "shared/past_the_end" %>
+  <% elsif @records.empty? %>
+    <div class="card">
+      <% if @q %>
+        <%= empty_state "No result matches “#{@q}”", body: "Try the project id, a part of its title or a member's Patchwork ID.", icon: :search_x %>
+      <% else %>
+        <%= empty_state "No results yet", body: "A patch app adds a record here when it stores the results of a completed project.", icon: :lock %>
+      <% end %>
+    </div>
+  <% else %>
+    <div class="card card-flush">
+      <div class="table-wrap">
+        <table class="table">
+          <thead>
+            <tr>
+              <th>Project</th>
+              <th>App</th>
+              <th class="num">Files</th>
+              <th class="num">Size</th>
+              <th>Added</th>
+            </tr>
+          </thead>
+
+          <tbody>
+            <% @records.each do |record| %>
+              <tr>
+                <td class="max-w-md">
+                  <%= link_to record.title, result_path(record), class: "link-quiet font-medium block truncate", title: record.title %>
+                  <span class="table-sub truncate"><%= record.project %></span>
+                </td>
+
+                <td><code class="code-chip"><%= record.client_id %></code></td>
+                <td class="num"><%= number_with_delimiter(record.files_count) %></td>
+                <td class="num whitespace-nowrap"><%= number_to_human_size(record.total_bytes) %></td>
+                <td class="whitespace-nowrap text-ink-soft"><%= time_label(record.created_at, :datetime) %></td>
+              </tr>
+            <% end %>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <%= render "shared/pages", records: @records %>
+  <% end %>
+</div>

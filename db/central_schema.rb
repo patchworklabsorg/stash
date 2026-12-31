@@ -286,6 +286,20 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_30_230000) do
     t.index ["scheduled_at"], name: "index_good_jobs_on_scheduled_at", where: "(finished_at IS NULL)"
   end
 
+  create_table "result_records", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
+    t.string "client_id", null: false
+    t.string "project", limit: 200, null: false
+    t.string "url", limit: 2048, null: false
+    t.jsonb "reference", default: {}, null: false
+    t.jsonb "files", default: [], null: false
+    t.integer "files_count", default: 0, null: false
+    t.bigint "total_bytes", default: 0, null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["client_id", "project"], name: "index_result_records_on_client_id_and_project", unique: true
+    t.index ["created_at"], name: "index_result_records_on_created_at"
+  end
+
   create_table "status_reports", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
     t.string "name", null: false
     t.jsonb "data", default: {}, null: false

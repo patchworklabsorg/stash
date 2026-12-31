@@ -32,6 +32,11 @@ class Project < Data.define(:app, :id)
     Archive.where(client_id: client_ids).where(Archive::PROJECT_INDEXED).where("archives.reference ->> 'project' = ?", id)
   end
 
+  # What the app keeps of the project for its staff, or nothing. ResultRecordPolicy holds the rules.
+  def results
+    ResultRecord.where(client_id: app, project: id)
+  end
+
   def follows
     Follow.where(owner: app).where("follows.reference ->> 'project' = ?", id)
   end

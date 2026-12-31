@@ -17,11 +17,31 @@
   <% end %>
 
   <%= page_header @project.id, lede: lede do %>
-    <% if policy(Archive).create? %>
+    <%# With a result record alone, the form does not know the app (Project.apps). %>
+    <% if policy(Archive).create? && (@newest.any? || @follows.any?) %>
       <%= link_to new_archive_path(app: @project.app, project: @project.id), class: "btn btn-secondary" do %>
         <%= icon(:plus) %>Add a URL
       <% end %>
     <% end %>
+  <% end %>
+
+  <% if @result %>
+    <section class="card" aria-labelledby="results">
+      <div class="card-header">
+        <div class="min-w-0">
+          <h2 class="card-title" id="results">Results</h2>
+
+          <p class="card-lede">
+            <%= pluralize(number_with_delimiter(@result.files_count), "file") %>,
+            <%= number_to_human_size(@result.total_bytes) %>, kept by the app. Only admins see this.
+          </p>
+        </div>
+
+        <%= link_to result_path(@result), class: "btn btn-secondary btn-sm" do %>
+          <%= icon(:lock) %>Open the results
+        <% end %>
+      </div>
+    </section>
   <% end %>
 
   <section class="space-y-3" aria-labelledby="urls">

@@ -15,7 +15,7 @@
       <% end %>
 
       <% if current_user.admin? %>
-        <%= nav_link "Admin", status_report_path, icon: :layout_dashboard %>
+        <%= nav_link "Admin", status_report_path, icon: :layout_dashboard, active: controller_name == "results" || nil %>
       <% end %>
     </nav>
   <% end %>

@@ -9,6 +9,8 @@ class ArchivesController < ApplicationController
   def index
     @filter = ArchiveFilter.new(params, zone: helpers.viewer_time_zone)
     @archives = @filter.apply(policy_scope(Archive)).recent.includes(:current_captures).page(page_number)
+    # Admins only. A filter other than the search is about archives, so no record matches it.
+    @results_count = @filter.beyond_search? ? 0 : policy_scope(ResultRecord).matching(@filter[:q]).count
     @apps = policy_scope(Archive).where.not(client_id: nil).distinct.order(:client_id).pluck(:client_id)
     @followed = Follow.watching.where(normalized_url: @archives.map(&:normalized_url)).distinct.pluck(:normalized_url).to_set
   end
