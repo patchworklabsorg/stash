@@ -56,7 +56,7 @@ class Follow < CentralRecord
   #                         shortest time between two archives of changes (6)
   # FOLLOW_UNCHECKED_HOURS  how often Stash archives a source it cannot check for a change (24)
   # FOLLOW_COPY_DAYS        how old the last archive of a page gets before Stash keeps a copy with
-  #                         the same text (7)
+  #                         the same text (7). 0 keeps a copy at each look
   # FOLLOW_DEFAULT_DAYS     how long a follow lasts when the client gives no end time (90)
   # FOLLOW_MAX_DAYS         the latest end time a client can ask for, from now (365)
   # FOLLOW_MAX_ARCHIVES     the most archives one follow makes; then it stops (100)
