@@ -356,8 +356,10 @@ module Capturers
     def submodules_at(commit)
       return [] unless zip_entry?("#{@root}/.gitmodules")
 
+      # Only the prefix: in a UTF-8 locale, git's `.` does not match a byte that is not valid UTF-8,
+      # so a longer pattern leaves out a submodule with such a name.
       config = begin
-        git!("-C", "repo.git", "config", "--blob", "#{commit}:.gitmodules", "--get-regexp", "^submodule\\..*\\.(path|url)$").output
+        git!("-C", "repo.git", "config", "--blob", "#{commit}:.gitmodules", "--get-regexp", "^submodule\\.").output
       rescue ToolFailed
         return []
       end
@@ -365,7 +367,10 @@ module Capturers
       entries = Hash.new { |hash, name| hash[name] = {} }
       config.each_line do |line|
         match = line.chomp.match(/\Asubmodule\.(.+)\.(path|url) (.+)\z/) or next
-        entries[match[1]][match[2].to_sym] = match[3]
+        name, field = match[1], match[2].to_sym
+        # Two names that differ only in a bad byte look the same here. Keep both submodules.
+        name += "\uFFFD" while name.include?("\uFFFD") && entries[name].key?(field)
+        entries[name][field] = match[3]
       end
 
       entries.values.filter_map do |entry|

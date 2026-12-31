@@ -377,6 +377,17 @@ class Capturers::GitTest < ActiveSupport::TestCase
     assert_includes file_list, "submodule caf\uFFFD ../a.git: skipped, its path is not valid UTF-8"
   end
 
+  test "submodules whose names are not valid UTF-8 are read, and names that look the same stay apart" do
+    modules = "submodule.caf\xE9.path caf\xE9\nsubmodule.caf\xE9.url ../e.git\nsubmodule.caf\xE9.update none\n" \
+              "submodule.caf\xE8.path lib/good\nsubmodule.caf\xE8.url ../good.git\n"
+    run_git(files: { ".gitmodules" => "x" }, gitmodules: modules)
+
+    # With more than the prefix in the pattern, the real git leaves such a name out.
+    assert_equal "^submodule\\.", @commands.find { |command| command.include?("--get-regexp") }.last
+    assert_includes file_list, "submodule caf\uFFFD ../e.git: skipped, its path is not valid UTF-8"
+    assert_includes file_list, "submodule lib/good #{SUB_COMMIT} ../good.git: included"
+  end
+
   test "a submodule URL that is not http or https is not fetched" do
     modules = "submodule.a.path a\nsubmodule.a.url file:///etc\nsubmodule.b.path b\nsubmodule.b.url ext::sh -c id\n"
     run_git(files: { ".gitmodules" => "x" }, gitmodules: modules)
