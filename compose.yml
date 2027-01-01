@@ -7,8 +7,9 @@ services:
       POSTGRES_USER: stash
       POSTGRES_PASSWORD: stash
       POSTGRES_DB: patchwork_central_development
+    # Loopback only: without the address, Docker opens the port to every network the laptop joins.
     ports:
-      - "5436:5432"
+      - "127.0.0.1:5436:5432"
     volumes:
       - db:/var/lib/postgresql/data
 
